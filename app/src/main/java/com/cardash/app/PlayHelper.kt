@@ -15,15 +15,41 @@ import android.view.accessibility.AccessibilityNodeInfo
  * Presses "Play" in YouTube Music after Otto has opened it on a song search, so asking for a song is hands-free.
  *
  * YouTube Music will not start playback for another app, so the only way to finish the job without a touch is
- * to press its own button. The service is limited (res/xml/play_helper.xml) to YouTube Music's windows, and it
- * only acts during the few seconds after Otto asks: the rest of the time it does nothing.
+ * to press its own button. It also presses OK on the error box the old Pandora build shows at start-up.
+ * The service is limited (res/xml/play_helper.xml) to YouTube Music's and Pandora's windows.
  */
 class PlayHelper : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() { instance = this }
     override fun onDestroy() { if (instance === this) instance = null; super.onDestroy() }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Pandora (this old build) opens with a "we've encountered an error" box that only needs OK pressed.
+        // A dialog appearing is a window-state change, so that is the only moment worth looking.
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.packageName != PANDORA) return
+        dismissPandoraError()
+        main.postDelayed({ dismissPandoraError() }, 600)
+    }
+
+    private fun dismissPandoraError() {
+        val root = rootInActiveWindow ?: return
+        if (root.packageName != PANDORA) return
+        var isError = false
+        var ok: AccessibilityNodeInfo? = null
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30) return
+            val t = n.text?.toString()?.trim().orEmpty()
+            if (t.contains("encountered an error", ignoreCase = true)) isError = true
+            if (t.equals("OK", ignoreCase = true) && ok == null) ok = n
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        if (!isError) return
+        var b = ok
+        while (b != null && !b.isClickable) b = b.parent
+        val pressed = b?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        android.util.Log.i("PlayHelper", "Pandora error box: OK pressed=$pressed")
+    }
     override fun onInterrupt() {}
 
     /**
@@ -57,6 +83,7 @@ class PlayHelper : AccessibilityService() {
 
     companion object {
         const val YTM = "com.google.android.apps.youtube.music"
+        const val PANDORA = "com.pandora.android"
         @Volatile private var armedUntil = 0L
         @Volatile private var instance: PlayHelper? = null
 
