@@ -2,7 +2,6 @@
 
 package com.cardash.app
 
-import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.SystemClock
@@ -48,7 +47,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -74,22 +74,21 @@ private val Champagne = Color(0xFFE2C68C)
 private val ChampagneDeep = Color(0xFF8C6F3A)
 private val Copper = Color(0xFFC9785A)
 
-/** Fine leather-like grain, tiled over the whole surface. */
-private val grainBrush by lazy {
-    val n = 96
-    val r = java.util.Random(7)
-    val px = IntArray(n * n) { (r.nextInt(20) shl 24) or (if (r.nextBoolean()) 0xFFFFFF else 0) }
-    ShaderBrush(ImageShader(Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
+/**
+ * One continuous dash surface: a real leather photograph (Poly Haven "Brown Leather", CC0, darkened), tiled,
+ * with a soft glow on the driver's side and darker edges.
+ */
+@Composable
+private fun Modifier.luxeSurface(): Modifier {
+    val leather = ImageBitmap.imageResource(R.drawable.luxe_leather)
+    val brush = remember(leather) { ShaderBrush(ImageShader(leather, TileMode.Mirror, TileMode.Mirror)) }
+    return drawBehind {
+        drawRect(brush)
+        drawRect(Brush.verticalGradient(listOf(Color(0x14FFFFFF), Color.Transparent, Color(0x59000000))))
+        drawRect(Brush.radialGradient(listOf(Color(0x1FE2C68C), Color.Transparent), Offset(size.width * 0.18f, size.height * 0.3f), size.width * 0.45f))
+        drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x99000000)), center, size.maxDimension * 0.72f))
+    }
 }
-
-/** One continuous dash surface: top-lit warm black, grain, a soft glow on the driver's side and darker edges. */
-private fun Modifier.luxeSurface(): Modifier = drawBehind {
-    drawRect(Brush.verticalGradient(listOf(LuxTop, LuxInk)))
-    drawRect(Brush.radialGradient(listOf(Color(0x1FE2C68C), Color.Transparent), Offset(size.width * 0.18f, size.height * 0.3f), size.width * 0.45f))
-    drawRect(grainBrush)
-    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color(0x8C000000)), center, size.maxDimension * 0.72f))
-}
-
 /** A row of stitches, like the seam along a dash pad. */
 @Composable
 private fun Stitch() = Canvas(Modifier.fillMaxWidth().height(4.dp)) {
@@ -190,7 +189,7 @@ private fun LuxeCluster(kmh: Float?, d: VehicleData, sweep: Float, modifier: Mod
                 BasicText(
                     if (kmh == null) "–" else shown.roundToInt().toString(), maxLines = 1,
                     style = TextStyle(
-                        brush = Brush.verticalGradient(listOf(Ivory, GoldLight, Champagne)), fontSize = num.sp, lineHeight = (num * 1.02f).sp,
+                        brush = Brush.verticalGradient(listOf(Ivory, GoldLight, Champagne)), fontSize = (if (kmh == null) num * 0.4f else num).sp, lineHeight = (num * 1.02f).sp,
                         fontWeight = FontWeight.Thin, textAlign = TextAlign.Center,
                     ),
                 )

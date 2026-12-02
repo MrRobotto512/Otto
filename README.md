@@ -47,6 +47,8 @@ hands-free. It is limited to YouTube Music's own screen and only acts for a few 
 for a song, when it presses the Play button on the top search result. Without it, Otto opens the song and
 you tap Play yourself.
 
-## Fonts
+## Fonts and images
 
 Orbitron and Rajdhani are used under the SIL Open Font License; see `OFL-orbitron.txt` and `OFL-rajdhani.txt`.
+
+The Luxe style's leather background is "Brown Leather" from Poly Haven (CC0), darkened.
