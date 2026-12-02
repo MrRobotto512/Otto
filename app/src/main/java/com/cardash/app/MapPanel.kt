@@ -94,8 +94,8 @@ private val PaletteNavy = MapPalette(
     "#9DB4D8", "#D3E2F8", "#0A0F1C", "#35C8F5", "#0C4C8A", 0xFF35C8F5.toInt(),
 )
 private val PaletteGold = MapPalette(
-    "#10162A", "#131A30", "#0B2038", "#152A2C", "#1A223C", "#2A2C3A", "#3A3A44", "#171D30", "#6F6040", "#1E2233", "#B99A5B",
-    "#B9AD8C", "#EBDDB5", "#0A0E1C", "#E7C57C", "#6E5527", 0xFFE7C57C.toInt(),
+    "#121110", "#161412", "#0F1A22", "#161C16", "#1D1A17", "#2A2723", "#39352F", "#191715", "#5E5546", "#1E1B18", "#A88C56",
+    "#A89F8C", "#E6DBC0", "#0C0B0A", "#E7C57C", "#6E5527", 0xFFE7C57C.toInt(),
 )
 
 private val PaletteCyber = MapPalette(
@@ -163,7 +163,7 @@ class MapCtl {
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
             runCatching {
-                val color = when (theme) { 4 -> "#27375A"; 5 -> "#2E3148"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                val color = when (theme) { 4 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
                 s.addLayerBelow(
                     FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
                         fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),

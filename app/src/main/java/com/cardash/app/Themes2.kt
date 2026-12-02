@@ -335,48 +335,6 @@ fun CinemaLayout(map: @Composable (Modifier) -> Unit) {
     }
 }
 
-/** "Luxe": midnight blue and brushed gold, serif type, tach ring around the speed (board K). */
-@Composable
-fun LuxeLayout(map: @Composable (Modifier) -> Unit) {
-    val d = Obd.data
-    val (kmh, _) = currentSpeed()
-    val serif = FontFamily.Serif
-    val navyTop = Color(0xFF1A2240)
-    val navyBottom = Color(0xFF0D1224)
-    val ringBezel = listOf(GoldLight, Color(0xFF6E5527), Gold, Color(0xFF4A3818), GoldLight)
-    val ringFace = listOf(Color(0xFF1C2440), Color(0xFF0C1020))
-    Column(
-        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF161D36), Color(0xFF090C18)))).padding(8.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 8.dp)) {
-            StatusStrip(Modifier.fillMaxSize(), tint = Gold, showClock = false, family = serif)
-            Text(clockText(), fontSize = 26.sp, color = GoldLight, fontFamily = serif, modifier = Modifier.align(Alignment.Center))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Gold, Color.Transparent))))
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            map(Modifier.weight(0.31f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).border(1.5.dp, Brush.verticalGradient(listOf(GoldLight, Color(0xFF6E5527))), RoundedCornerShape(20.dp)))
-            Column(Modifier.weight(0.31f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.weight(0.9f)) {
-                    MiniDial("Temp", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit, d.coolantC?.let { (it - 40) / 80f }, Dials.luxeMini(if ((d.coolantC ?: 0f) > 108f) Bad else Gold), Modifier.weight(1f).fillMaxHeight().padding(3.dp), Color(0xFFCDBE96), majors = 10)
-                    MiniDial("Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) }, "V", d.voltage?.let { (it - 11f) / 4f }, Dials.luxeMini(Gold), Modifier.weight(1f).fillMaxHeight().padding(3.dp), Color(0xFFCDBE96), majors = 10)
-                }
-                Column(Modifier.fillMaxWidth().panel(RoundedCornerShape(16.dp), navyTop, navyBottom, Gold).padding(horizontal = 12.dp, vertical = 9.dp)) {
-                    FuelBar(d, listOf(Color(0xFF9C7A3C), GoldLight))
-                    Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        val (vt, vc) = vitals(d)
-                        Text(vt, fontSize = 14.sp, color = if (vc == Good) GoldLight else vc, fontFamily = serif)
-                        Text("${Fmt.tripDist(Obd.tripKm)} · ${tripEconomy()}", fontSize = 14.sp, color = Color(0xFFCDBE96), fontFamily = serif)
-                    }
-                }
-                MediaPanel(Modifier.weight(1.2f).fillMaxWidth().panel(RoundedCornerShape(20.dp), navyTop, navyBottom, Gold), accent = Gold, onAccent = Color(0xFF14110A), family = serif)
-            }
-            SpeedBlock(kmh, d.rpm, "", Bars.luxe, Modifier.weight(0.38f).fillMaxHeight().panel(RoundedCornerShape(20.dp), navyTop, navyBottom, Gold))
-        }
-    }
-}
-
 /** Thumbs up / down for the current track. Draws nothing unless the player offers it. */
 @Composable
 fun ThumbButton(up: Boolean, size: Int = 48, tint: Color = Color.White) {
