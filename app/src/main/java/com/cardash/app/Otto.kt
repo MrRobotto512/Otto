@@ -226,7 +226,7 @@ object OttoActions {
             put(fn("route_status", "Remaining distance, time, arrival time, traffic delay and the next turn for the current route."))
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
             put(fn("now_playing", "What track is playing right now."))
-            put(fn("play_song", "Find a specific song, artist, album or playlist the driver names on YouTube Music and show it ready to play (the driver taps Play). Use this whenever they ask to play or hear something in particular.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\"")))
+            put(fn("play_song", "Play a specific song, artist, album or playlist the driver names, on YouTube Music. Use this whenever they ask to play or hear something in particular, and repeat the result it returns.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\"")))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
             put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEME_NAMES.joinToString(", "))))
             put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
@@ -342,9 +342,11 @@ object OttoActions {
         // YouTube Music will not start playback for an outside app (its play-from-search hook fails, tested),
         // so this opens it on the search with the best match on top; the dashboard returns once a song starts.
         return try {
+            val handsFree = PlayHelper.enabled(ctx)
+            if (handsFree) PlayHelper.arm()
             ctx.startActivity(i)
-            Media.returnWhenPlaying("com.google.android.apps.youtube.music", 30000)
-            "I found $q on YouTube Music. Tap Play."
+            Media.returnWhenPlaying(PlayHelper.YTM, 30000)
+            if (handsFree) "Playing $q on YouTube Music." else "I found $q on YouTube Music. Tap Play."
         } catch (e: Exception) {
             "I could not start YouTube Music. Is it installed and signed in?"
         }

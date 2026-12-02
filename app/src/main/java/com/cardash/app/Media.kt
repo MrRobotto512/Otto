@@ -58,7 +58,13 @@ object Media {
     fun returnWhenPlaying(pkg: String, timeoutMs: Long) {
         val until = android.os.SystemClock.elapsedRealtime() + timeoutMs
         fun tick() {
-            val started = this.pkg == pkg && playing
+            // Ask the system directly: the active-session list does not always announce a change of player.
+            val started = runCatching {
+                val msm = Otto.app.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+                msm.getActiveSessions(ComponentName(Otto.app, MediaListener::class.java))
+                    .any { it.packageName == pkg && it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            }.getOrDefault(false)
+            if (started) refresh(Otto.app)
             if (started || android.os.SystemClock.elapsedRealtime() >= until) returnSoon(if (started) 1500 else 0)
             else main.postDelayed({ tick() }, 1000)
         }

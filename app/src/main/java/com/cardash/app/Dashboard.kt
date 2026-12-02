@@ -62,22 +62,11 @@ fun ClusterPanel(modifier: Modifier = Modifier) {
                 "Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit, d.coolantC?.let { ((it - 40) / 80f).coerceIn(0f, 1f) },
                 Icons.Filled.Thermostat, if ((d.coolantC ?: 0f) > 108f) Bad else Accent, Modifier.weight(1f),
             )
-            Tile(
-                "Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) }, "V", d.voltage?.let { ((it - 11f) / 4f).coerceIn(0f, 1f) },
-                Icons.Filled.BatteryChargingFull, if ((d.voltage ?: 14f) < 11.9f) Warn else Accent, Modifier.weight(1f),
-            )
+            Tile("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL), Fmt.economyUnit, null, Icons.Filled.Eco, Good, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("Load", d.loadPct?.roundToInt()?.toString(), "%", d.loadPct?.div(100f), Icons.Filled.Speed, Accent, Modifier.weight(1f))
-            val econ = if (d.mafGs != null && d.speedKmh != null && d.speedKmh > 3f)
-                Fmt.economy(d.speedKmh.toDouble(), d.mafGs * 3600.0 / 14.7 / 745.0) else null
-            Tile("Econ", econ, Fmt.economyUnit, null, Icons.Filled.Eco, Good, Modifier.weight(1f))
-            val air = d.ambientC ?: d.intakeC
-            Tile(if (d.ambientC != null) "Outside" else "Intake", air?.let { Fmt.temp(it) }, Fmt.tempUnit, null, Icons.Filled.Air, Accent, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        TripCard()
+        // Music card: tap it to swap music into the big panel (this card then shows the map), like the other styles.
+        MediaPanel(Modifier.fillMaxWidth().height(198.dp).clip(RoundedCornerShape(18.dp)).background(Card), accent = Accent, onAccent = Color.White)
     }
 }
 

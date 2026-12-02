@@ -74,7 +74,6 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
             }
         }
 
-        if (Prefs.theme == 0) { MediaWidget(); Spacer(Modifier.width(6.dp)) }
     }
 }
 

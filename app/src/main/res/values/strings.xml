@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="play_helper_description">When you ask Otto to play a song, this presses the Play button in YouTube Music for you so you don\'t have to touch the screen. It only works inside YouTube Music and only right after you ask Otto for a song.</string>
+</resources>

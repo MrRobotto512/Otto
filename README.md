@@ -42,6 +42,11 @@ Built for a Samsung Galaxy Tab S7 (landscape, Android 13). Kotlin + Jetpack Comp
 Location (map and navigation), Nearby devices (OBD adapter), Microphone (Otto), Notification access
 (to read what is playing), and Appear on top (to return to the dashboard after briefly opening a music app).
 
+Optional: the accessibility service "CarDash: play in YouTube Music" lets Otto start a requested song
+hands-free. It is limited to YouTube Music's own screen and only acts for a few seconds after you ask Otto
+for a song, when it presses the Play button on the top search result. Without it, Otto opens the song and
+you tap Play yourself.
+
 ## Fonts
 
 Orbitron and Rajdhani are used under the SIL Open Font License; see `OFL-orbitron.txt` and `OFL-rajdhani.txt`.

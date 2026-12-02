@@ -121,7 +121,7 @@ private fun Root() {
     val rawMap: @Composable (Modifier) -> Unit = { m -> MapSlot(m, corner, slotInset) }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
-    val inset = Prefs.theme == 0 || Prefs.theme == 7
+    val inset = Prefs.theme == 7
     // Tesla (7) and Trio (8) have no music/map swap.
     val swappable = Prefs.theme != 7 && Prefs.theme != 8
     androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
