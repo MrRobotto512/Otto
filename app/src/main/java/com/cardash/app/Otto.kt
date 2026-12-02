@@ -92,8 +92,10 @@ object Otto {
         focus?.let { (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) }
         focus = null
         closeJob?.cancel()
-        // longer replies stay up longer so there is time to read them
-        closeJob = scope.launch { delay(9000L + reply.length * 45L); if (state == State.IDLE) open = false }
+        // Spoken replies have already been heard by the time we get here, so the panel goes away quickly.
+        // With the voice muted the reply has to be read, so it stays long enough for that.
+        val linger = if (Prefs.voice) 2000L else 3000L + reply.length * 40L
+        closeJob = scope.launch { delay(linger); if (state == State.IDLE) open = false }
         WakeWord.resume()
     }
 
