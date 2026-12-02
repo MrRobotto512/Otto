@@ -1,0 +1,142 @@
+package com.cardash.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class Place(val name: String, val detail: String, val lat: Double, val lon: Double)
+
+/** Persistent user settings, observable from Compose. Call [save] after changing anything. */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    var obdMac by mutableStateOf<String?>(null)
+    var obdName by mutableStateOf<String?>(null)
+    /** The chosen adapter is Bluetooth Low Energy (connects differently from classic Bluetooth). */
+    var obdBle by mutableStateOf(false)
+    var imperial by mutableStateOf(true)
+    var darkMap by mutableStateOf(true)
+    var voice by mutableStateOf(true)
+    var demo by mutableStateOf(false)
+    var traffic by mutableStateOf(true)
+    /** Which of the owner's vehicles the tablet is in (see Cars). */
+    var car by mutableStateOf("qx56")
+    /** Show boost / manifold pressure readouts. Off for naturally aspirated engines. */
+    var turbo by mutableStateOf(false)
+    /** Tilted chase camera with 3D buildings while a route is active. */
+    var nav3d by mutableStateOf(true)
+    /** "Hey Otto" hands-free trigger. */
+    var wake by mutableStateOf(false)
+    /** 0 = Default, 1 = Modern, 2 = Fancy */
+    var theme by mutableIntStateOf(0)
+    var pinned by mutableStateOf(listOf<String>())
+    var pinsInitialised = false
+    var recents by mutableStateOf(listOf<Place>())
+
+    fun init(ctx: Context) {
+        if (::sp.isInitialized) return
+        sp = ctx.applicationContext.getSharedPreferences("cardash", Context.MODE_PRIVATE)
+        obdMac = sp.getString("obdMac", null)
+        obdName = sp.getString("obdName", null)
+        obdBle = sp.getBoolean("obdBle", false)
+        imperial = sp.getBoolean("imperial", Locale.getDefault().country in setOf("US", "GB", "LR", "MM"))
+        darkMap = sp.getBoolean("darkMap", true)
+        voice = sp.getBoolean("voice", true)
+        demo = sp.getBoolean("demo", false)
+        traffic = sp.getBoolean("traffic", true)
+        car = sp.getString("car", "qx56") ?: "qx56"
+        turbo = sp.getBoolean("turbo", false)
+        nav3d = sp.getBoolean("nav3d", true)
+        wake = sp.getBoolean("wake", false)
+        theme = sp.getInt("theme", 0).coerceIn(0, 8)
+        pinsInitialised = sp.contains("pinned")
+        pinned = (sp.getString("pinned", "") ?: "").split(',').filter { it.isNotBlank() }
+        recents = try {
+            val a = JSONArray(sp.getString("recents", "[]"))
+            List(a.length()) {
+                val o = a.getJSONObject(it)
+                Place(o.getString("n"), o.getString("d"), o.getDouble("la"), o.getDouble("lo"))
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun save() {
+        val a = JSONArray()
+        recents.forEach { a.put(JSONObject().put("n", it.name).put("d", it.detail).put("la", it.lat).put("lo", it.lon)) }
+        sp.edit()
+            .putString("obdMac", obdMac).putString("obdName", obdName).putBoolean("obdBle", obdBle)
+            .putBoolean("imperial", imperial).putBoolean("darkMap", darkMap)
+            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putInt("theme", theme)
+            .putString("pinned", pinned.joinToString(","))
+            .putString("recents", a.toString())
+            .apply()
+        pinsInitialised = true
+    }
+
+    fun addRecent(p: Place) {
+        recents = (listOf(p) + recents.filter { it.name != p.name || it.detail != p.detail }).take(8)
+        save()
+    }
+
+    fun togglePin(pkg: String) {
+        pinned = if (pkg in pinned) pinned - pkg else (pinned + pkg).takeLast(7)
+        save()
+    }
+}
+
+/** Unit-aware formatting. */
+object Fmt {
+    val speedUnit get() = if (Prefs.imperial) "mph" else "km/h"
+    fun speed(kmh: Float) = (if (Prefs.imperial) kmh * 0.621371f else kmh).roundToInt()
+
+    fun temp(c: Float) = if (Prefs.imperial) "${(c * 9 / 5 + 32).roundToInt()}" else "${c.roundToInt()}"
+    val tempUnit get() = if (Prefs.imperial) "°F" else "°C"
+
+    fun dist(m: Double): String = if (Prefs.imperial) {
+        val ft = m * 3.28084
+        if (ft < 500) "${((ft / 50).roundToInt() * 50).coerceAtLeast(50)} ft"
+        else String.format(Locale.US, if (m / 1609.34 < 10) "%.1f mi" else "%.0f mi", m / 1609.34)
+    } else {
+        if (m < 1000) "${((m / 10).roundToInt() * 10).coerceAtLeast(10)} m"
+        else String.format(Locale.US, if (m < 10000) "%.1f km" else "%.0f km", m / 1000)
+    }
+
+    fun spokenDist(m: Double): String = if (Prefs.imperial) {
+        val ft = m * 3.28084
+        when {
+            ft < 800 -> "${((ft / 100).roundToInt() * 100).coerceAtLeast(100)} feet"
+            m < 600 -> "a quarter mile"
+            m < 1000 -> "half a mile"
+            else -> String.format(Locale.US, "%.1f miles", m / 1609.34)
+        }
+    } else {
+        if (m < 1000) "${((m / 50).roundToInt() * 50).coerceAtLeast(50)} meters"
+        else String.format(Locale.US, "%.1f kilometers", m / 1000)
+    }
+
+    fun tripDist(km: Double): String =
+        if (Prefs.imperial) String.format(Locale.US, "%.1f mi", km * 0.621371) else String.format(Locale.US, "%.1f km", km)
+
+    fun duration(sec: Double): String {
+        val min = (sec / 60).roundToInt()
+        return if (min < 60) "$min min" else "${min / 60} h ${min % 60} min"
+    }
+
+    /** Fuel economy from distance (km) and fuel (L): mpg or L/100km. */
+    fun economy(km: Double, litres: Double): String? {
+        if (km < 0.001 || litres < 0.00001) return null
+        val v = if (Prefs.imperial) (km * 0.621371) / (litres / 3.78541) else litres / km * 100
+        return String.format(Locale.US, "%.1f", v.coerceAtMost(99.9))
+    }
+
+    val economyUnit get() = if (Prefs.imperial) "mpg" else "L/100"
+}

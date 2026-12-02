@@ -1,0 +1,157 @@
+package com.cardash.app
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+
+class MainActivity : ComponentActivity() {
+    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Gps.start(this)
+        Obd.restart()
+        ObdService.sync(this)
+        if (Prefs.wake) WakeWord.setEnabled(true)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Prefs.init(this)
+        Tts.init(this)
+        Offline.init(this)
+        Otto.init(this)
+        Otto.requestMic = { permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }
+        Otto.requestPermission = { permissions.launch(arrayOf(it)) }
+        intent?.getStringExtra("otto")?.let { Otto.handle(it) }
+        Apps.load(this)
+        Obd.ensureStarted(this)
+        ObdService.sync(this)
+        Gps.start(this)
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()
+
+        val wanted = buildList {
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (wanted.any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED })
+            permissions.launch(wanted.toTypedArray())
+
+        setContent {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Accent, onPrimary = Color.White, background = Color.Black, surface = Color(0xFF14181E),
+                    onSurface = Color.White, onBackground = Color.White, surfaceVariant = Color(0xFF1C222B),
+                )
+            ) { Root() }
+        }
+    }
+
+    /** Lets other apps or automation hand Otto a typed request: am start ... --es otto "take me home". */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("otto")?.let { Otto.handle(it) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Media.refresh(this)
+        WakeWord.resume()
+        Apps.load(this)
+        hideSystemBars()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        WakeWord.pause(leavingScreen = true)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
+@Composable
+private fun Root() {
+    var overlay by Ui::overlay
+    // As a home-screen replacement, Back never leaves the dashboard; it only closes overlays.
+    BackHandler { overlay = Overlay.NONE }
+    val corner = when (Prefs.theme) { 6 -> 6.dp; 7 -> 0.dp; 4, 5 -> 18.dp; else -> 22.dp }
+    val slotInset = if (Prefs.theme == 2 || Prefs.theme == 5 || Prefs.theme == 6) 2.dp else 0.dp
+    val rawMap: @Composable (Modifier) -> Unit = { m -> MapSlot(m, corner, slotInset) }
+    var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
+    val inset = Prefs.theme == 0 || Prefs.theme == 7
+    // Tesla (7) and Trio (8) have no music/map swap.
+    val swappable = Prefs.theme != 7 && Prefs.theme != 8
+    androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
+    val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
+
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow() }) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
+                1 -> ModernLayout(map)
+                2 -> FancyLayout(map)
+                3 -> SplitLayout(map)
+                4 -> CinemaLayout(map)
+                5 -> LuxeLayout(map)
+                6 -> AeroLayout(map)
+                7 -> TeslaLayout(map)
+                8 -> TrioLayout()
+                else -> Row(Modifier.fillMaxSize()) {
+                    map(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp, start = 8.dp).clip(RoundedCornerShape(22.dp)))
+                    ClusterPanel(Modifier.weight(0.36f).fillMaxHeight())
+                }
+            } }
+            MapOverlay(origin)
+            when (overlay) {
+                Overlay.APPS -> AppsOverlay { overlay = Overlay.NONE }
+                Overlay.VEHICLE -> VehicleOverlay { overlay = Overlay.NONE }
+                Overlay.SETTINGS -> SettingsOverlay { overlay = Overlay.NONE }
+                Overlay.NONE -> {}
+            }
+            if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
+        }
+        Dock(overlay) { overlay = it }
+    }
+}

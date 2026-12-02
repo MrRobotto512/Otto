@@ -1,0 +1,627 @@
+package com.cardash.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.text.format.DateFormat
+import android.view.KeyEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Which overlay screen is showing; global so Otto can change it by voice. */
+object Ui {
+    var overlay by mutableStateOf(Overlay.NONE)
+    /** true = music has the big slot and the map sits in the small one. */
+    var mediaFocus by mutableStateOf(false)
+    /** Vehicle screen: false = overview, true = diagnostics page. */
+    var vehicleDiag by mutableStateOf(false)
+}
+
+/**
+ * Otto, the car's voice assistant. Tap the mic, speak, and Otto answers aloud and acts.
+ * Understanding comes from Gemini when a key is configured (gemini.key in local.properties),
+ * with a built-in command matcher as the no-account / no-signal fallback.
+ */
+object Otto {
+    enum class State { IDLE, LISTENING, THINKING, SPEAKING }
+
+    var state by mutableStateOf(State.IDLE)
+    var open by mutableStateOf(false)
+    var heard by mutableStateOf("")
+    var reply by mutableStateOf("")
+
+    /** Set by the activity: asks Android for the microphone permission. */
+    var requestMic: (() -> Unit)? = null
+    /** Set by the activity: asks Android for any one permission. */
+    var requestPermission: ((String) -> Unit)? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var job: Job? = null
+    private var closeJob: Job? = null
+    private var sr: SpeechRecognizer? = null
+    lateinit var app: Context
+        private set
+    private var focus: AudioFocusRequest? = null
+
+    fun init(ctx: Context) {
+        if (!::app.isInitialized) app = ctx.applicationContext
+    }
+
+    /** Mic button: start listening, or interrupt whatever Otto is doing. */
+    fun toggle() {
+        when (state) {
+            State.LISTENING -> { sr?.stopListening() }
+            State.THINKING -> { job?.cancel(); finish() }
+            State.SPEAKING -> { Tts.stop(); listen() }
+            State.IDLE -> listen()
+        }
+    }
+
+    fun close() {
+        job?.cancel(); Tts.stop(); sr?.cancel(); finish(); open = false
+    }
+
+    private fun finish() {
+        state = State.IDLE
+        focus?.let { (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).abandonAudioFocusRequest(it) }
+        focus = null
+        closeJob?.cancel()
+        // longer replies stay up longer so there is time to read them
+        closeJob = scope.launch { delay(9000L + reply.length * 45L); if (state == State.IDLE) open = false }
+        WakeWord.resume()
+    }
+
+    private fun duck() {
+        if (focus != null) return
+        val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .build()
+        (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).requestAudioFocus(f)
+        focus = f
+    }
+
+    private var retried = false
+
+    fun listen(isRetry: Boolean = false) {
+        if (state == State.LISTENING) return // already listening: a second start would knock the first one over
+        closeJob?.cancel()
+        open = true
+        if (app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            reply = "I need microphone permission to hear you."; heard = ""
+            requestMic?.invoke(); return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(app)) {
+            reply = "Speech recognition isn't available on this tablet."; return
+        }
+        retried = isRetry
+        Tts.stop()
+        WakeWord.pause()
+        duck()
+        // One recogniser for the app's lifetime; tearing it down and rebuilding it mid-request causes "busy" errors.
+        val r = sr ?: SpeechRecognizer.createSpeechRecognizer(app).also { it.setRecognitionListener(listener); sr = it }
+        r.cancel()
+        heard = ""; reply = ""
+        state = State.LISTENING
+        scope.launch {
+            delay(300) // let the wake-word listener fully let go of the microphone first
+            if (state != State.LISTENING) return@launch
+            r.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            )
+        }
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onResults(results: Bundle?) {
+            val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+            if (text.isEmpty()) { reply = "I didn't catch that."; finish() } else handle(text)
+        }
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (it.isNotBlank()) heard = it }
+        }
+
+        override fun onError(error: Int) {
+            if (state != State.LISTENING) return
+            android.util.Log.w("Otto", "speech recogniser error $error (retried=$retried)")
+            // Busy / client / audio errors are usually a hand-over glitch: rebuild the recogniser and try once more.
+            if (!retried && error in listOf(SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_AUDIO)) {
+                runCatching { sr?.destroy() }
+                sr = null
+                state = State.IDLE
+                scope.launch { delay(600); listen(isRetry = true) }
+                return
+            }
+            reply = when (error) {
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "I didn't hear anything. Say Hey Otto or tap the mic to try again."
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Speech recognition needs a connection right now."
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "I need microphone permission to hear you."
+                else -> "The microphone didn't respond (code $error). Try again."
+            }
+            finish()
+        }
+
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    /** Entry point for a recognised (or typed / injected) request. */
+    fun handle(text: String) {
+        closeJob?.cancel()
+        open = true; heard = text; reply = ""
+        state = State.THINKING
+        job?.cancel()
+        job = scope.launch {
+            val answer = try {
+                if (Gemini.enabled) Gemini.ask(text) else LocalBrain.reply(text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No signal, quota used up, etc.: still do the car things locally.
+                LocalBrain.reply(text)
+            }
+            reply = answer
+            state = State.SPEAKING
+            duck()
+            Tts.speak(answer) {
+                scope.launch {
+                    if (state != State.SPEAKING) return@launch
+                    if (answer.trimEnd().endsWith("?")) listen() else finish()
+                }
+            }
+        }
+    }
+}
+
+/** Everything Otto can actually do. Each returns a short factual result for the brain to phrase. */
+object OttoActions {
+    private val ctx get() = Otto.app
+
+    /** Tool list in Gemini's functionDeclarations format (also documents the action set). */
+    val declarations: JSONArray by lazy {
+        fun fn(name: String, desc: String, vararg params: Triple<String, String, String>, required: List<String> = params.map { it.first }) =
+            JSONObject().put("name", name).put("description", desc).put(
+                "parameters", JSONObject().put("type", "object")
+                    .put("properties", JSONObject().apply { params.forEach { put(it.first, JSONObject().put("type", it.second).put("description", it.third)) } })
+                    .put("required", JSONArray(required))
+            )
+        JSONArray().apply {
+            put(fn("navigate_to", "Start turn-by-turn navigation to an address, business or place name. Picks the best match near the car.", Triple("destination", "string", "Address or place name as the driver said it")))
+            put(fn("find_nearby", "Search for places near the car (gas, food, coffee, parking, a store name...) and show them as numbered pins on the map. Returns the top results with distances.", Triple("query", "string", "What to look for")))
+            put(fn("navigate_to_result", "Navigate to one of the numbered results from the last find_nearby.", Triple("number", "integer", "1-based result number")))
+            put(fn("stop_navigation", "End the current route."))
+            put(fn("route_status", "Remaining distance, time, arrival time, traffic delay and the next turn for the current route."))
+            put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
+            put(fn("now_playing", "What track is playing right now."))
+            put(fn("play_song", "Find a specific song, artist, album or playlist the driver names on YouTube Music and show it ready to play (the driver taps Play). Use this whenever they ask to play or hear something in particular.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\"")))
+            put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
+            put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEME_NAMES.joinToString(", "))))
+            put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
+            put(fn("vehicle_status", "Live readings from the car (speed, rpm, coolant, fuel, battery, boost...) and the health check. Use for any question about the car's condition."))
+            put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
+            put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
+            put(fn("reset_trip", "Zero the trip computer."))
+            put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating)"), Triple("on", "boolean", "true to turn on")))
+            put(fn("speed_limit", "The posted speed limit and street name for the road the car is on, plus the current speed."))
+            put(fn("time_and_weather", "Current time, date, weather and town."))
+        }
+    }
+
+    suspend fun run(name: String, a: JSONObject): String = when (name) {
+        "navigate_to" -> navigateTo(a.optString("destination"))
+        "find_nearby" -> findNearby(a.optString("query"))
+        "navigate_to_result" -> {
+            val p = Nav.results.getOrNull(a.optInt("number", 1) - 1)
+            if (p == null) "There is no result with that number." else startRoute(p)
+        }
+        "stop_navigation" -> if (Nav.route == null) "No route was active." else { Nav.stop(); "Navigation ended." }
+        "route_status" -> routeStatus()
+        "media_control" -> media(a.optString("action"))
+        "now_playing" -> Media.title?.let { "Playing ${it}${Media.artist?.let { ar -> " by $ar" } ?: ""}${if (Media.playing) "" else " (paused)"}." } ?: "Nothing is playing."
+        "play_song" -> playSong(a.optString("query"))
+        "open_app" -> openApp(a.optString("name"))
+        "set_dashboard_style" -> {
+            val i = THEME_NAMES.indexOfFirst { it.equals(a.optString("style").trim(), ignoreCase = true) }
+            if (i < 0) "Unknown style. Available: ${THEME_NAMES.joinToString(", ")}." else { Prefs.theme = i; Prefs.save(); Ui.overlay = Overlay.NONE; "Dashboard style is now ${THEME_NAMES[i]}." }
+        }
+        "show_screen" -> when (a.optString("screen").lowercase()) {
+            "vehicle" -> { Ui.overlay = Overlay.VEHICLE; "Showing the vehicle screen." }
+            "apps" -> { Ui.overlay = Overlay.APPS; "Showing apps." }
+            "settings" -> { Ui.overlay = Overlay.SETTINGS; "Showing settings." }
+            else -> { Ui.overlay = Overlay.NONE; "Showing the map." }
+        }
+        "vehicle_status" -> vehicleStatus()
+        "scan_trouble_codes" -> scanCodes()
+        "trip_status" -> tripStatus()
+        "reset_trip" -> { Obd.resetTrip(); "Trip computer reset." }
+        "set_setting" -> setSetting(a.optString("setting"), a.optBoolean("on", true))
+        "speed_limit" -> speedLimit()
+        "time_and_weather" -> timeAndWeather()
+        else -> "Unknown action $name."
+    }
+
+    private suspend fun navigateTo(dest: String): String {
+        if (dest.isBlank()) return "No destination given."
+        if (Gps.loc == null) return "There is no GPS fix yet, so a route can't be planned."
+        val p = try { withContext(Dispatchers.IO) { Nav.search(dest, Gps.loc).firstOrNull() } } catch (e: Exception) { return "The place search failed; there may be no connection." }
+            ?: return "No place found for \"$dest\"."
+        return startRoute(p)
+    }
+
+    private suspend fun startRoute(p: Place): String {
+        Ui.overlay = Overlay.NONE
+        Nav.navigateTo(p)
+        var waited = 0
+        while (Nav.busy && waited < 10000) { delay(150); waited += 150 }
+        val r = Nav.route ?: return Nav.error ?: "A route couldn't be planned."
+        val delayTxt = if (r.delayS >= 120) ", including ${Fmt.duration(r.delayS)} of traffic delay" else ""
+        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}$delayTxt."
+    }
+
+    private suspend fun findNearby(q: String): String {
+        if (q.isBlank()) return "Nothing to search for."
+        Ui.overlay = Overlay.NONE
+        val list = try { Nav.findNearby(q) } catch (e: Exception) { return "The search failed; there may be no connection." }
+        if (list.isEmpty()) return "Nothing found nearby for \"$q\"."
+        val me = Gps.loc
+        val top = list.take(5).mapIndexed { i, p ->
+            val d = me?.let { ", " + Fmt.dist(haversine(it.latitude, it.longitude, p.lat, p.lon)) } ?: ""
+            "${i + 1}. ${p.name}$d"
+        }
+        return "${list.size} results are shown on the map as numbered pins. Closest matches: ${top.joinToString("; ")}."
+    }
+
+    private fun routeStatus(): String {
+        val r = Nav.route ?: return "No route is active."
+        val eta = DateFormat.getTimeFormat(ctx).format(Date(System.currentTimeMillis() + (Nav.remainingS * 1000).toLong()))
+        val next = Nav.nextStep?.let { " Next: in ${Fmt.dist(Nav.nextDistM)}, ${it.text}." } ?: ""
+        val traffic = if (r.liveTraffic) (if (r.delayS >= 60) " Traffic adds ${Fmt.duration(r.delayS)}." else " No traffic delays.") else ""
+        return "Heading to ${r.dest.name}: ${Fmt.dist(Nav.remainingM)} and ${Fmt.duration(Nav.remainingS)} left, arriving around $eta.$traffic$next"
+    }
+
+    private fun media(action: String): String {
+        when (action.lowercase()) {
+            "play" -> Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY)
+            "pause" -> Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PAUSE)
+            "next" -> Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT)
+            "previous" -> Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            "volume_up" -> repeat(3) { Media.volume(ctx, true) }
+            "volume_down" -> repeat(3) { Media.volume(ctx, false) }
+            "thumbs_up", "thumbs_down" -> {
+                if (!Media.canThumb) return "The current player doesn't offer thumbs up or down."
+                Media.thumb(action.lowercase() == "thumbs_up")
+                return if (action.lowercase() == "thumbs_up") "Thumbs up sent." else "Thumbs down sent."
+            }
+            else -> return "Unknown media action."
+        }
+        return "Done: $action."
+    }
+
+    /** Asks YouTube Music to find and play something by name, then brings the dashboard back. */
+    private fun playSong(query: String): String {
+        val q = query.trim()
+        if (q.isEmpty()) return "No song named."
+        val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .setPackage("com.google.android.apps.youtube.music")
+            .putExtra(android.app.SearchManager.QUERY, q)
+            .putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // YouTube Music will not start playback for an outside app (its play-from-search hook fails, tested),
+        // so this opens it on the search with the best match on top; the dashboard returns once a song starts.
+        return try {
+            ctx.startActivity(i)
+            Media.returnWhenPlaying("com.google.android.apps.youtube.music", 30000)
+            "I found $q on YouTube Music. Tap Play."
+        } catch (e: Exception) {
+            "I could not start YouTube Music. Is it installed and signed in?"
+        }
+    }
+
+    private fun openApp(name: String): String {
+        val n = name.trim().lowercase()
+        if (n.isEmpty()) return "No app name given."
+        val apps = Apps.all
+        val hit = apps.firstOrNull { it.label.lowercase() == n }
+            ?: apps.firstOrNull { it.label.lowercase().startsWith(n) }
+            ?: apps.firstOrNull { it.label.lowercase().contains(n) || n.contains(it.label.lowercase()) }
+            ?: apps.firstOrNull { a -> n.split(' ').filter { it.length > 2 }.any { a.label.lowercase().contains(it) } }
+            ?: return "No installed app matches \"$name\"."
+        Apps.launch(ctx, hit.pkg)
+        return "Opening ${hit.label}."
+    }
+
+    fun vehicleStatus(): String {
+        val d = Obd.data
+        val gps = Gps.loc?.takeIf { it.hasSpeed() }?.speed?.times(3.6f)
+        if (!Obd.live) return "Not connected to the car's computer (${Obd.statusText})." + (gps?.let { " GPS speed is ${Fmt.speed(it)} ${Fmt.speedUnit}." } ?: "")
+        val parts = listOfNotNull(
+            d.speedKmh?.let { "speed ${Fmt.speed(it)} ${Fmt.speedUnit}" },
+            d.rpm?.let { "engine ${it.roundToInt()} rpm" },
+            d.coolantC?.let { "coolant ${Fmt.temp(it)}${Fmt.tempUnit}" },
+            d.oilC?.let { "oil ${Fmt.temp(it)}${Fmt.tempUnit}" },
+            d.fuelPct?.let { "fuel ${it.roundToInt()} percent" },
+            Cars.rangeKm()?.let { "roughly ${Fmt.tripDist(it).substringBefore('.')} ${if (Prefs.imperial) "miles" else "kilometers"} of range" },
+            d.voltage?.let { String.format(Locale.US, "battery %.1f volts", it) },
+            d.loadPct?.let { "engine load ${it.roundToInt()} percent" },
+            d.boostPsi?.takeIf { Prefs.turbo }?.let { if (it >= 0) String.format(Locale.US, "boost %.1f psi", it) else String.format(Locale.US, "manifold vacuum %.1f psi", -it) },
+        )
+        val (v, _) = vitals(d)
+        val fault = if (d.milOn || d.dtcCount > 0) " Check-engine light is ${if (d.milOn) "on" else "off"} with ${d.dtcCount} stored code(s)." else " No fault codes reported."
+        val demo = if (Obd.status == ObdStatus.DEMO) " (Demo mode: these are simulated values.)" else ""
+        return "${Obd.vehicleName ?: "Vehicle"}: ${parts.joinToString(", ")}. Overall: $v.$fault$demo"
+    }
+
+    private suspend fun scanCodes(): String {
+        if (!Obd.live) return "Not connected to the car, so codes can't be read."
+        Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true
+        Obd.readDtcs()
+        var waited = 0
+        while (Obd.dtcBusy && waited < 9000) { delay(150); waited += 150 }
+        val codes = Obd.dtcs ?: return "The scan didn't finish."
+        if (codes.isEmpty()) return "No stored trouble codes."
+        return "${codes.size} stored code(s): " + codes.joinToString("; ") { "$it: ${dtcMeaning(it)}" } + ". Shown on the vehicle screen."
+    }
+
+    private fun tripStatus(): String {
+        val hours = ((System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
+        val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { ", $it ${Fmt.economyUnit}" } ?: ""
+        return "Trip: ${Fmt.tripDist(Obd.tripKm)} in ${Fmt.duration(hours * 3600)}, averaging ${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}$econ."
+    }
+
+    private fun setSetting(name: String, on: Boolean): String {
+        when (name.lowercase()) {
+            "live_traffic" -> Prefs.traffic = on
+            "dark_map" -> Prefs.darkMap = on
+            "voice_guidance" -> Prefs.voice = on
+            "imperial_units" -> Prefs.imperial = on
+            "navigation_3d" -> Prefs.nav3d = on
+            else -> return "Unknown setting."
+        }
+        Prefs.save()
+        return "${name.replace('_', ' ')} turned ${if (on) "on" else "off"}."
+    }
+
+    fun speedLimit(): String {
+        val lim = SpeedLimit.kmh ?: return "The speed limit for this road isn't known right now."
+        val here = SpeedLimit.street?.let { " on $it" } ?: ""
+        val now = currentSpeed().first?.let { " You're doing ${Fmt.speed(it)}." } ?: ""
+        return "The limit$here is ${Fmt.speed(lim)} ${Fmt.speedUnit}.$now"
+    }
+
+    fun timeAndWeather(): String {
+        val now = System.currentTimeMillis()
+        val time = DateFormat.getTimeFormat(ctx).format(Date(now)) + ", " + DateFormat.format("EEEE, MMMM d", now)
+        val wx = Weather.tempC?.let { "${Fmt.temp(it)}${Fmt.tempUnit}${if (Weather.text.isNotBlank()) ", ${Weather.text.lowercase()}" else ""}" }
+        return "It is $time." + (wx?.let { " Weather: $it" + (Weather.place?.let { p -> " in $p" } ?: "") + "." } ?: "")
+    }
+}
+
+/** Keyword-based understanding: covers the car commands with no account and no connection to an AI service. */
+object LocalBrain {
+    private fun arg(k: String, v: Any) = JSONObject().put(k, v)
+    private val NONE = JSONObject()
+
+    /** Runs the search (pins go on the map) and says the nearest few, closest first. */
+    private suspend fun nearbySpoken(q: String): String {
+        val out = OttoActions.run("find_nearby", arg("query", q))
+        val list = Nav.results
+        if (list.isEmpty()) return out
+        val me = Gps.loc ?: return "I found ${list.size} and put them on the map."
+        val near = list.mapIndexed { i, p -> Triple(i + 1, p, haversine(me.latitude, me.longitude, p.lat, p.lon)) }.sortedBy { it.third }.take(3)
+        return "I found ${list.size}. The closest are " + near.joinToString(", ") { "${it.second.name}, ${Fmt.spokenDist(it.third)}, number ${it.first}" } + ". Say go to number, and which one."
+    }
+
+    private fun carSpoken(): String {
+        if (!Obd.live) return OttoActions.vehicleStatus()
+        val d = Obd.data
+        val (v, _) = vitals(d)
+        val bits = listOfNotNull(
+            d.coolantC?.let { "coolant ${Fmt.temp(it)} degrees" }, d.fuelPct?.let { "${it.roundToInt()} percent fuel" },
+            d.voltage?.let { String.format(Locale.US, "battery %.1f volts", it) },
+        )
+        val head = if (v == "Vitals OK") "Everything looks good" else if (d.dtcCount > 0) "$v, with ${d.dtcCount} stored code${if (d.dtcCount > 1) "s" else ""}" else v
+        return "$head. " + bits.joinToString(", ").replaceFirstChar { it.uppercase() } + "." + if (Obd.status == ObdStatus.DEMO) " That's demo data." else ""
+    }
+
+    suspend fun reply(raw: String): String {
+        val t = raw.lowercase().trim().removePrefix("hey otto").removePrefix("otto").trim(' ', ',', '.')
+        fun has(vararg w: String) = w.any { t.contains(it) }
+        fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
+
+        // navigation
+        if (has("stop navigation", "cancel navigation", "end navigation", "cancel route", "end route", "stop route", "stop the route", "cancel the route"))
+            return OttoActions.run("stop_navigation", NONE)
+        after("navigate to ", "take me to ", "directions to ", "drive to ", "route to ", "go to ")?.let { return OttoActions.run("navigate_to", arg("destination", it)) }
+        Regex("(?:go to|take me to|navigate to)?\\s*(?:number|result|option)\\s+(\\d+|one|two|three|four|five)").find(t)?.let { m ->
+            val n = m.groupValues[1].toIntOrNull() ?: listOf("one", "two", "three", "four", "five").indexOf(m.groupValues[1]) + 1
+            return OttoActions.run("navigate_to_result", arg("number", n))
+        }
+        if (has("how long", "eta", "when will we", "when do we", "how far", "arrive", "next turn")) return OttoActions.run("route_status", NONE)
+        after("find the nearest ", "find the closest ", "find a ", "find an ", "find me a ", "find me ", "find ", "where's the nearest ", "where is the nearest ", "nearest ", "closest ", "search for ", "look for ", "show me nearby ")
+            ?.let { return nearbySpoken(it.removeSuffix(" nearby").removeSuffix(" near me").removeSuffix(" around here")) }
+        if (has("i'm hungry", "i am hungry", "hungry")) return nearbySpoken("restaurant")
+        if (has("need gas", "need fuel", "gas station")) return nearbySpoken("gas station")
+
+        // media
+        if (has("what's playing", "what is playing", "what song")) return OttoActions.run("now_playing", NONE)
+        if (has("thumbs up", "thumb up", "like this", "love this song")) return OttoActions.run("media_control", arg("action", "thumbs_up"))
+        if (has("thumbs down", "thumb down", "dislike", "hate this song")) return OttoActions.run("media_control", arg("action", "thumbs_down"))
+        if (has("next song", "next track", "skip")) return OttoActions.run("media_control", arg("action", "next")).let { "Skipping." }
+        if (has("previous", "last song", "go back a song")) return OttoActions.run("media_control", arg("action", "previous")).let { "Going back." }
+        if (has("volume up", "louder", "turn it up")) return OttoActions.run("media_control", arg("action", "volume_up")).let { "Volume up." }
+        if (has("volume down", "quieter", "turn it down")) return OttoActions.run("media_control", arg("action", "volume_down")).let { "Volume down." }
+        if (has("pause", "stop the music", "stop music")) return OttoActions.run("media_control", arg("action", "pause")).let { "Paused." }
+        if (t.startsWith("play ") && !has("play music", "play the music")) after("play ")?.let { return OttoActions.run("play_song", arg("query", it)) }
+        if (has("play music", "resume", "play the music") || t == "play") return OttoActions.run("media_control", arg("action", "play")).let { "Playing." }
+
+        // screens, styles, apps
+        THEME_NAMES.firstOrNull { has("${it.lowercase()} style", "${it.lowercase()} theme", "${it.lowercase()} layout", "${it.lowercase()} mode", "switch to ${it.lowercase()}") }
+            ?.let { return OttoActions.run("set_dashboard_style", arg("style", it)) }
+        if (has("show the map", "show map", "back to the map", "go home", "close that")) return OttoActions.run("show_screen", arg("screen", "map"))
+        if (has("show settings", "open settings")) return OttoActions.run("show_screen", arg("screen", "settings"))
+        if (has("show apps", "show my apps", "app drawer")) return OttoActions.run("show_screen", arg("screen", "apps"))
+        if (has("trouble code", "fault code", "check engine", "scan", "diagnos")) return OttoActions.run("scan_trouble_codes", NONE)
+        if (has("show vehicle", "vehicle screen", "show the car", "vehicle page")) return OttoActions.run("show_screen", arg("screen", "vehicle"))
+        after("open ", "launch ", "start ")?.let { return OttoActions.run("open_app", arg("name", it)) }
+
+        // settings
+        if (has("traffic")) return OttoActions.run("set_setting", JSONObject().put("setting", "live_traffic").put("on", !has("off", "hide", "disable")))
+        if (has("light map", "day mode")) return OttoActions.run("set_setting", JSONObject().put("setting", "dark_map").put("on", false))
+        if (has("dark map", "night mode")) return OttoActions.run("set_setting", JSONObject().put("setting", "dark_map").put("on", true))
+
+        // vehicle and trip
+        if (has("reset trip", "reset the trip")) return OttoActions.run("reset_trip", NONE)
+        if (has("trip", "mileage", "mpg", "economy")) return OttoActions.run("trip_status", NONE)
+        val d = Obd.data
+        if (Obd.live) {
+            if (has("fuel", "gas left", "how much gas")) d.fuelPct?.let { return "You have ${it.roundToInt()} percent fuel." }
+            if (has("coolant", "engine temp", "running hot", "overheat")) d.coolantC?.let { return "Coolant is at ${Fmt.temp(it)} degrees." }
+            if (has("battery", "voltage", "alternator")) d.voltage?.let { return String.format(Locale.US, "Battery is at %.1f volts.", it) }
+            if (has("rpm", "revs")) d.rpm?.let { return "Engine is at ${it.roundToInt()} rpm." }
+            if (has("boost", "turbo")) d.boostPsi?.let { return if (it >= 0) String.format(Locale.US, "Boost is %.1f psi.", it) else String.format(Locale.US, "No boost right now; %.1f psi of vacuum.", -it) }
+        }
+        if (has("speed limit", "the limit")) return OttoActions.speedLimit()
+        if (has("how fast", "my speed", "speed")) currentSpeed().first?.let { return "You're doing ${Fmt.speed(it)} ${Fmt.speedUnit}." }
+        if (has("how's the car", "how is the car", "hows the car", "car doing", "vehicle status", "car status", "health", "everything ok", "any problems")) return carSpoken()
+
+        // general
+        if (has("time", "date", "weather", "temperature outside", "what day")) return OttoActions.timeAndWeather()
+        if (has("what can you do", "help")) return "I can navigate, find places like gas or food, control your music, open apps, change the dashboard style, and tell you how the car is doing."
+        if (has("thank")) return "Any time."
+        return if (Gemini.enabled) "I couldn't reach my online brain just now, and I don't have a built-in answer for that."
+        else "I can handle navigation, places, music, apps, dashboard styles and vehicle checks. Open questions need a Gemini key added to the app."
+    }
+}
+
+/** Gemini (free tier) brain: natural conversation, deciding which actions to call. */
+object Gemini {
+    val enabled get() = BuildConfig.GEMINI_KEY.isNotEmpty()
+
+    // Fast free-tier models, best first; later ones are used if an earlier one is unavailable or rate-limited.
+    private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.6-flash")
+    /** Models that just failed (overloaded / rate-limited) and when to try them again. */
+    private val benched = HashMap<String, Long>()
+    private val history = ArrayList<JSONObject>()
+    private var lastAt = 0L
+
+    private val SYSTEM = """
+        You are Otto, the voice assistant built into a car's dashboard tablet. The driver talks to you while driving and your replies are spoken aloud.
+        Speak like a calm, capable co-pilot: one or two short sentences, plain words, no lists, no markdown, no emoji. Say numbers the way a person would.
+        Use the tools to do things and to get facts about the car, the route, the music and nearby places; never invent readings or claim an action you didn't call.
+        When a request clearly maps to an action, just do it and confirm briefly. Ask a short question only when you truly can't tell what the driver wants; a reply that ends in a question mark makes the microphone listen again.
+        After find_nearby, mention the closest two or three by name and distance and offer to navigate. You can answer general questions too, but keep it brief because the driver is on the road.
+        You cannot clear trouble codes or change the car itself; for clearing codes, point the driver to the vehicle screen when parked.
+    """.trimIndent()
+
+    private fun post(model: String, body: JSONObject): JSONObject {
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.connectTimeout = 6000; c.readTimeout = 20000
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY)
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            if (code != 200) throw HttpError(code, c.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) ?: "")
+            return JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private class HttpError(val code: Int, msg: String) : IOException("HTTP $code $msg")
+
+    private fun generate(): JSONObject {
+        var last: Exception? = null
+        val nowMs = SystemClock.elapsedRealtime()
+        val order = MODELS.filter { (benched[it] ?: 0L) < nowMs }.ifEmpty { MODELS }
+        for (m in order) {
+            val body = JSONObject()
+                .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
+                .put("contents", JSONArray(history))
+                .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", OttoActions.declarations)))
+                .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal")))
+            try {
+                return post(m, body)
+            } catch (e: HttpError) {
+                last = e
+                if (e.code !in listOf(404, 429, 500, 503)) throw e
+                benched[m] = SystemClock.elapsedRealtime() + 300_000 // bad key / bad request: another model won't help
+            }
+        }
+        throw last ?: IOException("No model available")
+    }
+
+    suspend fun ask(text: String): String {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastAt > 180_000 || history.size > 30) history.clear() // a new conversation after a pause
+        lastAt = now
+        val context = "[Car context: " + OttoActions.timeAndWeather() + " Units: ${if (Prefs.imperial) "imperial" else "metric"}. " +
+            (if (Nav.route != null) "Navigating to ${Nav.route?.dest?.name}." else "Not navigating.") + " Dashboard style: ${THEME_NAMES[Prefs.theme]}.]"
+        history += JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", "$context\n\n$text")))
+
+        repeat(6) {
+            val resp = withContext(Dispatchers.IO) { generate() }
+            val content = resp.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")
+                ?: return "Sorry, I can't help with that one."
+            history += content // echoed back unchanged so thought signatures stay attached to their function calls
+            val parts = content.optJSONArray("parts") ?: JSONArray()
+            val calls = (0 until parts.length()).mapNotNull { parts.getJSONObject(it).optJSONObject("functionCall") }
+            if (calls.isEmpty()) {
+                val said = (0 until parts.length()).map { parts.getJSONObject(it) }
+                    .filter { !it.optBoolean("thought", false) }.mapNotNull { it.optString("text").takeIf { s -> s.isNotBlank() } }
+                    .joinToString(" ").replace("*", "").trim()
+                return said.ifBlank { "Done." }
+            }
+            val results = JSONArray()
+            for (call in calls) {
+                val name = call.optString("name")
+                val out = try {
+                    OttoActions.run(name, call.optJSONObject("args") ?: JSONObject())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    "That action failed: ${e.message}"
+                }
+                val fr = JSONObject().put("name", name).put("response", JSONObject().put("result", out))
+                if (call.has("id")) fr.put("id", call.get("id"))
+                results.put(JSONObject().put("functionResponse", fr))
+            }
+            history += JSONObject().put("role", "user").put("parts", results)
+        }
+        return "I got a bit tangled up there. Could you say that again?"
+    }
+}

@@ -1,0 +1,19 @@
+# API keys (TomTom, Gemini) and the local SDK path live here — never commit
+local.properties
+
+# Build output and tool caches
+.gradle/
+.kotlin/
+build/
+app/build/
+*.apk
+*.aab
+
+# Signing
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store

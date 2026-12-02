@@ -1,0 +1,439 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package com.cardash.app
+
+import androidx.compose.foundation.basicMarquee
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlin.math.roundToInt
+
+enum class Overlay { NONE, APPS, VEHICLE, SETTINGS }
+
+/** Bottom bar: screens, pinned apps, media and volume. */
+@Composable
+fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().height(84.dp).background(Color(0xFF0C0E12)).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        fun toggle(o: Overlay) = onOverlay(if (overlay == o) Overlay.NONE else o)
+        OttoButton()
+        RoundIcon(Icons.Filled.VolumeDown, "Volume down", 50) { Media.volume(ctx, false) }
+        RoundIcon(Icons.Filled.VolumeUp, "Volume up", 50) { Media.volume(ctx, true) }
+        Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
+        DockButton(Icons.Filled.Map, "Map", overlay == Overlay.NONE) { onOverlay(Overlay.NONE) }
+        DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS) { toggle(Overlay.APPS) }
+        DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE) { toggle(Overlay.VEHICLE) }
+        DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS) { toggle(Overlay.SETTINGS) }
+        DockButton(Icons.Filled.Dashboard, THEME_NAMES[Prefs.theme], false) { Prefs.theme = (Prefs.theme + 1) % THEME_NAMES.size; Prefs.save(); onOverlay(Overlay.NONE) }
+
+        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
+
+        val pinned = Prefs.pinned.mapNotNull { p -> Apps.all.firstOrNull { it.pkg == p } }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            pinned.forEach { app ->
+                Image(
+                    app.icon, app.label,
+                    Modifier.size(52.dp).clip(RoundedCornerShape(13.dp)).clickable { Apps.launch(ctx, app.pkg) },
+                )
+            }
+        }
+
+        if (Prefs.theme == 0) { MediaWidget(); Spacer(Modifier.width(6.dp)) }
+    }
+}
+
+@Composable
+private fun DockButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.width(62.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, label, Modifier.size(30.dp), tint = if (selected) Accent else Color(0xFFD5DAE1))
+        Text(label, fontSize = 11.sp, color = if (selected) Accent else Dim, maxLines = 1)
+    }
+}
+
+@Composable
+fun RoundIcon(icon: ImageVector, desc: String, size: Int = 56, tint: Color = Color.White, onClick: () -> Unit) {
+    Box(Modifier.size(size.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size((size * 0.58f).dp), tint = tint)
+    }
+}
+
+@Composable
+private fun MediaWidget() {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.clip(RoundedCornerShape(18.dp)).background(Card).trackSwipe().combinedClickable(onClick = { Ui.mediaFocus = !Ui.mediaFocus }, onLongClick = { Apps.openPlayer(ctx) }).padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val art = Media.art
+        if (art != null) Image(art, null, Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)))
+        else Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF242B35)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.MusicNote, null, tint = Dim)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(
+            Modifier.width(120.dp).clickable(enabled = !Media.hasAccess) {
+                runCatching { ctx.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        ) {
+            Text(
+                Media.title ?: if (Media.hasAccess) "Nothing playing" else "Media",
+                fontSize = 16.sp, color = Color.White, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+            )
+            Text(
+                Media.artist ?: if (Media.hasAccess) "" else "Tap for track info",
+                fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (Media.canThumb) ThumbButton(false, 44) else RoundIcon(Icons.Filled.SkipPrevious, "Previous", 48) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+        if (Media.canReplay) RoundIcon(Icons.Filled.Replay, "Restart song", 48) { Media.replay() }
+        if (!Media.playing) RoundIcon(Icons.Filled.PlayArrow, "Play", 54) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+        RoundIcon(Icons.Filled.SkipNext, "Next", 48) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) }
+        ThumbButton(true, 44)
+    }
+}
+
+@Composable
+private fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFA0A0C10), contentColor = Color.White) {
+        Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(Icons.Filled.Close, "Close", onClick = onClose)
+                Spacer(Modifier.width(8.dp))
+                Text(title, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            content()
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppsOverlay(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var page by remember { mutableIntStateOf(0) }
+    OverlayPanel("Apps", onClose) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // As many rows and columns as fit; the rest go on further pages. Nothing scrolls.
+            val cols = (maxWidth / 112.dp).toInt().coerceAtLeast(3)
+            val rows = ((maxHeight - 56.dp) / 92.dp).toInt().coerceAtLeast(1)
+            val pages = Apps.all.chunked(cols * rows)
+            val p = page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            Column(Modifier.fillMaxSize()) {
+                val lines = pages.getOrNull(p)?.chunked(cols) ?: emptyList()
+                Column(Modifier.weight(1f)) {
+                    lines.forEach { line ->
+                        Row(Modifier.fillMaxWidth().weight(1f)) {
+                            line.forEach { app ->
+                                val pinned = app.pkg in Prefs.pinned
+                                Column(
+                                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp))
+                                        .combinedClickable(onClick = { Apps.launch(ctx, app.pkg); onClose() }, onLongClick = { Prefs.togglePin(app.pkg) }),
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Box {
+                                        Image(app.icon, null, Modifier.size(54.dp))
+                                        if (pinned) Icon(
+                                            Icons.Filled.PushPin, "Pinned", tint = Color.White,
+                                            modifier = Modifier.align(Alignment.TopEnd).offset(8.dp, (-6).dp).size(22.dp).clip(CircleShape).background(Accent).padding(4.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(app.label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
+                                }
+                            }
+                            repeat(cols - line.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    repeat(rows - lines.size) { Spacer(Modifier.weight(1f)) }
+                }
+                PagerBar(p, pages.size, "Tap to open  ·  hold to pin to the dock") { page = it }
+            }
+        }
+    }
+}
+@SuppressLint("MissingPermission")
+private fun pairedDevices(ctx: Context): List<Triple<String, String, Boolean>> = try {
+    val a = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    a?.bondedDevices?.map { Triple(it.name ?: it.address, it.address, it.type == android.bluetooth.BluetoothDevice.DEVICE_TYPE_LE) }?.sortedWith(compareBy({ n -> !listOf("obd", "elm", "vlink", "veepeak").any { n.first.contains(it, ignoreCase = true) } }, { it.first.lowercase() })) ?: emptyList()
+} catch (e: SecurityException) {
+    emptyList()
+}
+
+private enum class SetTab(val label: String, val icon: ImageVector) {
+    DISPLAY("Display", Icons.Filled.Dashboard), MAP("Map", Icons.Filled.Map), OTTO("Otto", Icons.Filled.Mic),
+    VEHICLE("Vehicle", Icons.Filled.DirectionsCar), ADAPTER("OBD adapter", Icons.Filled.Bluetooth), BUS("Bus recorder", Icons.Filled.Sensors), SYSTEM("System", Icons.Filled.Settings),
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun SettingsOverlay(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var tab by remember { mutableStateOf(SetTab.DISPLAY) }
+    fun open(action: String) = runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+    OverlayPanel("Settings", onClose) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SetTab.entries.forEach { t ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (tab == t) Color(0xFF12305E) else Color.Transparent)
+                            .clickable { tab = t }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(t.icon, null, Modifier.size(24.dp), tint = if (tab == t) Accent else Color(0xFFD5DAE1))
+                        Spacer(Modifier.width(12.dp))
+                        Text(t.label, fontSize = 18.sp, color = if (tab == t) Color.White else Color(0xFFD5DAE1))
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                when (tab) {
+                    SetTab.DISPLAY -> {
+                        Text("Dashboard style", fontSize = 16.sp, color = Dim)
+                        FlowRow(Modifier.padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            THEME_NAMES.forEachIndexed { i, n ->
+                                if (Prefs.theme == i) Button({}) { Text(n, fontSize = 16.sp) }
+                                else OutlinedButton({ Prefs.theme = i; Prefs.save() }) { Text(n, fontSize = 16.sp) }
+                            }
+                        }
+                        Toggle("Imperial units", "mph, °F, mpg", Prefs.imperial) { Prefs.imperial = it; Prefs.save() }
+                    }
+                    SetTab.MAP -> {
+                        Toggle("Dark map", "Easier on the eyes at night", Prefs.darkMap) { Prefs.darkMap = it; Prefs.save() }
+                        Toggle("Live traffic", "Colour roads by current traffic speed", Prefs.traffic) { Prefs.traffic = it; Prefs.save() }
+                        Toggle("3D navigation", "Tilted chase view with 3D buildings while a route is running", Prefs.nav3d) { Prefs.nav3d = it; Prefs.save() }
+                        OfflineSection()
+                    }
+                    SetTab.OTTO -> {
+                        Toggle("Hey Otto wake word", if (Prefs.wake || WakeWord.downloading) WakeWord.status else "Hands-free trigger. Turning it on downloads a 40 MB offline speech model once", Prefs.wake) { WakeWord.setEnabled(it) }
+                        Toggle("Voice guidance", "Spoken turn-by-turn directions", Prefs.voice) { Prefs.voice = it; Prefs.save() }
+                        Text(
+                            if (Gemini.enabled) "Otto is using Gemini for conversation, with built-in commands as a fallback."
+                            else "Otto is using built-in commands only. Add a Gemini key to the app for conversation.",
+                            fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 10.dp),
+                        )
+                    }
+                    SetTab.VEHICLE -> {
+                        Text("Which vehicle is the tablet in?", fontSize = 16.sp, color = Dim)
+                        Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Cars.list.forEach { c ->
+                                val sel = Prefs.car == c.id
+                                Row(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (sel) Color(0xFF12305E) else Card)
+                                        .clickable { Prefs.car = c.id; Prefs.save() }.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.body))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${c.colorName}  ·  ${c.tankGal.toInt()} gal tank  ·  redline ${c.redline}", fontSize = 12.sp, color = Dim, maxLines = 1)
+                                    }
+                                    if (sel) Icon(Icons.Filled.Check, "Selected", tint = Accent)
+                                }
+                            }
+                        }
+                        Text("Picked automatically when the adapter reports the car's VIN.", fontSize = 13.sp, color = Dim)
+                        Toggle("Turbocharged engine", "Show boost readouts. Leave off for non-turbo cars", Prefs.turbo) { Prefs.turbo = it; Prefs.save() }
+                        Toggle("Demo mode", "Simulated vehicle data, no adapter needed", Prefs.demo) { Prefs.demo = it; Prefs.save(); Obd.restart(); ObdService.sync(ctx) }
+                    }
+                    SetTab.ADAPTER -> AdapterPage(ctx) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
+                    SetTab.BUS -> BusPage(ctx)
+                    SetTab.SYSTEM -> {
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedButton({ open(Settings.ACTION_HOME_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Make CarDash the home screen", fontSize = 17.sp) }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton({ open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) {
+                            Text(if (Media.hasAccess) "Track info access: on" else "Allow track info (notification access)", fontSize = 17.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Paired Bluetooth devices, four to a page. */
+@Composable
+private fun ColumnScope.AdapterPage(ctx: Context, openBluetooth: () -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    var page by remember { mutableIntStateOf(0) }
+    val paired = remember(tick) { pairedDevices(ctx) }
+    // adapters found by scanning come first, then the paired list
+    val likely = listOf("obd", "veepeak", "vlink", "elm", "vgate")
+    val devices = (BleScan.found + paired).distinctBy { it.second }.sortedBy { n -> if (likely.any { n.first.contains(it, ignoreCase = true) }) 0 else 1 }
+    val pages = devices.chunked(4)
+    val p = page.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+    Text(BleScan.message ?: "Bluetooth LE adapters (Veepeak BLE): tap Scan. Classic adapters: pair in Android Bluetooth settings first, then pick here.", fontSize = 14.sp, color = if (BleScan.message != null) Warn else Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.weight(1f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        pages.getOrNull(p)?.forEach { (name, mac, le) ->
+            val sel = mac == Prefs.obdMac
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) Color(0xFF12305E) else Card)
+                    .clickable {
+                        if (sel) { Prefs.obdMac = null; Prefs.obdName = null; Prefs.obdBle = false } else { Prefs.obdMac = mac; Prefs.obdName = name; Prefs.obdBle = le }
+                        Prefs.save(); Obd.restart(); ObdService.sync(ctx)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Bluetooth, null, tint = if (sel) Accent else Dim)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(mac + if (le) "  ·  Bluetooth LE" else "", fontSize = 12.sp, color = Dim)
+                }
+                if (sel) Icon(Icons.Filled.Check, "Selected", tint = Accent)
+            }
+        }
+        if (devices.isEmpty()) Text("No paired Bluetooth devices found.", fontSize = 16.sp)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (pages.size > 1) PagerBar(p, pages.size) { page = it }
+        Spacer(Modifier.weight(1f))
+        OutlinedButton(openBluetooth) { Text("Bluetooth settings") }
+        Button({ BleScan.start(ctx) }, enabled = !BleScan.scanning) { Text(if (BleScan.scanning) "Scanning…" else "Scan") }
+        OutlinedButton({ tick++ }) { Text("Refresh") }
+    }
+}
+
+@Composable
+private fun OfflineSection() {
+    val loc = Gps.loc
+    Spacer(Modifier.height(8.dp))
+    Text("Offline maps  ·  save the map around you (search, routing and traffic still need a connection)", fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf(25, 50, 100).forEach { mi ->
+            OutlinedButton(
+                {
+                    loc?.let {
+                        val stamp = android.text.format.DateFormat.format("MMM d", System.currentTimeMillis())
+                        Offline.download(it.latitude, it.longitude, mi, "${Weather.place ?: "Area"} · $mi mi · $stamp")
+                    }
+                },
+                enabled = loc != null && Offline.progress == null,
+            ) { Text("$mi miles") }
+        }
+        Text(Offline.message ?: if (loc == null) "Waiting for a GPS fix" else "", fontSize = 13.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    Offline.progress?.let {
+        LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+    }
+    Offline.areas.takeLast(2).forEach { a ->
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(Card).padding(start = 16.dp, top = 2.dp, bottom = 2.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.DownloadDone, null, tint = Good)
+            Spacer(Modifier.width(12.dp))
+            Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(String.format(Locale.US, "%.0f MB", a.bytes / 1048576.0), fontSize = 13.sp, color = Dim)
+            IconButton({ Offline.delete(a) }) { Icon(Icons.Filled.Delete, "Delete", tint = Dim) }
+        }
+    }
+    if (Offline.areas.size > 2) Text("+ ${Offline.areas.size - 2} more saved area(s)", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun Toggle(title: String, sub: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!value) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 18.sp)
+            Text(sub, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Switch(value, onChange)
+    }
+}
+/** Guided recorder for finding door / light / switch signals on the car's own network. One fixed page. */
+@Composable
+private fun ColumnScope.BusPage(ctx: Context) {
+    LaunchedEffect(Prefs.car) { if (!Can.active) Can.load(ctx) }
+    val recording = Can.phase != Can.Phase.IDLE
+    val capturing = Can.phase == Can.Phase.CAPTURING
+    Text(
+        "Finds where doors, lights and switches report on ${Cars.current.name}. Listen-only: nothing is sent to the car. Ignition on, then Start.",
+        fontSize = 14.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+    Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (recording) OutlinedButton({ Can.stop() }, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)) { Text("Stop", fontSize = 17.sp) }
+        else Button({ Can.start(ctx) }, enabled = Obd.live, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)) { Text("Start", fontSize = 17.sp) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (!Obd.live && !recording) "Connect the OBD adapter first (or turn on demo mode to try it)." else Can.status,
+                fontSize = 16.sp, color = if (capturing) Warn else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (recording) Text("${Can.frames} messages  ·  ${Can.ids} different ids" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
+        }
+    }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Can.ACTIONS.chunked(4).forEach { line ->
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { label ->
+                    val found = Can.findings[label]
+                    val mine = Can.current == label
+                    Column(
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
+                            .background(if (mine) Color(0xFF3A2A12) else if (!found.isNullOrEmpty()) Color(0xFF13291C) else Card)
+                            .clickable(enabled = Can.phase == Can.Phase.READY) { Can.capture(label) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (Can.phase == Can.Phase.READY || mine || found != null) Color.White else Dim)
+                        Text(
+                            when {
+                                mine -> "Do it 3 times…"
+                                found == null -> "Not tried"
+                                found.isEmpty() -> "Nothing found"
+                                else -> found.first().toString()
+                            },
+                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (mine) Warn else if (!found.isNullOrEmpty()) Good else Dim,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Text("Recordings are kept on the tablet under Android/data/com.cardash.app/files/canlogs", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+}

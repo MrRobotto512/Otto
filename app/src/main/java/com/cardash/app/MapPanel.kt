@@ -1,0 +1,752 @@
+package com.cardash.app
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.location.Location
+import android.text.format.DateFormat
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.BackgroundLayer
+import org.maplibre.android.style.layers.CircleLayer
+import org.maplibre.android.style.layers.FillExtrusionLayer
+import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.*
+import org.maplibre.android.style.layers.RasterLayer
+import org.maplibre.android.style.layers.SymbolLayer
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.style.sources.RasterSource
+import org.maplibre.android.style.sources.TileSet
+import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
+import org.maplibre.geojson.Point
+import java.util.Date
+import java.util.Locale
+
+const val STYLE_DARK = "https://tiles.openfreemap.org/styles/dark"
+const val STYLE_LIGHT = "https://tiles.openfreemap.org/styles/liberty"
+
+/** Colours used to repaint the dark base map so it matches the dashboard style. */
+private class MapPalette(
+    val bg: String, val land: String, val water: String, val park: String, val building: String,
+    val path: String, val minor: String, val majorCase: String, val major: String, val motorCase: String, val motor: String,
+    val label: String, val labelMajor: String, val halo: String,
+    val route: String, val routeCase: String, val puck: Int,
+)
+
+private val PaletteDark = MapPalette(
+    "#14171C", "#171A20", "#0E2438", "#16291D", "#1D2129", "#2B313B", "#39414D", "#1E2229", "#535D6E", "#242932", "#7C879B",
+    "#A9B2BF", "#D5DBE4", "#101216", "#3D8BFF", "#0B3D91", 0xFF3D8BFF.toInt(),
+)
+private val PaletteNavy = MapPalette(
+    "#0E1526", "#111A2E", "#0B2A4A", "#12283A", "#17213A", "#22304D", "#2C3F63", "#151E33", "#44628F", "#1A2540", "#6C9BD6",
+    "#9DB4D8", "#D3E2F8", "#0A0F1C", "#35C8F5", "#0C4C8A", 0xFF35C8F5.toInt(),
+)
+private val PaletteGold = MapPalette(
+    "#10162A", "#131A30", "#0B2038", "#152A2C", "#1A223C", "#2A2C3A", "#3A3A44", "#171D30", "#6F6040", "#1E2233", "#B99A5B",
+    "#B9AD8C", "#EBDDB5", "#0A0E1C", "#E7C57C", "#6E5527", 0xFFE7C57C.toInt(),
+)
+
+private val PaletteCyber = MapPalette(
+    "#080B12", "#0A0E17", "#06202B", "#0A1A1A", "#101A28", "#1A4654", "#21606F", "#0B1A22", "#2A95AB", "#0B1A22", "#00C8D8",
+    "#6FD7E3", "#B8F6FF", "#05070C", "#00F0FF", "#005A66", 0xFF00F0FF.toInt(),
+)
+
+private fun paletteFor(theme: Int) = when (theme) { 4 -> PaletteNavy; 5 -> PaletteGold; 6 -> PaletteCyber; else -> PaletteDark }
+
+/** Owns the MapLibre map: vehicle marker, route line, search pins and the follow camera. */
+class MapCtl {
+    var map by mutableStateOf<MapLibreMap?>(null)
+    var styleGen by mutableIntStateOf(0)
+    var following by mutableStateOf(true)
+    private var style: Style? = null
+    private var bearing = 0.0
+    private var first = true
+    private var trafficGen = 0
+    private var is3d = false
+
+    /** Shows or hides the extruded buildings and re-aims the camera for 3D navigation. */
+    fun set3d(on: Boolean) {
+        is3d = on
+        style?.getLayer("bld3d")?.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE))
+    }
+    var density = 2f
+    /** Left inset (px) that keeps pins clear of the results list, or 0 when the map is too narrow for that. */
+    private fun listInset(m: MapLibreMap): Int = if (m.width > 520 * density) (334 * density).toInt() else 0
+
+    fun attach(m: MapLibreMap) {
+        m.uiSettings.isCompassEnabled = false
+        m.uiSettings.isLogoEnabled = false
+        m.addOnCameraMoveStartedListener { reason ->
+            if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) following = false
+        }
+        m.addOnMapClickListener { ll ->
+            val hit = m.queryRenderedFeatures(m.projection.toScreenLocation(ll), "poi").firstOrNull()
+            val idx = hit?.getNumberProperty("i")?.toInt()
+            if (idx != null) { Nav.selected = Nav.results.getOrNull(idx); true } else false
+        }
+        m.addOnMapLongClickListener { _ ->
+            Apps.openMaps(Otto.app)
+            true
+        }
+        m.cameraPosition = CameraPosition.Builder().target(LatLng(39.5, -98.35)).zoom(3.0).build()
+        map = m
+    }
+
+    fun loadStyle(dark: Boolean, theme: Int) {
+        val m = map ?: return
+        style = null
+        val pal = paletteFor(theme)
+        m.setStyle(Style.Builder().fromUri(if (dark) STYLE_DARK else STYLE_LIGHT)) { s ->
+            if (dark) restyle(s, pal)
+            s.addSource(GeoJsonSource("route-src"))
+            s.addLayer(
+                LineLayer("route-case", "route-src").withProperties(
+                    lineColor(pal.routeCase), lineWidth(12f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                )
+            )
+            s.addLayer(
+                LineLayer("route-line", "route-src").withProperties(
+                    lineColor(pal.route), lineWidth(7.5f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                )
+            )
+            // 3D buildings, drawn under the route so the line is never hidden behind a block
+            runCatching {
+                val color = when (theme) { 4 -> "#27375A"; 5 -> "#2E3148"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                s.addLayerBelow(
+                    FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
+                        fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),
+                        fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(0.82f),
+                        visibility(if (is3d) Property.VISIBLE else Property.NONE),
+                    ), "route-case",
+                )
+            }
+            s.addSource(GeoJsonSource("dest-src"))
+            s.addLayer(
+                CircleLayer("dest", "dest-src").withProperties(
+                    circleRadius(10f), circleColor("#FF4D4D"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f),
+                )
+            )
+            val sel = Expression.eq(Expression.get("s"), Expression.literal(1))
+            s.addSource(GeoJsonSource("poi-src"))
+            s.addLayer(
+                CircleLayer("poi", "poi-src").withProperties(
+                    circleRadius(Expression.switchCase(sel, Expression.literal(21f), Expression.literal(15f))),
+                    circleColor(Expression.switchCase(sel, Expression.color(0xFF2F7BFF.toInt()), Expression.color(0xFFFF7A1A.toInt()))),
+                    circleStrokeColor("#FFFFFF"), circleStrokeWidth(2.5f),
+                )
+            )
+            s.addLayer(
+                SymbolLayer("poi-num", "poi-src").withProperties(
+                    textField(Expression.get("n")), textSize(15f), textColor("#FFFFFF"),
+                    textFont(arrayOf("Noto Sans Regular")), textAllowOverlap(true), textIgnorePlacement(true),
+                )
+            )
+            s.addSource(GeoJsonSource("puck-src"))
+            s.addImage("puck", puckBitmap(pal.puck))
+            s.addLayer(
+                SymbolLayer("puck", "puck-src").withProperties(
+                    iconImage("puck"), iconRotate(Expression.get("bearing")),
+                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                    iconAllowOverlap(true), iconIgnorePlacement(true),
+                )
+            )
+            style = s
+            styleGen++
+        }
+    }
+
+    /** The stock dark style is nearly black-on-black; recolour it so roads read at a glance. */
+    private fun restyle(s: Style, p: MapPalette) {
+        fun fill(id: String, c: String) { (s.getLayer(id) as? FillLayer)?.setProperties(fillColor(c)) }
+        fun line(id: String, c: String) { (s.getLayer(id) as? LineLayer)?.setProperties(lineColor(c)) }
+        (s.getLayer("background") as? BackgroundLayer)?.setProperties(backgroundColor(p.bg))
+        fill("landuse_residential", p.land); fill("water", p.water); line("waterway", p.water)
+        fill("landcover_wood", p.park); fill("landuse_park", p.park); fill("building", p.building)
+        line("highway_path", p.path); line("highway_minor", p.minor)
+        line("highway_major_casing", p.majorCase); line("highway_major_inner", p.major); line("highway_major_subtle", p.major)
+        line("highway_motorway_casing", p.motorCase); line("highway_motorway_inner", p.motor); line("highway_motorway_subtle", p.motor)
+        for (l in s.layers) {
+            if (l !is SymbolLayer) continue
+            val c = when {
+                l.id == "highway_name_motorway" -> p.labelMajor
+                l.id.startsWith("highway_name") -> p.label
+                l.id.startsWith("place_") -> p.labelMajor
+                l.id == "water_name" -> "#5F86A8"
+                else -> continue
+            }
+            l.setProperties(textColor(c), textHaloColor(p.halo), textHaloWidth(1.3f))
+        }
+    }
+
+    private fun puckBitmap(color: Int): Bitmap {
+        val size = 120
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val path = Path().apply {
+            moveTo(size / 2f, 10f)
+            lineTo(size - 22f, size - 18f)
+            lineTo(size / 2f, size - 40f)
+            lineTo(22f, size - 18f)
+            close()
+        }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.FILL; p.color = color
+        p.setShadowLayer(8f, 0f, 3f, 0x80000000.toInt())
+        c.drawPath(path, p)
+        p.clearShadowLayer()
+        p.style = Paint.Style.STROKE; p.strokeWidth = 7f; p.color = 0xFFFFFFFF.toInt(); p.strokeJoin = Paint.Join.ROUND
+        c.drawPath(path, p)
+        return bmp
+    }
+
+    // ---- smooth positioning: GPS arrives once a second, the map is redrawn many times a second in between
+    private var fixLat = 0.0; private var fixLon = 0.0
+    private var fixSpeed = 0f; private var fixBearing = 0.0
+    private var fixAt = 0L; private var hasFix = false
+    private var dispLat = 0.0; private var dispLon = 0.0
+    private var dispBearing = 0.0; private var dispZoom = 16.5
+    private var lastFrame = 0L
+
+    /** Records a new GPS fix. Drawing happens in [frame]. */
+    fun updatePuck(l: Location?) {
+        if (l == null) return
+        fixLat = l.latitude; fixLon = l.longitude
+        fixSpeed = if (l.hasSpeed()) l.speed else 0f
+        if (l.hasBearing() && fixSpeed > 1.5f) fixBearing = l.bearing.toDouble()
+        fixAt = android.os.SystemClock.elapsedRealtime()
+        if (!hasFix) { dispLat = fixLat; dispLon = fixLon; dispBearing = fixBearing; hasFix = true }
+    }
+
+    /** Called every screen frame: glides the marker and camera towards where the car is now. */
+    fun frame() {
+        val s = style ?: return
+        val m = map ?: return
+        if (!hasFix) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastFrame < 40) return // about 25 updates a second is plenty
+        lastFrame = now
+
+        // Where the car should be right now: last fix carried forward along its heading (for at most 1.5 s).
+        val dt = ((now - fixAt).coerceIn(0, 1500)) / 1000.0
+        val dist = fixSpeed * dt
+        val br = Math.toRadians(fixBearing)
+        val tLat = fixLat + dist * Math.cos(br) / 110540.0
+        val tLon = fixLon + dist * Math.sin(br) / (111320.0 * Math.cos(Math.toRadians(fixLat)).coerceAtLeast(0.01))
+
+        // Ease towards it. A big jump (first fix, tunnel exit) snaps instead of sliding across the map.
+        val gap = haversine(dispLat, dispLon, tLat, tLon)
+        if (gap > 300) { dispLat = tLat; dispLon = tLon } else { dispLat += (tLat - dispLat) * 0.22; dispLon += (tLon - dispLon) * 0.22 }
+        var dB = (fixBearing - dispBearing) % 360.0
+        if (dB > 180) dB -= 360.0 else if (dB < -180) dB += 360.0
+        dispBearing = (dispBearing + dB * 0.12 + 360.0) % 360.0
+
+        s.getSourceAs<GeoJsonSource>("puck-src")?.setGeoJson(
+            Feature.fromGeometry(Point.fromLngLat(dispLon, dispLat)).apply { addNumberProperty("bearing", dispBearing) }
+        )
+        if (!following) return
+        val v = fixSpeed
+        val zoom = if (is3d) when {
+            v > 28 -> 15.6; v > 18 -> 16.3; v > 8 -> 17.0; else -> 17.6
+        } else when {
+            v > 28 -> 14.3; v > 18 -> 15.2; v > 8 -> 16.0; else -> 16.8
+        }
+        dispZoom = if (first) zoom else dispZoom + (zoom - dispZoom) * 0.04
+        val pos = CameraPosition.Builder()
+            .target(LatLng(dispLat, dispLon))
+            .zoom(dispZoom).bearing(dispBearing).tilt(if (is3d) 60.0 else if (Nav.route != null) 30.0 else if (Prefs.theme == 6) 58.0 else 40.0)
+            .padding(0.0, m.height * (if (is3d) 0.4 else 0.35), 0.0, 0.0)
+            .build()
+        first = false
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+    }
+    fun setRoute(r: Route?) {
+        val s = style ?: return
+        val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        val line = s.getSourceAs<GeoJsonSource>("route-src")
+        val dest = s.getSourceAs<GeoJsonSource>("dest-src")
+        if (r == null) { line?.setGeoJson(empty); dest?.setGeoJson(empty); return }
+        line?.setGeoJson(LineString.fromLngLats(List(r.lat.size) { Point.fromLngLat(r.lon[it], r.lat[it]) }))
+        dest?.setGeoJson(Point.fromLngLat(r.lon.last(), r.lat.last()))
+    }
+
+    /** Numbered pins for search results. */
+    fun setPois(list: List<Place>, selected: Place?) {
+        val s = style ?: return
+        val feats = list.mapIndexed { i, p ->
+            Feature.fromGeometry(Point.fromLngLat(p.lon, p.lat)).apply {
+                addNumberProperty("i", i); addStringProperty("n", "${i + 1}"); addNumberProperty("s", if (p == selected) 1 else 0)
+            }
+        }
+        s.getSourceAs<GeoJsonSource>("poi-src")?.setGeoJson(FeatureCollection.fromFeatures(feats))
+    }
+
+    /** Frames all results (and the car) in the part of the map not covered by the list. */
+    fun fitPois(list: List<Place>, me: Location?) {
+        val m = map ?: return
+        if (list.isEmpty()) return
+        following = false
+        try {
+            val b = LatLngBounds.Builder()
+            list.forEach { b.include(LatLng(it.lat, it.lon)) }
+            me?.let { b.include(LatLng(it.latitude, it.longitude)) }
+            val inset = listInset(m)
+            val left = if (inset > 0) inset + 60 else 70
+            val top = if (inset > 0) 90 else (250 * density).toInt()
+            m.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), 0.0, 0.0, left, top, 90, 90), 800)
+        } catch (e: Exception) {
+            m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(list[0].lat, list[0].lon), 14.0), 800)
+        }
+    }
+
+    fun focus(p: Place) {
+        following = false
+        val m = map ?: return
+        val inset = listInset(m)
+        val pos = CameraPosition.Builder(m.cameraPosition).target(LatLng(p.lat, p.lon))
+            .padding(inset.toDouble(), if (inset > 0) 0.0 else 230.0 * density, 0.0, 0.0).build()
+        m.animateCamera(CameraUpdateFactory.newCameraPosition(pos), 500)
+    }
+
+    /** Live traffic-flow overlay (TomTom). Re-adding the source forces fresh tiles. */
+    fun setTraffic(on: Boolean) {
+        val s = style ?: return
+        s.getLayer("traffic")?.let { s.removeLayer(it) }
+        s.getSource("traffic-src")?.let { s.removeSource(it) }
+        val key = BuildConfig.TOMTOM_KEY
+        if (!on || key.isEmpty()) return
+        val flavor = if (Prefs.darkMap) "relative0-dark" else "relative0"
+        val tiles = TileSet("2.1.0", "https://api.tomtom.com/traffic/map/4/tile/flow/$flavor/{z}/{x}/{y}.png?tileSize=512&key=$key&t=${trafficGen++}")
+        tiles.maxZoom = 22f
+        s.addSource(RasterSource("traffic-src", tiles, 512))
+        s.addLayerBelow(RasterLayer("traffic", "traffic-src").withProperties(rasterOpacity(0.92f), rasterFadeDuration(0f)), "route-case")
+    }
+
+    fun recenter() {
+        following = true
+    }
+
+    fun zoomBy(delta: Double) {
+        following = false
+        map?.animateCamera(CameraUpdateFactory.zoomBy(delta), 250)
+    }
+}
+
+@Composable
+fun MapPanel(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val ctl = remember { MapCtl() }
+    ctl.density = androidx.compose.ui.platform.LocalDensity.current.density
+    val mapView = remember {
+        MapLibre.getInstance(ctx)
+        MapView(ctx, MapLibreMapOptions.createFromAttributes(ctx).textureMode(true)).apply {
+            onCreate(null)
+            getMapAsync { ctl.attach(it) }
+        }
+    }
+    DisposableEffect(Unit) {
+        val lifecycle = (ctx as ComponentActivity).lifecycle
+        val obs = LifecycleEventObserver { _, e ->
+            when (e) {
+                Lifecycle.Event.ON_START -> mapView.onStart()
+                Lifecycle.Event.ON_RESUME -> mapView.onResume()
+                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_STOP -> mapView.onStop()
+                else -> {}
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs); mapView.onDestroy() }
+    }
+
+    val loc = Gps.loc
+    val route = Nav.route
+    val results = Nav.results
+    val selected = Nav.selected
+    LaunchedEffect(ctl.map, Prefs.darkMap, Prefs.theme) { ctl.loadStyle(Prefs.darkMap, Prefs.theme) }
+    LaunchedEffect(ctl.styleGen, Prefs.traffic) {
+        while (true) { ctl.setTraffic(Prefs.traffic); delay(180_000) }
+    }
+    LaunchedEffect(route != null, Prefs.nav3d, ctl.styleGen) { ctl.set3d(Prefs.nav3d && route != null) }
+    LaunchedEffect(loc, ctl.styleGen) { ctl.updatePuck(loc) }
+    LaunchedEffect(ctl.styleGen) { while (true) { withFrameNanos { }; ctl.frame() } }
+    LaunchedEffect(route, ctl.styleGen) {
+        ctl.setRoute(route)
+        if (route != null) ctl.recenter()
+    }
+    LaunchedEffect(results, ctl.styleGen) {
+        ctl.setPois(results, Nav.selected)
+        if (results.isNotEmpty()) ctl.fitPois(results, Gps.loc)
+    }
+    LaunchedEffect(route?.dest, results.isNotEmpty()) { if (route != null || results.isNotEmpty()) Ui.mediaFocus = false }
+    LaunchedEffect(Ui.mediaFocus) { if (Nav.results.isEmpty()) ctl.recenter() }
+    LaunchedEffect(selected) {
+        ctl.setPois(Nav.results, selected)
+        selected?.let { ctl.focus(it) }
+    }
+
+    BoxWithConstraints(modifier.background(Color(0xFF0B0D11))) {
+        val narrow = maxWidth < 520.dp
+        AndroidView({ mapView }, Modifier.fillMaxSize())
+
+        Column(Modifier.align(Alignment.TopStart).padding(12.dp).widthIn(max = if (route == null && results.isNotEmpty()) 310.dp else 430.dp)) {
+            when {
+                route != null -> NavBanner(narrow)
+                Ui.mediaFocus -> {}
+                results.isNotEmpty() -> ResultsPanel(if (narrow) 132.dp else 330.dp)
+                else -> SearchBox()
+            }
+            Nav.error?.let {
+                Spacer(Modifier.height(8.dp))
+                Glass(Modifier.clickable { Nav.error = null }) { Text(it, Modifier.padding(14.dp), color = Color(0xFFFFB4A8), fontSize = 16.sp) }
+            }
+            if (Nav.busy || Nav.searching) {
+                Spacer(Modifier.height(8.dp))
+                Glass {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(12.dp)); Text(if (Nav.busy) "Finding route…" else "Searching nearby…", fontSize = 16.sp)
+                    }
+                }
+            }
+        }
+
+        if (!Ui.mediaFocus) Column(Modifier.align(if (route == null && results.isNotEmpty()) Alignment.BottomEnd else Alignment.CenterStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (route != null) Surface(
+                Modifier.size(56.dp).clip(CircleShape).clickable { Prefs.nav3d = !Prefs.nav3d; Prefs.save(); ctl.following = true },
+                shape = CircleShape, color = if (Prefs.nav3d) Color(0xFF1456C8) else Color(0xF0151920), shadowElevation = 6.dp,
+            ) { Box(contentAlignment = Alignment.Center) { Text(if (Prefs.nav3d) "3D" else "2D", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) } }
+            if (!ctl.following) MapButton(Icons.Filled.MyLocation, tint = Color(0xFF3D8BFF)) { ctl.recenter() }
+            MapButton(Icons.Filled.Add) { ctl.zoomBy(1.0) }
+            MapButton(Icons.Filled.Remove) { ctl.zoomBy(-1.0) }
+        }
+
+        val limit = SpeedLimit.kmh
+        if (limit != null && !Ui.mediaFocus && !(narrow && results.isNotEmpty())) {
+            val now = currentSpeed().first
+            SpeedLimitSign(
+                limit, speeding = now != null && now > limit + 8f,
+                modifier = Modifier.align(if (!narrow) Alignment.TopEnd else if (route != null) Alignment.CenterEnd else Alignment.BottomEnd).padding(12.dp),
+            )
+        }
+        if (route != null && !Ui.mediaFocus) {
+            Glass(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                Row(Modifier.padding(horizontal = if (narrow) 12.dp else 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Text(Fmt.duration(Nav.remainingS), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6FE08A), maxLines = 1)
+                        val eta = DateFormat.getTimeFormat(ctx).format(Date(System.currentTimeMillis() + (Nav.remainingS * 1000).toLong()))
+                        Text("${Fmt.dist(Nav.remainingM)} · arrive $eta", fontSize = if (narrow) 13.sp else 15.sp, color = Color(0xFFB6BEC9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (route.liveTraffic) {
+                            val delay = route.delayS
+                            Text(
+                                if (delay >= 60) "+${Fmt.duration(delay)} traffic" else "Live traffic · no delays",
+                                fontSize = if (narrow) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (delay >= 300) Color(0xFFFF6B5E) else if (delay >= 60) Color(0xFFFFB02E) else Color(0xFF8B94A1),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(if (narrow) 8.dp else 16.dp))
+                    if (narrow) Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(Color(0xFFC6392F)).clickable { Nav.stop() }, contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.Close, "End route", Modifier.size(28.dp), tint = Color.White) }
+                    else Button(
+                        onClick = { Nav.stop() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC6392F), contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    ) { Text("End", fontSize = 18.sp) }
+                }
+            }
+        } else if (loc == null) {
+            Glass(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
+                Text("Waiting for GPS…", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 15.sp, color = Color(0xFFB6BEC9))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Color(0xF0151920), contentColor = Color.White, shadowElevation = 8.dp, content = content)
+}
+
+@Composable
+private fun MapButton(icon: ImageVector, tint: Color = Color.White, onClick: () -> Unit) {
+    Surface(
+        Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onClick),
+        shape = CircleShape, color = Color(0xF0151920), shadowElevation = 6.dp,
+    ) { Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(28.dp), tint = tint) } }
+}
+
+private val CATEGORIES = listOf(
+    Triple("Gas", "gas station", Icons.Filled.LocalGasStation),
+    Triple("Food", "restaurant", Icons.Filled.Restaurant),
+    Triple("Coffee", "coffee shop", Icons.Filled.LocalCafe),
+    Triple("Parking", "parking", Icons.Filled.LocalParking),
+    Triple("Charging", "EV charging station", Icons.Filled.EvStation),
+    Triple("Groceries", "grocery store", Icons.Filled.ShoppingCart),
+    Triple("Hotels", "hotel", Icons.Filled.Hotel),
+)
+
+@Composable
+private fun SearchBox() {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf(listOf<Place>()) }
+    var focused by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+
+    LaunchedEffect(query) {
+        if (query.trim().length < 3) { results = emptyList(); searching = false; return@LaunchedEffect }
+        delay(450)
+        searching = true
+        results = try {
+            withContext(Dispatchers.IO) { Nav.search(query.trim(), Gps.loc) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        searching = false
+    }
+
+    fun showOnMap(q: String) {
+        if (q.isBlank()) return
+        query = ""; focus.clearFocus(); Nav.showOnMap(q.trim())
+    }
+
+    Glass {
+        Column {
+            TextField(
+                value = query, onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+                placeholder = { Text("Where to?", fontSize = 20.sp, color = Color(0xFF8B94A1), maxLines = 1) },
+                leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(28.dp)) },
+                trailingIcon = {
+                    if (searching) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                    else if (query.isNotEmpty() || focused) IconButton({ query = ""; focus.clearFocus() }) { Icon(Icons.Filled.Close, "Clear") }
+                },
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontSize = 20.sp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { showOnMap(query) }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                ),
+            )
+            // Quick categories: one tap shows every match nearby as pins.
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
+              // as many chips as fit across; no sideways scrolling
+              val shown = (maxWidth / 116.dp).toInt().coerceIn(2, CATEGORIES.size)
+              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CATEGORIES.take(shown).forEach { (label, q, icon) ->
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFF242B36)).clickable { showOnMap(q) }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(icon, null, Modifier.size(18.dp), tint = Color(0xFF8FB8FF))
+                        Spacer(Modifier.width(6.dp))
+                        Text(label, fontSize = 15.sp, maxLines = 1)
+                    }
+                }
+              }
+            }
+            if (query.trim().length >= 2) {
+                HorizontalDivider(color = Color(0xFF262C36))
+                Row(
+                    Modifier.fillMaxWidth().clickable { showOnMap(query) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Map, null, tint = Color(0xFF8FB8FF))
+                    Spacer(Modifier.width(14.dp))
+                    Text("Show “${query.trim()}” on the map", fontSize = 17.sp, color = Color(0xFF8FB8FF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val list = if (query.isBlank() && focused) Prefs.recents else results
+            list.take(5).forEach { p ->
+                HorizontalDivider(color = Color(0xFF262C36))
+                Row(
+                    Modifier.fillMaxWidth().clickable { query = ""; focus.clearFocus(); Nav.navigateTo(p) }
+                        .padding(horizontal = 18.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(if (query.isBlank()) Icons.Filled.History else Icons.Filled.Place, null, tint = Color(0xFF8B94A1))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(p.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (p.detail.isNotBlank()) Text(p.detail, fontSize = 13.sp, color = Color(0xFF8B94A1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** List that accompanies the numbered pins; tap a row (or a pin) to select, then Go. */
+@Composable
+private fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
+    val results = Nav.results
+    val selected = Nav.selected
+    val me = Gps.loc
+    val per = if (maxList < 200.dp) 2 else 4
+    var page by remember(results) { mutableIntStateOf(0) }
+    LaunchedEffect(selected) {
+        val i = results.indexOf(selected)
+        if (i >= 0) page = i / per
+    }
+    Glass {
+        Column {
+            Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Search, null, tint = Color(0xFF8B94A1))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Nav.resultsQuery.replaceFirstChar { it.uppercase() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${results.size} nearby", fontSize = 13.sp, color = Color(0xFF8B94A1))
+                }
+                IconButton({ Nav.clearResults() }) { Icon(Icons.Filled.Close, "Close results") }
+            }
+            Column {
+                results.withIndex().drop(page * per).take(per).forEach { (i, p) ->
+                    val sel = p == selected
+                    HorizontalDivider(color = Color(0xFF262C36))
+                    Row(
+                        Modifier.fillMaxWidth().background(if (sel) Color(0xFF16284A) else Color.Transparent)
+                            .clickable { Nav.selected = p }.padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(if (sel) Color(0xFF2F7BFF) else Color(0xFFFF7A1A)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("${i + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val dist = me?.let { Fmt.dist(haversine(it.latitude, it.longitude, p.lat, p.lon)) }
+                            Text(
+                                listOfNotNull(dist, p.detail.takeIf { it.isNotBlank() }).joinToString(" · "),
+                                fontSize = 13.sp, color = Color(0xFF8B94A1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (sel) Button(
+                            onClick = { Nav.navigateTo(p) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(start = 8.dp),
+                        ) {
+                            Icon(Icons.Filled.Navigation, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp)); Text("Go", fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+            if (results.size > per) PagerBar(page, (results.size + per - 1) / per, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp)) { page = it }
+        }
+    }
+}
+
+@Composable
+private fun NavBanner(narrow: Boolean = false) {
+    val step = Nav.nextStep
+    Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF1456C8), contentColor = Color.White, shadowElevation = 8.dp) {
+        Row(Modifier.fillMaxWidth().padding(if (narrow) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(maneuverIcon(step), null, Modifier.size(if (narrow) 40.dp else 56.dp))
+            Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))
+            Column {
+                Text(if (step != null) Fmt.dist(Nav.nextDistM) else "", fontSize = if (narrow) 26.sp else 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    step?.text ?: "Continue to ${Nav.route?.dest?.name ?: "destination"}",
+                    fontSize = if (narrow) 16.sp else 18.sp, maxLines = if (narrow) 3 else 2, overflow = TextOverflow.Ellipsis, lineHeight = if (narrow) 19.sp else 22.sp,
+                )
+            }
+        }
+    }
+}
+
+private fun maneuverIcon(s: Step?): ImageVector = when {
+    s == null -> Icons.Filled.Straight
+    s.type == "arrive" -> Icons.Filled.Flag
+    s.type == "roundabout" || s.type == "rotary" -> Icons.Filled.RoundaboutRight
+    s.type == "merge" -> Icons.Filled.Merge
+    s.modifier == "left" -> Icons.Filled.TurnLeft
+    s.modifier == "right" -> Icons.Filled.TurnRight
+    s.modifier == "slight left" -> Icons.Filled.TurnSlightLeft
+    s.modifier == "slight right" -> Icons.Filled.TurnSlightRight
+    s.modifier == "sharp left" -> Icons.Filled.TurnSharpLeft
+    s.modifier == "sharp right" -> Icons.Filled.TurnSharpRight
+    s.modifier == "uturn" -> Icons.Filled.UTurnLeft
+    else -> Icons.Filled.Straight
+}
+
+/** Road-sign style speed limit: a US "SPEED LIMIT" plate in imperial units, a red-ring roundel in metric. Turns red when speeding. */
+@Composable
+private fun SpeedLimitSign(limitKmh: Float, speeding: Boolean, modifier: Modifier) {
+    val number = Fmt.speed(limitKmh).let { if (Prefs.imperial) (it / 5f).let { v -> Math.round(v) * 5 } else (it / 10f).let { v -> Math.round(v) * 10 } }.toString()
+    val ink = if (speeding) Color(0xFFD9261C) else Color(0xFF111111)
+    if (Prefs.imperial) {
+        val shape = RoundedCornerShape(9.dp)
+        Column(
+            modifier.shadow(8.dp, shape).clip(shape).background(Color.White).padding(3.dp)
+                .border(2.5.dp, ink, RoundedCornerShape(7.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("SPEED", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = ink)
+            Text("LIMIT", fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = ink)
+            Text(number, fontSize = 30.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, color = ink)
+        }
+    } else {
+        Box(
+            modifier.size(66.dp).shadow(8.dp, CircleShape).clip(CircleShape).background(Color.White).border(7.dp, Color(0xFFD9261C), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { Text(number, fontSize = if (number.length > 2) 22.sp else 26.sp, fontWeight = FontWeight.Black, color = ink) }
+    }
+}
