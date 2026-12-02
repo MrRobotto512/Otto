@@ -103,6 +103,18 @@ private val PaletteCyber = MapPalette(
     "#6FD7E3", "#B8F6FF", "#05070C", "#00F0FF", "#005A66", 0xFF00F0FF.toInt(),
 )
 
+/** Colours of the controls drawn over the map (search box, chips, round buttons); warm and gold in the Luxe style. */
+private object Chrome {
+    private val luxe get() = Prefs.theme == 5
+    val glass get() = if (luxe) Color(0xF0181512) else Color(0xF0151920)
+    val chip get() = if (luxe) Color(0xFF2B2620) else Color(0xFF242B36)
+    val accent get() = if (luxe) Color(0xFFE2C68C) else Color(0xFF8FB8FF)
+    val line get() = if (luxe) Color(0xFF2E2923) else Color(0xFF262C36)
+    val dim get() = if (luxe) Color(0xFF8E8778) else Color(0xFF8B94A1)
+    val locate get() = if (luxe) Color(0xFFE2C68C) else Color(0xFF3D8BFF)
+    val strong get() = if (luxe) Color(0xFF6A5126) else Color(0xFF1456C8)
+    val selected get() = if (luxe) Color(0xFF2E2616) else Color(0xFF16284A)
+}
 private fun paletteFor(theme: Int) = when (theme) { 4 -> PaletteNavy; 5 -> PaletteGold; 6 -> PaletteCyber; else -> PaletteDark }
 
 /** Owns the MapLibre map: vehicle marker, route line, search pins and the follow camera. */
@@ -465,9 +477,9 @@ fun MapPanel(modifier: Modifier = Modifier) {
         if (!Ui.mediaFocus) Column(Modifier.align(if (route == null && results.isNotEmpty()) Alignment.BottomEnd else Alignment.CenterStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (route != null) Surface(
                 Modifier.size(56.dp).clip(CircleShape).clickable { Prefs.nav3d = !Prefs.nav3d; Prefs.save(); ctl.following = true },
-                shape = CircleShape, color = if (Prefs.nav3d) Color(0xFF1456C8) else Color(0xF0151920), shadowElevation = 6.dp,
+                shape = CircleShape, color = if (Prefs.nav3d) Chrome.strong else Chrome.glass, shadowElevation = 6.dp,
             ) { Box(contentAlignment = Alignment.Center) { Text(if (Prefs.nav3d) "3D" else "2D", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) } }
-            if (!ctl.following) MapButton(Icons.Filled.MyLocation, tint = Color(0xFF3D8BFF)) { ctl.recenter() }
+            if (!ctl.following) MapButton(Icons.Filled.MyLocation, tint = Chrome.locate) { ctl.recenter() }
             MapButton(Icons.Filled.Add) { ctl.zoomBy(1.0) }
             MapButton(Icons.Filled.Remove) { ctl.zoomBy(-1.0) }
         }
@@ -491,7 +503,7 @@ fun MapPanel(modifier: Modifier = Modifier) {
                             val delay = route.delayS
                             Text(
                                 if (delay >= 60) "+${Fmt.duration(delay)} traffic" else "Live traffic · no delays",
-                                fontSize = if (narrow) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (delay >= 300) Color(0xFFFF6B5E) else if (delay >= 60) Color(0xFFFFB02E) else Color(0xFF8B94A1),
+                                fontSize = if (narrow) 12.sp else 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (delay >= 300) Color(0xFFFF6B5E) else if (delay >= 60) Color(0xFFFFB02E) else Chrome.dim,
                             )
                         }
                     }
@@ -516,14 +528,14 @@ fun MapPanel(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Color(0xF0151920), contentColor = Color.White, shadowElevation = 8.dp, content = content)
+    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Chrome.glass, contentColor = Color.White, shadowElevation = 8.dp, content = content)
 }
 
 @Composable
 private fun MapButton(icon: ImageVector, tint: Color = Color.White, onClick: () -> Unit) {
     Surface(
         Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onClick),
-        shape = CircleShape, color = Color(0xF0151920), shadowElevation = 6.dp,
+        shape = CircleShape, color = Chrome.glass, shadowElevation = 6.dp,
     ) { Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(28.dp), tint = tint) } }
 }
 
@@ -569,7 +581,7 @@ private fun SearchBox() {
             TextField(
                 value = query, onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-                placeholder = { Text("Where to?", fontSize = 20.sp, color = Color(0xFF8B94A1), maxLines = 1) },
+                placeholder = { Text("Where to?", fontSize = 20.sp, color = Chrome.dim, maxLines = 1) },
                 leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(28.dp)) },
                 trailingIcon = {
                     if (searching) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
@@ -591,11 +603,11 @@ private fun SearchBox() {
               Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CATEGORIES.take(shown).forEach { (label, q, icon) ->
                     Row(
-                        Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color(0xFF242B36)).clickable { showOnMap(q) }
+                        Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Chrome.chip).clickable { showOnMap(q) }
                             .padding(horizontal = 10.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                     ) {
-                        Icon(icon, null, Modifier.size(18.dp), tint = Color(0xFF8FB8FF))
+                        Icon(icon, null, Modifier.size(18.dp), tint = Chrome.accent)
                         Spacer(Modifier.width(6.dp))
                         Text(label, fontSize = 15.sp, maxLines = 1)
                     }
@@ -603,29 +615,29 @@ private fun SearchBox() {
               }
             }
             if (query.trim().length >= 2) {
-                HorizontalDivider(color = Color(0xFF262C36))
+                HorizontalDivider(color = Chrome.line)
                 Row(
                     Modifier.fillMaxWidth().clickable { showOnMap(query) }.padding(horizontal = 18.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Filled.Map, null, tint = Color(0xFF8FB8FF))
+                    Icon(Icons.Filled.Map, null, tint = Chrome.accent)
                     Spacer(Modifier.width(14.dp))
-                    Text("Show “${query.trim()}” on the map", fontSize = 17.sp, color = Color(0xFF8FB8FF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Show “${query.trim()}” on the map", fontSize = 17.sp, color = Chrome.accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             val list = if (query.isBlank() && focused) Prefs.recents else results
             list.take(5).forEach { p ->
-                HorizontalDivider(color = Color(0xFF262C36))
+                HorizontalDivider(color = Chrome.line)
                 Row(
                     Modifier.fillMaxWidth().clickable { query = ""; focus.clearFocus(); Nav.navigateTo(p) }
                         .padding(horizontal = 18.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(if (query.isBlank()) Icons.Filled.History else Icons.Filled.Place, null, tint = Color(0xFF8B94A1))
+                    Icon(if (query.isBlank()) Icons.Filled.History else Icons.Filled.Place, null, tint = Chrome.dim)
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(p.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (p.detail.isNotBlank()) Text(p.detail, fontSize = 13.sp, color = Color(0xFF8B94A1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (p.detail.isNotBlank()) Text(p.detail, fontSize = 13.sp, color = Chrome.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -648,20 +660,20 @@ private fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
     Glass {
         Column {
             Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Search, null, tint = Color(0xFF8B94A1))
+                Icon(Icons.Filled.Search, null, tint = Chrome.dim)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(Nav.resultsQuery.replaceFirstChar { it.uppercase() }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${results.size} nearby", fontSize = 13.sp, color = Color(0xFF8B94A1))
+                    Text("${results.size} nearby", fontSize = 13.sp, color = Chrome.dim)
                 }
                 IconButton({ Nav.clearResults() }) { Icon(Icons.Filled.Close, "Close results") }
             }
             Column {
                 results.withIndex().drop(page * per).take(per).forEach { (i, p) ->
                     val sel = p == selected
-                    HorizontalDivider(color = Color(0xFF262C36))
+                    HorizontalDivider(color = Chrome.line)
                     Row(
-                        Modifier.fillMaxWidth().background(if (sel) Color(0xFF16284A) else Color.Transparent)
+                        Modifier.fillMaxWidth().background(if (sel) Chrome.selected else Color.Transparent)
                             .clickable { Nav.selected = p }.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -675,7 +687,7 @@ private fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
                             val dist = me?.let { Fmt.dist(haversine(it.latitude, it.longitude, p.lat, p.lon)) }
                             Text(
                                 listOfNotNull(dist, p.detail.takeIf { it.isNotBlank() }).joinToString(" · "),
-                                fontSize = 13.sp, color = Color(0xFF8B94A1), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = 13.sp, color = Chrome.dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (sel) Button(
@@ -697,7 +709,7 @@ private fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun NavBanner(narrow: Boolean = false) {
     val step = Nav.nextStep
-    Surface(shape = RoundedCornerShape(22.dp), color = Color(0xFF1456C8), contentColor = Color.White, shadowElevation = 8.dp) {
+    Surface(shape = RoundedCornerShape(22.dp), color = Chrome.strong, contentColor = Color.White, shadowElevation = 8.dp) {
         Row(Modifier.fillMaxWidth().padding(if (narrow) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(maneuverIcon(step), null, Modifier.size(if (narrow) 40.dp else 56.dp))
             Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))
