@@ -68,6 +68,7 @@ private fun CarOverview(onClose: () -> Unit) {
     }
     val range = Cars.rangeKm()
     val fault = d.milOn || d.dtcCount > 0
+    val body = Body.data
 
     androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -93,7 +94,7 @@ private fun CarOverview(onClose: () -> Unit) {
                     Glance(Icons.Filled.Lock, "Locks", null)
                     Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else if (Recorded.ignitionOn) Accent else null)
                     Glance(Icons.Filled.Warning, if (fault) "Fault" else "No faults", if (fault) Warn else if (live) Good else null)
-                    Glance(Icons.Filled.SensorDoor, "Doors", null)
+                    Glance(Icons.Filled.SensorDoor, if (body?.driverDoorOpen == true) "Door open" else "Doors", body?.let { if (it.driverDoorOpen) Warn else Good })
                 }
             }
             // ---- status rows
@@ -104,14 +105,23 @@ private fun CarOverview(onClose: () -> Unit) {
                     listOf(if (Recorded.ignitionOn) "Ignition on" else "Ignition off", gear, if (Recorded.brakePressed) "Brake pressed" else "Brake released").joinToString(" · "),
                     sample = true,
                 )
-                StatusRow(Icons.Filled.Lightbulb, "Lights & doors", "Not read yet · needs the body computer", muted = true)
+                if (body != null) StatusRow(
+                    Icons.Filled.Lightbulb, "Lights & doors",
+                    listOf(
+                        if (body.driverDoorOpen) "Driver door open" else "Driver door closed",
+                        when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; else -> "Signals off" },
+                    ).joinToString(" · "),
+                ) else StatusRow(
+                    Icons.Filled.Lightbulb, "Lights & doors",
+                    if (Body.supported(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
+                )
                 StatusRow(
                     Icons.Filled.AcUnit, "Climate",
                     listOfNotNull(
-                        if (Recorded.acOn) "A/C on" else "A/C off", if (Recorded.heaterFanOn) "Fan on" else "Fan off",
+                        if (body?.acOn ?: Recorded.acOn) "A/C on" else "A/C off", if (body?.fanOn ?: Recorded.heaterFanOn) "Fan on" else "Fan off",
                         Weather.tempC?.let { "Outside ${Fmt.temp(it)}${Fmt.tempUnit}" },
                     ).joinToString(" · "),
-                    sample = true,
+                    sample = body == null,
                 )
                 val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
                 StatusRow(

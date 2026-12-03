@@ -193,7 +193,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); dtcBusy = false; pending.clear()
+            data = VehicleData(); Body.data = null; dtcBusy = false; pending.clear()
             delay(4000)
         }
     }
@@ -262,6 +262,27 @@ object Obd {
             return b
         }
 
+        // Body computer: only on the truck it was mapped on, and only on 11-bit 500k CAN.
+        var bodyFails = if (pn == '6' && Body.supported(Cars.current)) 0 else 99
+        var bodySetUp = false
+        fun pollBody(): Boolean {
+            try {
+                cmd("ATSH" + Body.REQUEST_ID); cmd("ATCRA" + Body.REPLY_ID)
+                // the reply spans several frames, so the adapter must answer the module's flow-control request
+                if (!bodySetUp) { cmd("ATFCSH" + Body.REQUEST_ID); cmd("ATFCSD300000") }
+                cmd("ATFCSM1")
+                if (!bodySetUp) { cmd(Body.SESSION); bodySetUp = true }
+                var p = Body.payload(cmd(Body.LIVE, 1500))
+                if (p == null) { cmd(Body.SESSION); p = Body.payload(cmd(Body.LIVE, 1500)) }
+                val decoded = p?.let { Body.decode(it) }
+                Body.data = decoded
+                return decoded != null
+            } finally {
+                // back to how the standard OBD requests expect the adapter
+                cmd("ATFCSM0"); cmd("ATAR"); cmd("ATSH7DF")
+            }
+        }
+
         var cycle = 0
         var fails = 0
         var last = SystemClock.elapsedRealtime()
@@ -296,6 +317,9 @@ object Obd {
             }
             data = d
             record(d)
+            if (bodyFails < 5 && cycle % 3 == 1) {
+                if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
+            }
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)
             last = now
@@ -446,12 +470,19 @@ object Obd {
                 milOn = faults.isNotEmpty(), dtcCount = faults.size,
             )
             data = d
+            if (Body.supported(Cars.current)) {
+                val blink = (t * 1.5).toInt() % 2 == 0
+                Body.data = BodyData(
+                    driverDoorOpen = speed < 4f, leftTurn = blink && (t % 60) in 20.0..26.0, rightTurn = blink && (t % 60) in 44.0..50.0,
+                    fanOn = true, acOn = true, lightV = 2.9f,
+                )
+            } else Body.data = null
             record(d)
             if (Can.active) Can.demoTick()
             integrate(d, 0.2)
             t += 0.2
             delay(200)
         }
-        data = VehicleData(); dtcs = null; vehicleName = null
+        data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null
     }
 }
