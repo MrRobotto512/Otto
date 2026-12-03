@@ -1,0 +1,103 @@
+package com.cardash.app
+
+enum class TestKind(val title: String, val blurb: String) {
+    FUEL_TRIM("Fuel trim test", "Compares total fuel trim on each bank at idle and at 2,500 rpm, and checks air flow against engine size. Separates a vacuum leak from a fuel-delivery or air-metering fault."),
+    CATALYST("Converter test", "Watches both rear oxygen sensors at a steady 2,000–2,500 rpm. A working converter holds the rear sensor steady; a failed one lets it switch like the front sensor."),
+}
+
+/** A possible cause and the check that confirms or rules it out. */
+class Cause(val what: String, val check: String)
+
+/** What to do about a code: likely causes in default order, and the live-data test that narrows them, if there is one. */
+class Guide(val system: String, val causes: List<Cause>, val test: TestKind? = null)
+
+private val LEAN = listOf(
+    Cause("Vacuum leak (unmetered air)", "Smoke-test the intake. Check PCV hose, brake-booster hose, intake gaskets."),
+    Cause("Air-flow sensor under-reading", "Compare g/s at idle to spec. Clean the sensor element; check the air filter and intake duct."),
+    Cause("Low fuel delivery", "Fuel pressure at idle and under load. Filter, pump, regulator."),
+    Cause("One bank only: injector or runner leak", "Compare bank trims. Injector balance test; inspect that bank's intake runners."),
+    Cause("Exhaust leak ahead of the air-fuel sensor", "Listen cold for ticking at the manifold; check sensor and its wiring."),
+)
+private val RICH = listOf(
+    Cause("Purge valve stuck open", "Pinch the purge line at idle and watch short-term trim recover."),
+    Cause("Air-flow sensor over-reading", "Compare g/s at idle to spec; inspect for contamination."),
+    Cause("Fuel pressure too high or leaking injector", "Fuel pressure and leak-down test; injector balance."),
+    Cause("One bank only: injector leaking", "Compare bank trims; pull plugs on the rich bank."),
+    Cause("Air-fuel sensor fault", "Check sensor response and heater circuit."),
+)
+private val CAT = listOf(
+    Cause("Converter has lost oxygen storage", "Rear sensor switching at steady cruise confirms it. Replace the converter."),
+    Cause("Fuelling fault upstream", "Fix any lean/rich code first: it can damage the converter and skew the test."),
+    Cause("Exhaust leak near the rear sensor", "Inspect flanges and flex joints between the manifold and rear sensor."),
+    Cause("Rear oxygen sensor fault", "Check that the sensor responds to a snap throttle; check heater circuit."),
+    Cause("Misfire or oil/coolant contamination", "Check misfire history and oil consumption before fitting a new converter."),
+)
+private val MISFIRE = listOf(
+    Cause("Ignition coil or spark plug", "Swap the coil to another cylinder and see if the misfire follows. Inspect the plug."),
+    Cause("Injector", "Injector balance test or swap; listen with a stethoscope."),
+    Cause("Vacuum leak at that cylinder", "Smoke-test; check the intake gasket near that runner."),
+    Cause("Low compression", "Compression and leak-down test on the cylinder."),
+)
+private val EVAP = listOf(
+    Cause("Fuel cap not sealing", "Inspect the seal, refit until it clicks, or replace the cap."),
+    Cause("Vent control valve stuck", "Common on these trucks. Command it closed and check that it holds vacuum."),
+    Cause("Purge valve leaking", "Should hold vacuum when off."),
+    Cause("Cracked hose or canister", "Smoke-test the EVAP system."),
+)
+private val THERMOSTAT = listOf(
+    Cause("Thermostat stuck open", "Coolant should reach about 80 °C within 10–15 minutes of driving. Replace if it does not."),
+    Cause("Coolant temperature sensor reading low", "Compare to an infrared reading at the thermostat housing."),
+    Cause("Low coolant level", "Check level cold; look for leaks."),
+)
+private val O2HEATER = listOf(
+    Cause("Sensor heater open circuit", "Measure heater resistance at the sensor connector."),
+    Cause("Fuse or wiring to the heater", "Check supply voltage at the connector with the engine running."),
+    Cause("Engine computer driver", "Only after the sensor and wiring test good."),
+)
+private val MAF = listOf(
+    Cause("Contaminated or failed air-flow sensor", "Compare g/s at idle to spec. Clean with sensor cleaner; replace if out of range."),
+    Cause("Air leak between sensor and throttle", "Inspect the intake duct and clamps."),
+    Cause("Wiring or connector", "Check supply, ground and signal at the sensor."),
+)
+private val NETWORK = listOf(
+    Cause("Low battery voltage during cranking", "Very common for stored U1000-type codes. Check battery condition and terminals."),
+    Cause("A module dropped off the network", "See which modules did not answer the scan; check their fuses and grounds."),
+    Cause("CAN wiring or connector fault", "Measure about 60 ohms across the CAN pair at the diagnostic connector with the battery disconnected."),
+)
+
+fun guideFor(code: String): Guide = when {
+    code in setOf("P0171", "P0174") -> Guide("Fuel control: lean", LEAN, TestKind.FUEL_TRIM)
+    code in setOf("P0172", "P0175") -> Guide("Fuel control: rich", RICH, TestKind.FUEL_TRIM)
+    code in setOf("P0420", "P0430") -> Guide("Catalytic converter efficiency", CAT, TestKind.CATALYST)
+    code.startsWith("P030") -> Guide("Misfire", MISFIRE)
+    code.startsWith("P044") || code.startsWith("P045") -> Guide("Evaporative emissions", EVAP)
+    code in setOf("P0125", "P0128") -> Guide("Engine warm-up", THERMOSTAT)
+    code in setOf("P0030", "P0031", "P0032", "P0036", "P0037", "P0038", "P0050", "P0051", "P0052", "P0056", "P0057", "P0058", "P0135", "P0141", "P0155", "P0161") -> Guide("Oxygen sensor heater", O2HEATER)
+    code in setOf("P0100", "P0101", "P0102", "P0103") -> Guide("Air metering", MAF, TestKind.FUEL_TRIM)
+    code.startsWith("U") -> Guide("Network communication", NETWORK)
+    else -> Guide(dtcMeaning(code), emptyList())
+}
+
+/** Nissan/Infiniti body and chassis codes seen on these trucks, in addition to the generic table. */
+private val MAKER_TEXT = mapOf(
+    "U1000" to "CAN communication line: a module missed messages",
+    "U1001" to "CAN communication line fault",
+    "C1729" to "Tire pressure: vehicle speed signal missing",
+    "C1708" to "Tire pressure: no data from front-left sensor",
+    "C1709" to "Tire pressure: no data from front-right sensor",
+    "C1710" to "Tire pressure: no data from rear-right sensor",
+    "C1711" to "Tire pressure: no data from rear-left sensor",
+    "B2578" to "In-cabin temperature sensor circuit",
+    "B2579" to "In-cabin temperature sensor circuit",
+    "B257B" to "Ambient temperature sensor circuit",
+    "B2581" to "Intake (evaporator) temperature sensor circuit",
+    "B2630" to "Sunload sensor circuit",
+    "B2631" to "Sunload sensor circuit",
+)
+
+/** Meaning of a code from any module. */
+fun faultMeaning(f: Fault): String = MAKER_TEXT[f.code] ?: if (f.engine || f.code.startsWith("P")) dtcMeaning(f.code) else when (f.code[0]) {
+    'C' -> "Chassis code set by ${f.module}: look it up in the service manual"
+    'B' -> "Body code set by ${f.module}: look it up in the service manual"
+    else -> "Network code set by ${f.module}"
+}

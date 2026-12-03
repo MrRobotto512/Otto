@@ -47,6 +47,14 @@ data class VehicleData(
     val baroKpa: Float? = null,
     val milOn: Boolean = false,
     val dtcCount: Int = 0,
+    /** Short- and long-term fuel trim per bank, percent. Positive = adding fuel. */
+    val stft1: Float? = null,
+    val ltft1: Float? = null,
+    val stft2: Float? = null,
+    val ltft2: Float? = null,
+    /** Oxygen sensors after the catalytic converters, volts. */
+    val o2b1s2: Float? = null,
+    val o2b2s2: Float? = null,
 ) {
     /** Manifold pressure relative to atmosphere: positive = boost, negative = vacuum. */
     val boostPsi: Float? get() = mapKpa?.let { (it - (baroKpa ?: 101.3f)) * 0.145038f }
@@ -97,6 +105,7 @@ object Obd {
         lastHist = now
         fun put(k: String, x: Float?) { if (x != null) hist[k]?.add(x) }
         put("rpm", d.rpm); put("speed", d.speedKmh?.let { if (Prefs.imperial) it * 0.621371f else it }); put("throttle", d.throttlePct); put("load", d.loadPct)
+        Diag.watch(d)
         put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.voltage); put("intake", d.intakeC); put("oil", d.oilC)
         histTick++
     }
@@ -146,12 +155,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
+        Diag.init(ctx.applicationContext)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
+        Diag.init(ctx.applicationContext)
         if (job?.isActive != true) restart()
     }
 
@@ -169,6 +180,8 @@ object Obd {
 
     fun readDtcs() { if (live) { dtcBusy = true; pending += "READ" } }
     fun clearDtcs() { if (live) { dtcBusy = true; pending += "CLEAR" } }
+    /** Full fault scan: every kind of engine code, freeze frame, monitors and the other modules. Result goes to [Diag]. */
+    fun requestScan() { pending += "SCAN" }
 
     private suspend fun run(ctx: Context) {
         while (coroutineContext.isActive) {
@@ -193,7 +206,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); Body.data = null; dtcBusy = false; pending.clear()
+            data = VehicleData(); Body.data = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
             delay(4000)
         }
     }
@@ -265,22 +278,60 @@ object Obd {
         // Body computer: only on the truck it was mapped on, and only on 11-bit 500k CAN.
         var bodyFails = if (pn == '6' && Body.supported(Cars.current)) 0 else 99
         var bodySetUp = false
-        fun pollBody(): Boolean {
+        /** Talks to one control module by address, then puts the adapter back to standard OBD addressing. */
+        fun <T> module(req: String, rep: String, block: () -> T): T {
             try {
-                cmd("ATSH" + Body.REQUEST_ID); cmd("ATCRA" + Body.REPLY_ID)
-                // the reply spans several frames, so the adapter must answer the module's flow-control request
-                if (!bodySetUp) { cmd("ATFCSH" + Body.REQUEST_ID); cmd("ATFCSD300000") }
-                cmd("ATFCSM1")
-                if (!bodySetUp) { cmd(Body.SESSION); bodySetUp = true }
-                var p = Body.payload(cmd(Body.LIVE, 1500))
-                if (p == null) { cmd(Body.SESSION); p = Body.payload(cmd(Body.LIVE, 1500)) }
-                val decoded = p?.let { Body.decode(it) }
-                Body.data = decoded
-                return decoded != null
+                cmd("ATSH$req"); cmd("ATCRA$rep")
+                // replies can span several frames, so the adapter must answer the module's flow-control request
+                cmd("ATFCSH$req"); cmd("ATFCSD300000"); cmd("ATFCSM1")
+                return block()
             } finally {
-                // back to how the standard OBD requests expect the adapter
                 cmd("ATFCSM0"); cmd("ATAR"); cmd("ATSH7DF")
             }
+        }
+        fun pollBody(): Boolean = module(Body.REQUEST_ID, Body.REPLY_ID) {
+            if (!bodySetUp) { cmd(Body.SESSION); bodySetUp = true }
+            var p = Body.payload(cmd(Body.LIVE, 1500))
+            if (p == null) { cmd(Body.SESSION); p = Body.payload(cmd(Body.LIVE, 1500)) }
+            val decoded = p?.let { Body.decode(it) }
+            Body.data = decoded
+            decoded != null
+        }
+        fun fullScan(): ScanResult {
+            val faults = ArrayList<Fault>()
+            fun engine(mode: String, reply: String, state: String, label: String): List<String> {
+                Diag.scanStep = "Engine: $label codes"
+                val codes = parseDtcs(cmd(mode, 5000), isCan, reply)
+                codes.forEach { c -> if (faults.none { it.code == c }) faults += Fault(c, "Engine", state) }
+                return codes
+            }
+            val stored = engine("03", "43", "Stored", "stored")
+            engine("07", "47", "Pending", "pending")
+            engine("0A", "4A", "Permanent", "permanent")
+            dtcs = stored
+            Diag.scanStep = "Engine: freeze frame"
+            fun ff(pid: String) = parse(cmd("02${pid}00"), "42${pid}00")
+            fun trim(pid: String) = ff(pid)?.let { (it[0] - 128) * 100f / 128f }
+            val ffCode = ff("02")?.takeIf { it.size >= 2 && (it[0] != 0 || it[1] != 0) }
+            val freeze = ffCode?.let { c ->
+                FreezeFrame(
+                    Diag.codeText(c[0], c[1]), ff("0C")?.takeIf { it.size >= 2 }?.let { (it[0] * 256 + it[1]) / 4f }, ff("0D")?.let { it[0].toFloat() },
+                    ff("04")?.let { it[0] * 100f / 255f }, ff("05")?.let { it[0] - 40f }, trim("06"), trim("07"), trim("08"), trim("09"), ff("0B")?.let { it[0].toFloat() },
+                    ff("03")?.let { when { it[0] and 2 != 0 -> "Closed loop"; it[0] and 1 != 0 -> "Open loop (cold)"; it[0] and 4 != 0 -> "Open loop (load)"; it[0] and 24 != 0 -> "Fault mode"; else -> null } },
+                )
+            }
+            Diag.scanStep = "Engine: readiness monitors"
+            val m = parse(cmd("0101"), "4101")
+            val engineCount = faults.size
+            val checked = ArrayList<Pair<String, String>>()
+            checked += "Engine" to (if (engineCount == 0) "No codes" else "$engineCount code${if (engineCount > 1) "s" else ""}")
+            if (pn == '6') for (md in Diag.modules(Cars.current)) {
+                Diag.scanStep = md.name
+                val found = runCatching { Diag.moduleFaults(md.name, md.service, module(md.req, md.rep) { cmd("10C0"); cmd(md.service, 3000) }) }.getOrNull()
+                checked += md.name to (when { found == null -> "No answer"; found.isEmpty() -> "No codes"; else -> "${found.size} code${if (found.size > 1) "s" else ""}" })
+                if (found != null) faults += found
+            }
+            return ScanResult(System.currentTimeMillis(), faults, freeze, m?.let { Diag.monitors(it) } ?: emptyList(), checked, m?.let { it[0] and 0x80 != 0 } ?: false)
         }
 
         var cycle = 0
@@ -291,7 +342,8 @@ object Obd {
             if (Can.active) { sniff(); last = SystemClock.elapsedRealtime(); continue }
             when (pending.poll()) {
                 "READ" -> { dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false }
-                "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0 }
+                "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
+                "SCAN" -> { var r: ScanResult? = null; try { r = fullScan() } finally { Diag.finishScan(r) } }
             }
             var d = data
             val sp = q("0D")
@@ -303,6 +355,10 @@ object Obd {
             q("04")?.let { d = d.copy(loadPct = it[0] * 100 / 255f) }
             q("10")?.takeIf { it.size >= 2 }?.let { d = d.copy(mafGs = (it[0] * 256 + it[1]) / 100f) }
             if (Prefs.turbo) q("0B")?.let { d = d.copy(mapKpa = it[0].toFloat()) }
+            if (Diag.fast || cycle % 10 == 0) {
+                fun trim(pid: String) = q(pid)?.let { (it[0] - 128) * 100f / 128f }
+                d = d.copy(stft1 = trim("06"), ltft1 = trim("07"), stft2 = trim("08"), ltft2 = trim("09"), o2b1s2 = q("15")?.let { it[0] / 200f }, o2b2s2 = q("19")?.let { it[0] / 200f })
+            }
             if (cycle % 10 == 0) {
                 q("05")?.let { d = d.copy(coolantC = it[0] - 40f) }
                 q("2F")?.let { d = d.copy(fuelPct = it[0] * 100 / 255f) }
@@ -312,7 +368,7 @@ object Obd {
                 if (Prefs.turbo) q("33")?.let { d = d.copy(baroKpa = it[0].toFloat()) }
                 Regex("(\\d+\\.\\d+)").find(cmd("ATRV"))?.let { d = d.copy(voltage = it.value.toFloat()) }
             }
-            if (cycle % 80 == 0) {
+            if (cycle % 40 == 0) {
                 q("01")?.let { d = d.copy(milOn = it[0] and 0x80 != 0, dtcCount = it[0] and 0x7F) }
             }
             data = d
@@ -409,7 +465,7 @@ object Obd {
         return null
     }
 
-    private fun parseDtcs(resp: String, isCan: Boolean): List<String> {
+    private fun parseDtcs(resp: String, isCan: Boolean, reply: String = "43"): List<String> {
         val lines = resp.split('\r', '\n').map { it.replace(" ", "") }.filter { it.isNotEmpty() }
         val frames = ArrayList<String>()
         // Multi-frame CAN replies come as "0:4304..." "1:...." — stitch them back together.
@@ -418,7 +474,7 @@ object Obd {
         else frames += lines
         val codes = LinkedHashSet<String>()
         for (f in frames) {
-            val idx = f.indexOf("43")
+            val idx = f.indexOf(reply)
             if (idx < 0) continue
             var hex = f.substring(idx + 2)
             if (isCan && hex.length >= 2) hex = hex.substring(2) // count byte
@@ -452,12 +508,31 @@ object Obd {
             coroutineContext.ensureActive()
             when (pending.poll()) {
                 "READ" -> { delay(600); dtcs = faults; dtcBusy = false }
-                "CLEAR" -> { delay(900); faults = emptyList(); dtcs = faults; dtcBusy = false }
+                "CLEAR" -> { delay(900); faults = emptyList(); dtcs = faults; dtcBusy = false; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
+                "SCAN" -> {
+                    for (s in listOf("Engine: stored codes", "Engine: freeze frame", "Body control", "Climate control")) { Diag.scanStep = s; delay(450) }
+                    dtcs = faults
+                    val found = faults.map { Fault(it, "Engine", "Stored") } +
+                        (if (faults.isNotEmpty()) listOf(Fault("P0430", "Engine", "Pending")) else emptyList()) +
+                        listOf(Fault("C1729", "Body control", "Stored"), Fault("B2579", "Climate control", "Stored"))
+                    Diag.finishScan(ScanResult(
+                        System.currentTimeMillis(), found,
+                        if (faults.isNotEmpty()) FreezeFrame("P0171", 1840f, 61f, 34f, 88f, 9.4f, 17.2f, 2.3f, 3.1f, 41f, "Closed loop") else null,
+                        listOf("Misfire", "Fuel system", "Components", "Oxygen sensor", "O2 sensor heater").map { Monitor(it, true) } +
+                            listOf(Monitor("Catalyst", faults.isNotEmpty()), Monitor("EVAP system", false), Monitor("EGR / VVT", true)),
+                        listOf("Engine" to "${faults.size} codes", "Body control" to "1 code", "Instrument cluster" to "No codes", "Climate control" to "1 code", "IPDM engine room" to "No codes", "Module 74C" to "No answer"),
+                        faults.isNotEmpty(),
+                    ))
+                }
             }
-            val speed = max(0.0, 62 + 58 * sin(t / 14) + 7 * sin(t / 2.3)).toFloat()
-            val accel = (58 / 14.0 * kotlin.math.cos(t / 14)).toFloat()
-            val rpm = 780 + speed * 24 + 500 * abs(sin(t / 3.1)).toFloat() + max(0f, accel) * 220
-            coolant = (coolant + 0.08f).coerceAtMost(91f)
+            // a lean bank 1 that improves with engine speed, and a tired bank 1 converter, so the guided tests have something to find
+            val lean = if (faults.contains("P0171")) 1f else 0f
+            // while a guided test is asking for a steady engine speed, the simulated truck is parked and holds it
+            val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; else -> 2300f } }
+            val speed = if (hold != null) 0f else max(0.0, 62 + 58 * sin(t / 14) + 7 * sin(t / 2.3)).toFloat()
+            val accel = if (hold != null) 0f else (58 / 14.0 * kotlin.math.cos(t / 14)).toFloat()
+            val rpm = if (hold != null) hold + 25 * sin(t * 3).toFloat() else 780 + speed * 24 + 500 * abs(sin(t / 3.1)).toFloat() + max(0f, accel) * 220
+            coolant = if (hold != null) max(coolant, 86f) else (coolant + 0.08f).coerceAtMost(91f)
             val d = VehicleData(
                 speedKmh = speed, rpm = rpm, coolantC = coolant,
                 fuelPct = (64 - t / 400).toFloat().coerceAtLeast(5f),
@@ -465,9 +540,13 @@ object Obd {
                 throttlePct = (12 + max(0f, accel) * 16).coerceIn(0f, 100f),
                 voltage = 14.1f + 0.1f * sin(t / 5).toFloat(),
                 intakeC = 28f, ambientC = 19f, oilC = coolant + 6,
-                mafGs = 2.6f + speed * 0.11f + max(0f, accel) * 4.5f,
+                mafGs = if (hold != null) rpm * 0.0072f else 2.6f + speed * 0.11f + max(0f, accel) * 4.5f,
                 mapKpa = (38 + speed * 0.35f + max(0f, accel) * 38f).coerceIn(25f, 240f), baroKpa = 100f,
                 milOn = faults.isNotEmpty(), dtcCount = faults.size,
+                stft1 = lean * (11f - (rpm - 800f) / 260f).coerceIn(1f, 11f) + sin(t * 2.1).toFloat() * 1.5f, ltft1 = lean * 12.5f + 1.5f,
+                stft2 = sin(t * 1.7).toFloat() * 2f, ltft2 = 2.3f,
+                o2b1s2 = if (faults.contains("P0420")) 0.45f + 0.36f * sin(t * 4.0).toFloat() else 0.71f + 0.03f * sin(t).toFloat(),
+                o2b2s2 = 0.72f + 0.04f * sin(t * 0.9).toFloat(),
             )
             data = d
             if (Body.supported(Cars.current)) {

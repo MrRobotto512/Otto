@@ -51,7 +51,8 @@ private object Recorded {
 /** Vehicle screen: an at-a-glance overview first, with the detailed diagnostics one tap away. */
 @Composable
 fun VehicleOverlay(onClose: () -> Unit) {
-    if (Ui.vehicleDiag) DiagnosticsOverlay(onClose = { Ui.vehicleDiag = false })
+    if (Ui.vehicleDiag && Diag.open) FaultFinder(onClose = { Diag.open = false })
+    else if (Ui.vehicleDiag) DiagnosticsOverlay(onClose = { Ui.vehicleDiag = false })
     else CarOverview(onClose)
 }
 
@@ -138,7 +139,7 @@ private fun CarOverview(onClose: () -> Unit) {
                     "Coolant ${Fmt.temp(coolant)}${Fmt.tempUnit} · Battery ${String.format(Locale.US, "%.1f", volts)} V" + if (fault) " · ${d.dtcCount.coerceAtLeast(1)} fault code(s)" else "",
                     sample = d.coolantC == null || d.voltage == null,
                 )
-                StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · live graphs · trouble codes · trip", onClick = { Ui.vehicleDiag = true })
+                StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · live graphs · fault finder · trip", onClick = { Ui.vehicleDiag = true })
             }
         }
     }
