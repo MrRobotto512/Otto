@@ -203,11 +203,12 @@ fun CarOnRoad(kmh: Float, c: TeslaColors, modifier: Modifier) {
 @Composable
 private fun TeslaMedia(c: TeslaColors) {
     val ctx = LocalContext.current
-    Row(
+    // Title on its own line, controls under it: side by side the title was squeezed to a few letters.
+    Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card)
             .trackSwipe().combinedClickable(onClick = { Apps.openPlayer(ctx) }, onLongClick = { Apps.openPlayer(ctx) }).padding(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
         val art = Media.art
         val artMod = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
         if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
@@ -217,17 +218,20 @@ private fun TeslaMedia(c: TeslaColors) {
             Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Media", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE))
             Text(Media.artist ?: "", fontSize = 15.sp, color = c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (Media.canThumb) ThumbButton(false, 36, c.text) else TeslaIcon(Icons.Filled.SkipPrevious, c) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
+      }
+      Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        if (Media.canThumb) ThumbButton(false, 44, c.text) else TeslaIcon(Icons.Filled.SkipPrevious, c) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
         if (Media.canReplay) TeslaIcon(Icons.Filled.Replay, c) { Media.replay() }
         if (!Media.playing) TeslaIcon(Icons.Filled.PlayArrow, c) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
         TeslaIcon(Icons.Filled.SkipNext, c) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) }
-        ThumbButton(true, 36, c.text)
+        ThumbButton(true, 44, c.text)
+      }
     }
 }
 
 @Composable
 private fun TeslaIcon(icon: ImageVector, c: TeslaColors, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, null, Modifier.size(26.dp), tint = c.text)
+    Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, null, Modifier.size(28.dp), tint = c.text)
     }
 }

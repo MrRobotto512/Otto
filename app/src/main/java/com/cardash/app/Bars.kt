@@ -156,7 +156,7 @@ fun SpeedBlock(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val roomy = maxHeight > 200.dp
         // As large as the box allows once the unit line, the bar and its scale have their room.
-        val num = min(maxWidth.value * 0.40f, (maxHeight.value - if (roomy) 62f else 36f) / 1.42f).coerceIn(44f, 150f)
+        val num = min(maxWidth.value * 0.40f, (maxHeight.value - if (roomy) 76f else 50f) / 1.5f).coerceIn(44f, 150f)
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 kmh?.let { Fmt.speed(it).toString() } ?: "–", fontSize = num.sp, lineHeight = (num * 1.04f).sp,
