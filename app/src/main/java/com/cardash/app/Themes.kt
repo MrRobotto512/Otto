@@ -44,7 +44,7 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val THEME_NAMES = listOf("Default", "Modern", "Fancy", "Split", "Cinema", "Luxe", "Aero", "Tesla", "Trio", "Glass")
+val THEME_NAMES = listOf("Default", "Modern", "Fancy", "Split", "Cinema", "Luxe", "Aero", "Tesla", "Trio", "Glass", "Holo")
 
 val NeonCyan = Color(0xFF22E4FF)
 val NeonPurple = Color(0xFF8A5CFF)

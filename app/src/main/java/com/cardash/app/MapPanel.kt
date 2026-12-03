@@ -121,7 +121,13 @@ private object Chrome {
     val strong get() = if (luxe) Color(0xFF6A5126) else Color(0xFF1456C8)
     val selected get() = if (luxe) Color(0xFF2E2616) else Color(0xFF16284A)
 }
-private fun paletteFor(theme: Int) = when (theme) { 4, 9 -> PaletteNavy; 5 -> PaletteGold; 6 -> PaletteCyber; else -> PaletteDark }
+/** Glowing cyan linework on near-black, for the Holo style. */
+private val PaletteHolo = MapPalette(
+    "#040A12", "#06101A", "#062233", "#07171D", "#0B2433", "#0F3D4E", "#156078", "#050D15", "#2196B4", "#050D15", "#4FD8F5",
+    "#62BCD0", "#BDF3FF", "#03070C", "#EAFDFF", "#0E7A9A", 0xFF7FE9FF.toInt(),
+)
+
+private fun paletteFor(theme: Int) = when (theme) { 4, 9 -> PaletteNavy; 5 -> PaletteGold; 6 -> PaletteCyber; 10 -> PaletteHolo; else -> PaletteDark }
 
 /** Owns the MapLibre map: vehicle marker, route line, search pins and the follow camera. */
 class MapCtl {
@@ -137,7 +143,7 @@ class MapCtl {
     /** Shows or hides the extruded buildings and re-aims the camera for 3D navigation. */
     fun set3d(on: Boolean) {
         is3d = on
-        style?.getLayer("bld3d")?.setProperties(visibility(if (on || Prefs.theme == 9) Property.VISIBLE else Property.NONE))
+        style?.getLayer("bld3d")?.setProperties(visibility(if (on || Prefs.theme >= 9) Property.VISIBLE else Property.NONE))
     }
     var density = 2f
     /** Left inset (px) that keeps pins clear of the results list, or 0 when the map is too narrow for that. */
@@ -181,12 +187,12 @@ class MapCtl {
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
             runCatching {
-                val color = when (theme) { 4, 9 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                val color = when (theme) { 10 -> "#11475C"; 4, 9 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
                 s.addLayerBelow(
                     FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
                         fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),
                         fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(0.82f),
-                        visibility(if (is3d || theme == 9) Property.VISIBLE else Property.NONE),
+                        visibility(if (is3d || theme >= 9) Property.VISIBLE else Property.NONE),
                     ), "route-case",
                 )
             }
@@ -323,7 +329,7 @@ class MapCtl {
         dispZoom = if (first) zoom else dispZoom + (zoom - dispZoom) * 0.04
         val pos = CameraPosition.Builder()
             .target(LatLng(dispLat, dispLon))
-            .zoom(dispZoom).bearing(dispBearing).tilt(if (is3d) 60.0 else if (Nav.route != null) 30.0 else if (Prefs.theme == 6 || Prefs.theme == 9) 58.0 else 40.0)
+            .zoom(dispZoom).bearing(dispBearing).tilt(if (is3d) 60.0 else if (Nav.route != null) 30.0 else if (Prefs.theme == 6 || Prefs.theme >= 9) 58.0 else 40.0)
             .padding(MapPad.start.value * density.toDouble(), m.height * (if (is3d) 0.4 else 0.35), 0.0, 0.0)
             .build()
         first = false
