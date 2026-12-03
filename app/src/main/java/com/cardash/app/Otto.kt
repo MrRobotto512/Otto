@@ -230,7 +230,7 @@ object OttoActions {
             put(fn("now_playing", "What track is playing right now."))
             put(fn("play_song", "Play a specific song, artist, album or playlist the driver names, on YouTube Music. Use this whenever they ask to play or hear something in particular, and repeat the result it returns.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\"")))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
-            put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEME_NAMES.joinToString(", "))))
+            put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEMES.joinToString(", ") { THEME_NAMES[it] })))
             put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
             put(fn("vehicle_status", "Live readings from the car (speed, rpm, coolant, fuel, battery, boost...) and the health check. Use for any question about the car's condition."))
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
@@ -256,8 +256,8 @@ object OttoActions {
         "play_song" -> playSong(a.optString("query"))
         "open_app" -> openApp(a.optString("name"))
         "set_dashboard_style" -> {
-            val i = THEME_NAMES.indexOfFirst { it.equals(a.optString("style").trim(), ignoreCase = true) }
-            if (i < 0) "Unknown style. Available: ${THEME_NAMES.joinToString(", ")}." else { Prefs.theme = i; Prefs.save(); Ui.overlay = Overlay.NONE; "Dashboard style is now ${THEME_NAMES[i]}." }
+            val i = THEMES.firstOrNull { THEME_NAMES[it].equals(a.optString("style").trim(), ignoreCase = true) } ?: -1
+            if (i < 0) "Unknown style. Available: ${THEMES.joinToString(", ") { THEME_NAMES[it] }}." else { Prefs.theme = i; Prefs.save(); Ui.overlay = Overlay.NONE; "Dashboard style is now ${THEME_NAMES[i]}." }
         }
         "show_screen" -> when (a.optString("screen").lowercase()) {
             "vehicle" -> { Ui.overlay = Overlay.VEHICLE; "Showing the vehicle screen." }
@@ -492,7 +492,7 @@ object LocalBrain {
         if (has("play music", "resume", "play the music") || t == "play") return OttoActions.run("media_control", arg("action", "play")).let { "Playing." }
 
         // screens, styles, apps
-        THEME_NAMES.firstOrNull { has("${it.lowercase()} style", "${it.lowercase()} theme", "${it.lowercase()} layout", "${it.lowercase()} mode", "switch to ${it.lowercase()}") }
+        THEMES.map { THEME_NAMES[it] }.firstOrNull { has("${it.lowercase()} style", "${it.lowercase()} theme", "${it.lowercase()} layout", "${it.lowercase()} mode", "switch to ${it.lowercase()}") }
             ?.let { return OttoActions.run("set_dashboard_style", arg("style", it)) }
         if (has("show the map", "show map", "back to the map", "go home", "close that")) return OttoActions.run("show_screen", arg("screen", "map"))
         if (has("show settings", "open settings")) return OttoActions.run("show_screen", arg("screen", "settings"))

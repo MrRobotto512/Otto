@@ -44,7 +44,11 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-val THEME_NAMES = listOf("Default", "Modern", "Fancy", "Split", "Cinema", "Luxe", "Aero", "Tesla", "Trio", "Glass", "Holo")
+/** Style names by id. Ids are stable (code and saved settings refer to them); 1, 3, 4 and 5 were removed styles. */
+val THEME_NAMES = listOf("Default", "", "Fancy", "", "", "", "Aero", "Tesla", "Trio", "Glass", "Holo")
+
+/** Ids of the styles that exist, in the order they are offered. */
+val THEMES = listOf(0, 2, 6, 7, 8, 9, 10)
 
 val NeonCyan = Color(0xFF22E4FF)
 val NeonPurple = Color(0xFF8A5CFF)
@@ -56,46 +60,6 @@ fun currentSpeed(): Pair<Float?, String> {
     if (obd != null) return obd to "OBD"
     val gps = Gps.loc?.takeIf { it.hasSpeed() }?.speed?.times(3.6f)
     return gps to if (gps != null) "GPS" else ""
-}
-
-/** "Modern": navigation-priority split — big map, media card and vehicle card stacked on the right. */
-@Composable
-fun ModernLayout(map: @Composable (Modifier) -> Unit) {
-    val d = Obd.data
-    val (kmh, src) = currentSpeed()
-    Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        map(Modifier.weight(0.6f).fillMaxHeight().clip(RoundedCornerShape(22.dp)))
-        Column(Modifier.weight(0.4f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MediaCard(Modifier.weight(0.38f).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF2A2230), Color(0xFF15181E)))))
-            Column(Modifier.weight(0.62f).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFF101318)).padding(12.dp)) {
-                StatusRow()
-                Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    SpeedGauge(kmh, d.rpm, src, Modifier.weight(0.52f).fillMaxHeight())
-                    Column(Modifier.weight(0.48f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatLine(Icons.Filled.LocalGasStation, "Fuel", d.fuelPct?.let { "${it.roundToInt()}%" }, if ((d.fuelPct ?: 100f) < 12f) Bad else Accent)
-                        StatLine(Icons.Filled.Thermostat, "Coolant", d.coolantC?.let { Fmt.temp(it) + Fmt.tempUnit }, if ((d.coolantC ?: 0f) > 108f) Bad else Accent)
-                        StatLine(Icons.Filled.BatteryChargingFull, "Battery", d.voltage?.let { String.format(Locale.US, "%.1f V", it) }, if ((d.voltage ?: 14f) < 11.9f) Warn else Accent)
-                        StatLine(Icons.Filled.Route, "Trip", Fmt.tripDist(Obd.tripKm), Accent)
-                        StatLine(Icons.Filled.Eco, Fmt.economyUnit, Fmt.economy(Obd.tripKm, Obd.tripFuelL), Good)
-                    }
-                }
-                Warnings(d)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String?, color: Color) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(18.dp), tint = color)
-        Spacer(Modifier.width(8.dp))
-        Text(label, fontSize = 14.sp, color = Dim, maxLines = 1, modifier = Modifier.weight(1f))
-        Text(value ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = if (value == null) Dim else Color.White, maxLines = 1)
-    }
 }
 
 /** "Fancy": neon cockpit — map, glowing centre tach/speedo, ring gauges and media. */

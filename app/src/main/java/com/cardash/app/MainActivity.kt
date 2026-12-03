@@ -116,8 +116,8 @@ private fun Root() {
     var overlay by Ui::overlay
     // As a home-screen replacement, Back never leaves the dashboard; it only closes overlays.
     BackHandler { overlay = Overlay.NONE }
-    val corner = when (Prefs.theme) { 6 -> 6.dp; 7, 9, 10 -> 0.dp; 4, 5 -> 18.dp; else -> 22.dp }
-    val slotInset = if (Prefs.theme == 2 || Prefs.theme == 5 || Prefs.theme == 6) 2.dp else 0.dp
+    val corner = when (Prefs.theme) { 6 -> 6.dp; 7, 9, 10 -> 0.dp; else -> 22.dp }
+    val slotInset = if (Prefs.theme == 2 || Prefs.theme == 6) 2.dp else 0.dp
     val rawMap: @Composable (Modifier) -> Unit = { m -> MapSlot(m, corner, slotInset) }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
@@ -130,11 +130,7 @@ private fun Root() {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow() }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
-                1 -> ModernLayout(map)
                 2 -> FancyLayout(map)
-                3 -> SplitLayout(map)
-                4 -> CinemaLayout(map)
-                5 -> LuxeLayout(map)
                 6 -> AeroLayout(map)
                 7 -> TeslaLayout(map)
                 8 -> TrioLayout()

@@ -93,10 +93,6 @@ private val PaletteNavy = MapPalette(
     "#0E1526", "#111A2E", "#0B2A4A", "#12283A", "#17213A", "#22304D", "#2C3F63", "#151E33", "#44628F", "#1A2540", "#6C9BD6",
     "#9DB4D8", "#D3E2F8", "#0A0F1C", "#35C8F5", "#0C4C8A", 0xFF35C8F5.toInt(),
 )
-private val PaletteGold = MapPalette(
-    "#121110", "#161412", "#0F1A22", "#161C16", "#1D1A17", "#2A2723", "#39352F", "#191715", "#5E5546", "#1E1B18", "#A88C56",
-    "#A89F8C", "#E6DBC0", "#0C0B0A", "#E7C57C", "#6E5527", 0xFFE7C57C.toInt(),
-)
 
 private val PaletteCyber = MapPalette(
     "#080B12", "#0A0E17", "#06202B", "#0A1A1A", "#101A28", "#1A4654", "#21606F", "#0B1A22", "#2A95AB", "#0B1A22", "#00C8D8",
@@ -109,25 +105,26 @@ object MapPad {
     var top by mutableStateOf(0.dp)
 }
 
-/** Colours of the controls drawn over the map (search box, chips, round buttons); warm and gold in the Luxe style. */
+/** Colours of the controls drawn over the map (search box, chips, round buttons); cyan in the Holo style. */
 private object Chrome {
-    private fun pick(base: Long, luxe: Long, holo: Long) = Color(when (Prefs.theme) { 5 -> luxe; 10 -> holo; else -> base })
-    val glass get() = pick(0xF0151920, 0xF0181512, 0xE6061420)
-    val chip get() = pick(0xFF242B36, 0xFF2B2620, 0xFF0D2B3A)
-    val accent get() = pick(0xFF8FB8FF, 0xFFE2C68C, 0xFF63E6FF)
-    val line get() = pick(0xFF262C36, 0xFF2E2923, 0xFF12303E)
-    val dim get() = pick(0xFF8B94A1, 0xFF8E8778, 0xFF6E97A8)
-    val locate get() = pick(0xFF3D8BFF, 0xFFE2C68C, 0xFF63E6FF)
-    val strong get() = pick(0xFF1456C8, 0xFF6A5126, 0xFF0F6F8F)
-    val selected get() = pick(0xFF16284A, 0xFF2E2616, 0xFF0C3444)
+    private fun pick(base: Long, holo: Long) = Color(if (Prefs.theme == 10) holo else base)
+    val glass get() = pick(0xF0151920, 0xE6061420)
+    val chip get() = pick(0xFF242B36, 0xFF0D2B3A)
+    val accent get() = pick(0xFF8FB8FF, 0xFF63E6FF)
+    val line get() = pick(0xFF262C36, 0xFF12303E)
+    val dim get() = pick(0xFF8B94A1, 0xFF6E97A8)
+    val locate get() = pick(0xFF3D8BFF, 0xFF63E6FF)
+    val strong get() = pick(0xFF1456C8, 0xFF0F6F8F)
+    val selected get() = pick(0xFF16284A, 0xFF0C3444)
 }
+
 /** Glowing cyan linework on near-black, for the Holo style. */
 private val PaletteHolo = MapPalette(
     "#040A12", "#06101A", "#062233", "#07171D", "#0B2433", "#0F3D4E", "#156078", "#050D15", "#2196B4", "#050D15", "#4FD8F5",
     "#62BCD0", "#BDF3FF", "#03070C", "#EAFDFF", "#0E7A9A", 0xFF7FE9FF.toInt(),
 )
 
-private fun paletteFor(theme: Int) = when (theme) { 4, 9 -> PaletteNavy; 5 -> PaletteGold; 6 -> PaletteCyber; 10 -> PaletteHolo; else -> PaletteDark }
+private fun paletteFor(theme: Int) = when (theme) { 9 -> PaletteNavy; 6 -> PaletteCyber; 10 -> PaletteHolo; else -> PaletteDark }
 
 /** Owns the MapLibre map: vehicle marker, route line, search pins and the follow camera. */
 class MapCtl {
@@ -187,7 +184,7 @@ class MapCtl {
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
             runCatching {
-                val color = when (theme) { 10 -> "#1E86A6"; 4, 9 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                val color = when (theme) { 10 -> "#1E86A6"; 9 -> "#27375A"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
                 s.addLayerBelow(
                     FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
                         fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),

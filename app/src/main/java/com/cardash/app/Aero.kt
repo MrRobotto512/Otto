@@ -146,35 +146,41 @@ fun AeroLayout(map: @Composable (Modifier) -> Unit) {
         // ---- Right half: telemetry + media
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(0.6f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CyberRpmGauge(d.rpm, kmh, Modifier.weight(0.6f).fillMaxHeight())
-                Column(Modifier.weight(0.4f).fillMaxHeight(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                CyberRpmGauge(d.rpm, kmh, Modifier.weight(0.54f).fillMaxHeight())
+                // Six equal tiles in a 2 x 3 grid, so every box has the same proportions.
+                Column(Modifier.weight(0.46f).fillMaxHeight()) {
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         val temp = d.coolantC
-                        val hot = (temp ?: 0f) > 108f
-                        CyberDial(
-                            "Coolant", temp?.let { Fmt.temp(it) }, Fmt.tempUnit,
-                            temp?.let { (it - 40f) / 100f }, if (hot) CyOrange else CyCyan, Modifier.weight(1f).fillMaxHeight().padding(3.dp),
-                        )
-                        LinkBadge(Modifier.weight(1f).fillMaxHeight().padding(3.dp))
+                        CyberDial("Coolant", temp?.let { Fmt.temp(it) }, Fmt.tempUnit, temp?.let { (it - 40f) / 100f }, if ((temp ?: 0f) > 108f) CyOrange else CyCyan, Modifier.weight(1f).fillMaxHeight())
+                        CyberDial("Fuel", d.fuelPct?.let { "${it.roundToInt()}" }, "%", d.fuelPct?.div(100f), if ((d.fuelPct ?: 100f) < 12f) CyOrange else CyCyan, Modifier.weight(1f).fillMaxHeight())
                     }
-                    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
                         val boost = d.boostPsi
-                        if (!Prefs.turbo) CyberDial("Load", d.loadPct?.let { "${it.roundToInt()}" }, "%", d.loadPct?.div(100f), CyOrange, Modifier.weight(1f).fillMaxHeight().padding(3.dp))
+                        if (!Prefs.turbo) CyberDial("Load", d.loadPct?.let { "${it.roundToInt()}" }, "%", d.loadPct?.div(100f), CyOrange, Modifier.weight(1f).fillMaxHeight())
                         else CyberDial(
                             if ((boost ?: 0f) < 0f) "Vacuum" else "Turbo", boost?.let { String.format(Locale.US, "%.1f", abs(it)) }, "psi",
-                            boost?.let { it / 20f }, CyOrange, Modifier.weight(1f).fillMaxHeight().padding(3.dp),
+                            boost?.let { it / 20f }, CyOrange, Modifier.weight(1f).fillMaxHeight(),
                         )
-                        Column(Modifier.weight(1f).padding(start = 2.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            ReadoutLine(if (Prefs.imperial) "MPG" else "L/100", Fmt.economy(Obd.tripKm, Obd.tripFuelL))
-                            ReadoutLine("FUEL", d.fuelPct?.let { "${it.roundToInt()}%" })
-                            ReadoutLine("BAT", d.voltage?.let { String.format(Locale.US, "%.1fV", it) })
-                            val (vt, vc) = vitals(d)
-                            Text(
-                                (when (vt) { "Vitals OK" -> "DTC: OK"; "Check engine" -> "DTC: FAULT"; "No vehicle data" -> "NO DATA"; else -> vt }).uppercase(), fontSize = 15.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
-                                color = if (vc == Good) CyGreen else if (vc == Dim) Color(0xFF5E6B78) else CyOrange, maxLines = 1,
-                            )
-                        }
+                        CyberDial("Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) }, "V", d.voltage?.let { (it - 11f) / 4f }, if ((d.voltage ?: 14f) < 11.9f) CyOrange else CyCyan, Modifier.weight(1f).fillMaxHeight())
                     }
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        val eco = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
+                        CyberDial("Economy", eco, Fmt.economyUnit, eco?.toFloatOrNull()?.let { it / 40f }, CyGreen, Modifier.weight(1f).fillMaxHeight())
+                        val (lc, lt, lb) = when (Obd.status) {
+                            ObdStatus.CONNECTED -> Triple(CyGreen, "LIVE", 4)
+                            ObdStatus.DEMO -> Triple(CyCyan, "DEMO", 4)
+                            ObdStatus.CONNECTING -> Triple(CyOrange, "WAIT", 2)
+                            ObdStatus.ERROR -> Triple(CyOrange, "NONE", 0)
+                            ObdStatus.OFF -> Triple(Color(0xFF5E6B78), "OFF", 0)
+                        }
+                        CyberDial("Adapter", lt, "", lb / 4f, lc, Modifier.weight(1f).fillMaxHeight())
+                    }
+                    val (vt, vc) = vitals(d)
+                    Text(
+                        (when (vt) { "Vitals OK" -> "DTC: OK"; "Check engine" -> "DTC: FAULT"; "No vehicle data" -> "NO DATA"; else -> vt }).uppercase(), fontSize = 15.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+                        color = if (vc == Good) CyGreen else if (vc == Dim) Color(0xFF5E6B78) else CyOrange, maxLines = 1,
+                        modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+                    )
                 }
             }
             CyberMedia(Modifier.weight(0.4f).fillMaxWidth())
@@ -215,49 +221,6 @@ fun CyberRpmGauge(rpm: Float?, kmh: Float?, modifier: Modifier) =
 @Composable
 private fun CyberDial(label: String, value: String?, unit: String, frac: Float?, color: Color, modifier: Modifier) =
     BarTile(label, value, unit, frac, color, CyberBars, modifier)
-/** Round badge for the adapter link: Bluetooth icon, state and a link-strength style bar. */
-@Composable
-private fun LinkBadge(modifier: Modifier) {
-    val (color, text) = when (Obd.status) {
-        ObdStatus.CONNECTED -> CyGreen to "CONNECTED"
-        ObdStatus.DEMO -> CyCyan to "DEMO"
-        ObdStatus.CONNECTING -> CyOrange to "LINKING"
-        ObdStatus.ERROR -> CyOrange to "NO LINK"
-        ObdStatus.OFF -> Color(0xFF5E6B78) to "NO ADAPTER"
-    }
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val dim = min(maxWidth, maxHeight)
-        Column(
-            Modifier.size(dim).neonGlow(color, 6f).clip(RoundedCornerShape(6.dp))
-                .background(Brush.radialGradient(listOf(Color(0xFF141B28), Color(0xFF080A10))))
-                .border(2.dp, color, RoundedCornerShape(6.dp)),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Filled.Bluetooth, null, Modifier.size(dim * 0.2f), tint = CyCyan)
-            Text(
-                (Prefs.obdName ?: "OBD LINK").take(10), fontSize = (dim.value * 0.12f).coerceAtLeast(10f).sp, fontWeight = FontWeight.Bold, fontFamily = Mono,
-                color = Color.White, maxLines = 1,
-            )
-            Text(text, fontSize = (dim.value * 0.095f).coerceAtLeast(9f).sp, fontFamily = Mono, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
-            Spacer(Modifier.height(dim * 0.025f))
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                val bars = when (Obd.status) { ObdStatus.CONNECTED, ObdStatus.DEMO -> 4; ObdStatus.CONNECTING -> 2; else -> 0 }
-                repeat(4) { i ->
-                    Box(Modifier.size(dim * 0.07f, dim * 0.045f).clip(RoundedCornerShape(2.dp)).background(if (i < bars) color else Color(0xFF1C2530)))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReadoutLine(label: String, value: String?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("$label:", fontSize = 15.sp, fontFamily = Mono, color = Color(0xFF8FB7C2), modifier = Modifier.width(40.dp))
-        Text(value ?: "--", fontSize = 12.sp, softWrap = false, fontFamily = Orbitron, fontWeight = FontWeight.Bold, color = if (value == null) Color(0xFF5E6B78) else CyCyan, maxLines = 1)
-    }
-}
-
 /** Animated bars: lively while playing, a flat low line when paused. */
 @Composable
 fun Waveform(playing: Boolean, modifier: Modifier, from: Color = CyCyan, to: Color = CyMagenta, peak: Color = Color(0xFFFFE14D)) {

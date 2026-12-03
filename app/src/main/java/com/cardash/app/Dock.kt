@@ -60,7 +60,7 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
         DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS) { toggle(Overlay.APPS) }
         DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE) { toggle(Overlay.VEHICLE) }
         DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS) { toggle(Overlay.SETTINGS) }
-        DockButton(Icons.Filled.Dashboard, THEME_NAMES[Prefs.theme], false) { Prefs.theme = (Prefs.theme + 1) % THEME_NAMES.size; Prefs.save(); onOverlay(Overlay.NONE) }
+        DockButton(Icons.Filled.Dashboard, THEME_NAMES[Prefs.theme], false) { Prefs.theme = THEMES[(THEMES.indexOf(Prefs.theme) + 1) % THEMES.size]; Prefs.save(); onOverlay(Overlay.NONE) }
 
         Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
 
@@ -231,7 +231,8 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.DISPLAY -> {
                         Text("Dashboard style", fontSize = 16.sp, color = Dim)
                         FlowRow(Modifier.padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            THEME_NAMES.forEachIndexed { i, n ->
+                            THEMES.forEach { i ->
+                                val n = THEME_NAMES[i]
                                 if (Prefs.theme == i) Button({}) { Text(n, fontSize = 16.sp) }
                                 else OutlinedButton({ Prefs.theme = i; Prefs.save() }) { Text(n, fontSize = 16.sp) }
                             }
