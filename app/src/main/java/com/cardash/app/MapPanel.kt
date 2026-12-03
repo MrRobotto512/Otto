@@ -111,15 +111,15 @@ object MapPad {
 
 /** Colours of the controls drawn over the map (search box, chips, round buttons); warm and gold in the Luxe style. */
 private object Chrome {
-    private val luxe get() = Prefs.theme == 5
-    val glass get() = if (luxe) Color(0xF0181512) else Color(0xF0151920)
-    val chip get() = if (luxe) Color(0xFF2B2620) else Color(0xFF242B36)
-    val accent get() = if (luxe) Color(0xFFE2C68C) else Color(0xFF8FB8FF)
-    val line get() = if (luxe) Color(0xFF2E2923) else Color(0xFF262C36)
-    val dim get() = if (luxe) Color(0xFF8E8778) else Color(0xFF8B94A1)
-    val locate get() = if (luxe) Color(0xFFE2C68C) else Color(0xFF3D8BFF)
-    val strong get() = if (luxe) Color(0xFF6A5126) else Color(0xFF1456C8)
-    val selected get() = if (luxe) Color(0xFF2E2616) else Color(0xFF16284A)
+    private fun pick(base: Long, luxe: Long, holo: Long) = Color(when (Prefs.theme) { 5 -> luxe; 10 -> holo; else -> base })
+    val glass get() = pick(0xF0151920, 0xF0181512, 0xE6061420)
+    val chip get() = pick(0xFF242B36, 0xFF2B2620, 0xFF0D2B3A)
+    val accent get() = pick(0xFF8FB8FF, 0xFFE2C68C, 0xFF63E6FF)
+    val line get() = pick(0xFF262C36, 0xFF2E2923, 0xFF12303E)
+    val dim get() = pick(0xFF8B94A1, 0xFF8E8778, 0xFF6E97A8)
+    val locate get() = pick(0xFF3D8BFF, 0xFFE2C68C, 0xFF63E6FF)
+    val strong get() = pick(0xFF1456C8, 0xFF6A5126, 0xFF0F6F8F)
+    val selected get() = pick(0xFF16284A, 0xFF2E2616, 0xFF0C3444)
 }
 /** Glowing cyan linework on near-black, for the Holo style. */
 private val PaletteHolo = MapPalette(
@@ -187,11 +187,11 @@ class MapCtl {
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
             runCatching {
-                val color = when (theme) { 10 -> "#11475C"; 4, 9 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                val color = when (theme) { 10 -> "#1E86A6"; 4, 9 -> "#27375A"; 5 -> "#2B2723"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
                 s.addLayerBelow(
                     FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
                         fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),
-                        fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(0.82f),
+                        fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(if (theme == 10) 0.4f else 0.82f),
                         visibility(if (is3d || theme >= 9) Property.VISIBLE else Property.NONE),
                     ), "route-case",
                 )
