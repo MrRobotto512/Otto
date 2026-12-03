@@ -55,6 +55,10 @@ data class VehicleData(
     /** Oxygen sensors after the catalytic converters, volts. */
     val o2b1s2: Float? = null,
     val o2b2s2: Float? = null,
+    /** Seconds since the engine was started. */
+    val runtimeS: Float? = null,
+    /** Commanded EVAP purge, percent. */
+    val purgePct: Float? = null,
 ) {
     /** Manifold pressure relative to atmosphere: positive = boost, negative = vacuum. */
     val boostPsi: Float? get() = mapKpa?.let { (it - (baroKpa ?: 101.3f)) * 0.145038f }
@@ -182,6 +186,7 @@ object Obd {
     fun clearDtcs() { if (live) { dtcBusy = true; pending += "CLEAR" } }
     /** Full fault scan: every kind of engine code, freeze frame, monitors and the other modules. Result goes to [Diag]. */
     fun requestScan() { pending += "SCAN" }
+    fun requestMode06() { pending += "M06" }
 
     private suspend fun run(ctx: Context) {
         while (coroutineContext.isActive) {
@@ -297,6 +302,21 @@ object Obd {
             Body.data = decoded
             decoded != null
         }
+        /** Monitor test results (mode 06), asked of the engine computer directly so no other module's answer mixes in. */
+        fun readMode06(): List<M06> {
+            if (pn != '6') return emptyList()
+            return module("7E0", "7E8") {
+                val mids = ArrayList<Int>()
+                var base = 0
+                while (base <= 0xE0) {
+                    val b = parse(cmd(String.format("06%02X", base), 2000), String.format("46%02X", base)) ?: break
+                    mids += Mode06.supported(base, b)
+                    if (b.size < 4 || b[3] and 1 == 0) break
+                    base += 0x20
+                }
+                mids.take(48).flatMap { mid -> Mode06.parse(Diag.stitched(cmd(String.format("06%02X", mid), 3000)), mid) }
+            }
+        }
         fun fullScan(): ScanResult {
             val faults = ArrayList<Fault>()
             fun engine(mode: String, reply: String, state: String, label: String): List<String> {
@@ -322,6 +342,8 @@ object Obd {
             }
             Diag.scanStep = "Engine: readiness monitors"
             val m = parse(cmd("0101"), "4101")
+            Diag.scanStep = "Engine: monitor test results"
+            Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
             val engineCount = faults.size
             val checked = ArrayList<Pair<String, String>>()
             checked += "Engine" to (if (engineCount == 0) "No codes" else "$engineCount code${if (engineCount > 1) "s" else ""}")
@@ -344,6 +366,7 @@ object Obd {
                 "READ" -> { dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false }
                 "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
                 "SCAN" -> { var r: ScanResult? = null; try { r = fullScan() } finally { Diag.finishScan(r) } }
+                "M06" -> Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
             }
             var d = data
             val sp = q("0D")
@@ -363,6 +386,8 @@ object Obd {
                 q("05")?.let { d = d.copy(coolantC = it[0] - 40f) }
                 q("2F")?.let { d = d.copy(fuelPct = it[0] * 100 / 255f) }
                 q("0F")?.let { d = d.copy(intakeC = it[0] - 40f) }
+                q("1F")?.takeIf { it.size >= 2 }?.let { d = d.copy(runtimeS = it[0] * 256f + it[1]) }
+                q("2E")?.let { d = d.copy(purgePct = it[0] * 100 / 255f) }
                 q("46")?.let { d = d.copy(ambientC = it[0] - 40f) }
                 q("5C")?.let { d = d.copy(oilC = it[0] - 40f) }
                 if (Prefs.turbo) q("33")?.let { d = d.copy(baroKpa = it[0].toFloat()) }
@@ -504,23 +529,26 @@ object Obd {
         var t = 0.0
         var faults = listOf("P0420", "P0171")
         var coolant = 40f
+        val began = SystemClock.elapsedRealtime()
         while (Prefs.demo) {
             coroutineContext.ensureActive()
             when (pending.poll()) {
                 "READ" -> { delay(600); dtcs = faults; dtcBusy = false }
                 "CLEAR" -> { delay(900); faults = emptyList(); dtcs = faults; dtcBusy = false; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
+                "M06" -> { delay(500); Diag.gotMode06(Mode06.demo(faults.isNotEmpty())) }
                 "SCAN" -> {
-                    for (s in listOf("Engine: stored codes", "Engine: freeze frame", "Body control", "Climate control")) { Diag.scanStep = s; delay(450) }
+                    for (s in listOf("Engine: stored codes", "Engine: freeze frame", "Engine: monitor test results", "Body control", "Climate control")) { Diag.scanStep = s; delay(450) }
                     dtcs = faults
+                    Diag.gotMode06(Mode06.demo(faults.isNotEmpty()))
                     val found = faults.map { Fault(it, "Engine", "Stored") } +
-                        (if (faults.isNotEmpty()) listOf(Fault("P0430", "Engine", "Pending")) else emptyList()) +
-                        listOf(Fault("C1729", "Body control", "Stored"), Fault("B2579", "Climate control", "Stored"))
+                        (if (faults.isNotEmpty()) listOf(Fault("P0430", "Engine", "Pending"), Fault("P0303", "Engine", "Pending"), Fault("P0456", "Engine", "Stored"), Fault("P0037", "Engine", "Stored"), Fault("P0128", "Engine", "Stored")) else emptyList()) +
+                        listOf(Fault("U1000", "Body control", "Stored"), Fault("C1729", "Body control", "Stored"), Fault("B2579", "Climate control", "Stored"))
                     Diag.finishScan(ScanResult(
                         System.currentTimeMillis(), found,
                         if (faults.isNotEmpty()) FreezeFrame("P0171", 1840f, 61f, 34f, 88f, 9.4f, 17.2f, 2.3f, 3.1f, 41f, "Closed loop") else null,
                         listOf("Misfire", "Fuel system", "Components", "Oxygen sensor", "O2 sensor heater").map { Monitor(it, true) } +
                             listOf(Monitor("Catalyst", faults.isNotEmpty()), Monitor("EVAP system", false), Monitor("EGR / VVT", true)),
-                        listOf("Engine" to "${faults.size} codes", "Body control" to "1 code", "Instrument cluster" to "No codes", "Climate control" to "1 code", "IPDM engine room" to "No codes", "Module 74C" to "No answer"),
+                        listOf("Engine" to (if (faults.isEmpty()) "No codes" else "${found.count { it.engine }} codes"), "Body control" to "2 codes", "Instrument cluster" to "No codes", "Climate control" to "1 code", "IPDM engine room" to "No codes", "Module 74C" to "No answer"),
                         faults.isNotEmpty(),
                     ))
                 }
@@ -528,7 +556,7 @@ object Obd {
             // a lean bank 1 that improves with engine speed, and a tired bank 1 converter, so the guided tests have something to find
             val lean = if (faults.contains("P0171")) 1f else 0f
             // while a guided test is asking for a steady engine speed, the simulated truck is parked and holds it
-            val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; else -> 2300f } }
+            val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; p.contains("rpm") -> 2300f; else -> null } }
             val speed = if (hold != null) 0f else max(0.0, 62 + 58 * sin(t / 14) + 7 * sin(t / 2.3)).toFloat()
             val accel = if (hold != null) 0f else (58 / 14.0 * kotlin.math.cos(t / 14)).toFloat()
             val rpm = if (hold != null) hold + 25 * sin(t * 3).toFloat() else 780 + speed * 24 + 500 * abs(sin(t / 3.1)).toFloat() + max(0f, accel) * 220
@@ -547,6 +575,7 @@ object Obd {
                 stft2 = sin(t * 1.7).toFloat() * 2f, ltft2 = 2.3f,
                 o2b1s2 = if (faults.contains("P0420")) 0.45f + 0.36f * sin(t * 4.0).toFloat() else 0.71f + 0.03f * sin(t).toFloat(),
                 o2b2s2 = 0.72f + 0.04f * sin(t * 0.9).toFloat(),
+                runtimeS = 700f + (SystemClock.elapsedRealtime() - began) / 1000f, purgePct = if (hold != null) 0f else 18f,
             )
             data = d
             if (Body.supported(Cars.current)) {

@@ -145,7 +145,7 @@ object Diag {
 
     fun finishScan(r: ScanResult?) {
         if (r != null) scan = r
-        scanning = false; scanStep = ""
+        scanning = false; scanStep = ""; mode06Busy = false
     }
 
     // ---------------------------------------------------------------- repair watch
@@ -230,6 +230,11 @@ object Diag {
                 testResult = when (kind) {
                     TestKind.FUEL_TRIM -> fuelTrimTest(code)
                     TestKind.CATALYST -> catalystTest(code)
+                    TestKind.MISFIRE -> misfireTest(code)
+                    TestKind.WARMUP -> warmupTest(code)
+                    TestKind.EVAP -> evapTest(code)
+                    TestKind.O2_HEATER -> heaterTest(code)
+                    TestKind.NETWORK -> networkTest(code)
                 }
             } finally { testRunning = false; testPhase = ""; testProgress = 0f }
         }
@@ -317,6 +322,175 @@ object Diag {
             level(mine) == 1 -> TestResult(f, "The $bank rear sensor is moving more than a healthy converter allows but is not fully switching. The converter is marginal; check for exhaust leaks and re-test fully hot after a highway run.", listOf(0, 2, 1, 3, 4))
             mine.second - mine.first < 0.03f && (mine.third < 0.1f || mine.third > 0.95f) -> TestResult(f, "The $bank rear sensor is flat at ${String.format("%.2f", mine.third)} V and not responding. Suspect the sensor or its wiring before the converter.", listOf(3, 2, 0, 1, 4))
             else -> TestResult(f, "The $bank rear sensor is steady, which is how a working converter looks at this moment. The code may have set under different conditions (see the freeze frame) or the converter is borderline when hot.", listOf(0, 2, 3, 1, 4))
+        }
+    }
+
+    // ---------------------------------------------------------------- monitor test results (mode 06)
+
+    var mode06 by mutableStateOf<List<M06>>(emptyList())
+    var mode06At by mutableStateOf(0L)
+    var mode06Busy by mutableStateOf(false)
+
+    fun requestMode06() { if (Obd.live && !mode06Busy) { mode06Busy = true; Obd.requestMode06() } }
+    fun gotMode06(l: List<M06>) { mode06 = l; mode06At = System.currentTimeMillis(); mode06Busy = false }
+
+    /** Asks the engine computer for its monitor results again and waits for them. */
+    private suspend fun freshMode06(): List<M06> {
+        testPhase = "Reading the computer's monitor test results."; testProgress = 0f
+        val before = mode06At
+        requestMode06()
+        var n = 0
+        while (mode06At == before && n++ < 150) { delay(100); testProgress = n / 150f }
+        return mode06
+    }
+
+    private fun temp(c: Float) = "${Fmt.temp(c)}${Fmt.tempUnit}"
+
+    private suspend fun misfireTest(code: String): TestResult {
+        val m = freshMode06().filter { it.cylinder != null }
+        val idle = collect("Engine in Park, at idle. Hold still.", 24) { (it.rpm ?: 0f) in 450f..1100f }
+        val rpms = idle.mapNotNull { it.rpm }
+        val swing = rpms.max() - rpms.min()
+        val t1 = idle.avg { total(it.stft1, it.ltft1) }; val t2 = idle.avg { total(it.stft2, it.ltft2) }
+        val now = m.filter { it.tid == 0x0C }.associate { it.cylinder!! to it.raw }
+        val avg = m.filter { it.tid == 0x0B }.associate { it.cylinder!! to it.raw }
+        val bad = (now.keys + avg.keys).filter { (now[it] ?: 0) > 0 || (avg[it] ?: 0) > 0 }.sortedByDescending { (now[it] ?: 0) * 10 + (avg[it] ?: 0) }
+        val f = ArrayList<Finding>()
+        when {
+            m.isEmpty() -> f += Finding("Misfire counters", "not reported", "", -1)
+            bad.isEmpty() -> f += Finding("Misfire counters", "0 on all ${(now.keys + avg.keys).size} cyl", "0", 0)
+            else -> bad.take(2).forEach { c -> f += Finding("Cyl $c", "${now[c] ?: 0} now / ${avg[c] ?: 0} avg", "0 misfires", 2) }
+        }
+        f += Finding("Idle speed swing", String.format("%.0f rpm", swing), "< 100 rpm", when { swing > 150f -> 2; swing > 100f -> 1; else -> 0 })
+        f += Finding("B1 trim, idle", pct(t1), "±8%", trimLevel(t1))
+        f += Finding("B2 trim, idle", pct(t2), "±8%", trimLevel(t2))
+        val named = code.takeIf { it.startsWith("P030") }?.last()?.digitToIntOrNull()?.takeIf { it in 1..8 }
+        // guide order: 0 coil / plug, 1 injector, 2 vacuum leak, 3 compression
+        return when {
+            bad.size == 1 || (bad.isEmpty() && named != null && m.isEmpty()) -> {
+                val c = bad.firstOrNull() ?: named!!
+                // this V8 numbers odd cylinders on bank 1
+                val bankTrim = if (c % 2 == 1) t1 else t2
+                val lean = (bankTrim ?: 0f) > 8f
+                val lead = if (bad.isEmpty()) "The code names cylinder $c (the computer does not report its counters here)." else "The computer has counted misfires on cylinder $c only."
+                if (lean) TestResult(f, "$lead Its bank is also running lean, which points at fuel or air on that cylinder: a restricted injector or an intake leak at that runner. Then swap the coil to prove it is not ignition.", listOf(1, 2, 0, 3))
+                else TestResult(f, "$lead Swap coil $c with a neighbour and re-run: if the count moves with the coil, replace it. If it stays, check the plug, then the injector, then compression.", listOf(0, 1, 3, 2))
+            }
+            bad.size > 1 && listOfNotNull(t1, t2).any { it > 8f } -> TestResult(f, "Misfires on cylinders ${bad.sorted().joinToString(", ")} with lean fuel trim. A shared cause is more likely than several bad coils: vacuum leak or low fuel delivery. Fix the lean condition first.", listOf(2, 1, 0, 3))
+            bad.size > 1 -> TestResult(f, "Misfires on cylinders ${bad.sorted().joinToString(", ")} with fuel trim in range. Pull the plugs: worn or wrong-gap plugs and aged coils are the usual cause when several cylinders miss.", listOf(0, 1, 3, 2))
+            m.isEmpty() -> TestResult(f, "This engine computer does not report misfire counters on the standard request, so only idle quality can be judged from here" + (if (swing > 100f) ", and the idle is unsteady." else ", and the idle is steady right now."), listOf(0, 1, 2, 3))
+            else -> TestResult(f, "No misfires counted on any cylinder this drive or over the last ten. The miss is intermittent: use the freeze frame for the load and temperature it set at, and check the counters again after driving in those conditions.", listOf(0, 1, 2, 3))
+        }
+    }
+
+    private suspend fun warmupTest(code: String): TestResult {
+        val s = collect("Engine running. Reading coolant temperature.", 10) { (it.rpm ?: 0f) > 400f }
+        val ect = s.last().coolantC; val run = s.last().runtimeS; val iat = s.last().intakeC
+        val ffc = scan?.freeze?.takeIf { it.code == code }?.coolantC
+        val mins = run?.let { it / 60f }
+        val cold = ect != null && ect < 70f
+        val f = ArrayList<Finding>()
+        f += Finding("Coolant now", ect?.let { temp(it) } ?: "not reported", "${temp(75f)} or more", when { ect == null -> -1; cold && mins != null && mins >= 10f -> 2; cold -> 1; else -> 0 })
+        f += Finding("Engine run time", run?.let { String.format("%d:%02d", it.toInt() / 60, it.toInt() % 60) } ?: "not reported", "10 min to judge", -1)
+        f += Finding("Intake air", iat?.let { temp(it) } ?: "—", "", -1)
+        if (ffc != null) f += Finding("Coolant when it set", temp(ffc), "", if (ffc < 70f) 1 else -1)
+        // guide order: 0 thermostat stuck open, 1 sensor reading low, 2 coolant level
+        return when {
+            ect == null -> TestResult(f, "Coolant temperature is not reported, so the warm-up cannot be judged.", emptyList())
+            !cold -> TestResult(f, "The engine is at ${temp(ect)} now, so it does reach temperature. If the code keeps returning, the thermostat is opening early: watch a warm-up from a cold start, it should pass ${temp(70f)} within about ten minutes of driving.", listOf(0, 1, 2))
+            mins == null -> TestResult(f, "Coolant is at ${temp(ect)} and the computer does not report run time. If the engine has been driven ten minutes or more, the thermostat is stuck open.", listOf(0, 1, 2))
+            mins < 10f -> TestResult(f, String.format("Only %.0f minutes of running so far, at ${temp(ect)}. Run this again after ten minutes of driving: a good thermostat has it past ${temp(70f)} by then.", mins), listOf(0, 1, 2))
+            iat != null && ect - iat < 8f -> TestResult(f, String.format("After %.0f minutes the coolant reading is still close to intake air temperature. An engine cannot stay that cold: suspect the coolant temperature sensor or low coolant before the thermostat.", mins), listOf(1, 2, 0))
+            else -> TestResult(f, String.format("After %.0f minutes of running the coolant is only at ${temp(ect)}. The thermostat is stuck open. Confirm with an infrared reading at the housing, then replace it.", mins), listOf(0, 1, 2))
+        }
+    }
+
+    private suspend fun evapTest(code: String): TestResult {
+        val m = freshMode06().filter { it.mid in 0x39..0x3D }
+        val s = collect("Reading fuel level and purge.", 6) { true }
+        val d = s.last()
+        val mon = scan?.monitors?.firstOrNull { it.name == "EVAP system" }
+        val failed = m.filter { !it.pass }
+        val f = ArrayList<Finding>()
+        if (m.isEmpty()) f += Finding("Leak test results", "not reported", "", -1)
+        (failed + m.filter { it.pass }).take(3).forEach { f += Finding(it.name, it.valueText, it.limitText, if (it.pass) 0 else 2) }
+        val fuel = d.fuelPct
+        f += Finding("Fuel level", fuel?.let { String.format("%.0f%%", it) } ?: "—", "15–85% to run", when { fuel == null -> -1; fuel < 15f || fuel > 85f -> 1; else -> 0 })
+        f += Finding("EVAP monitor", when { mon == null -> "not reported"; mon.complete -> "complete"; else -> "not run yet" }, "", if (mon?.complete == false) 1 else -1)
+        // guide order: 0 fuel cap, 1 vent valve, 2 purge valve, 3 hose / canister
+        val purgeCode = code in setOf("P0441", "P0443", "P0444", "P0445")
+        val ventCode = code in setOf("P0446", "P0447", "P0448", "P0449")
+        val bigCode = code in setOf("P0455", "P0457")
+        val byCode = when { purgeCode -> listOf(2, 1, 3, 0); ventCode -> listOf(1, 3, 2, 0); bigCode -> listOf(0, 3, 1, 2); else -> listOf(1, 0, 3, 2) }
+        val fuelNote = if (fuel != null && (fuel < 15f || fuel > 85f)) " Fuel level is outside 15–85%, so the monitor will not run until that changes." else ""
+        return when {
+            failed.any { it.mid == 0x3D } -> TestResult(f, "The computer's purge-flow test failed (${failed.first { it.mid == 0x3D }.valueText}, limit ${failed.first { it.mid == 0x3D }.limitText}). Check the purge valve clicks and passes vacuum when commanded, and the line from the valve to the intake.", listOf(2, 3, 1, 0))
+            failed.any { it.mid in 0x39..0x3A } -> TestResult(f, "The computer's large-leak test failed. Start at the fuel cap and filler neck, then the vent valve at the canister, then smoke-test the system.", listOf(0, 1, 3, 2))
+            failed.isNotEmpty() -> TestResult(f, "The computer's small-leak test failed (${failed.first().valueText}, limit ${failed.first().limitText}). On these trucks the vent control valve at the canister is the usual leak; then the cap seal. Smoke-test to find it.", listOf(1, 0, 3, 2))
+            m.isEmpty() -> TestResult(f, "This engine computer does not report its leak-test results on the standard request, so the order below comes from the code itself. A smoke test is the direct check.$fuelNote", byCode)
+            mon?.complete == false -> TestResult(f, "The stored leak-test results are within limits, but the EVAP monitor has not re-run since codes were cleared. It needs a cold start and a steady drive.$fuelNote Re-check after it completes.", byCode)
+            else -> TestResult(f, "The computer's last leak tests passed, so the leak is not present now: a cap left loose at a fill-up or a vent valve that sticks now and then. Check the cap seal and re-check after the next cold-start drive.", byCode)
+        }
+    }
+
+    private suspend fun heaterTest(code: String): TestResult {
+        val (bank, sensor) = when (code) {
+            "P0030", "P0031", "P0032", "P0135" -> 1 to 1
+            "P0036", "P0037", "P0038", "P0141" -> 1 to 2
+            "P0050", "P0051", "P0052", "P0155" -> 2 to 1
+            else -> 2 to 2
+        }
+        val all = freshMode06()
+        val s = collect("Engine running. Reading sensor and battery.", 8) { (it.rpm ?: 0f) > 400f }
+        val d = s.last()
+        val mid = 0x41 + (bank - 1) * 4 + (sensor - 1); val otherMid = 0x41 + (2 - bank) * 4 + (sensor - 1)
+        val mine = all.filter { it.mid == mid }; val other = all.filter { it.mid == otherMid }
+        val name = "B${bank} S${sensor}"
+        val f = ArrayList<Finding>()
+        if (mine.isEmpty()) f += Finding("$name heater test", "not reported", "", -1)
+        mine.sortedBy { it.pass }.take(2).forEach { f += Finding("$name heater", it.valueText, it.limitText, if (it.pass) 0 else 2) }
+        other.take(1).forEach { f += Finding("B${3 - bank} S${sensor} heater", it.valueText, it.limitText, if (it.pass) 0 else 2) }
+        if (sensor == 2) {
+            val v = if (bank == 1) d.o2b1s2 else d.o2b2s2
+            f += Finding("$name signal", v?.let { String.format("%.2f V", it) } ?: "not reported", "0.1–0.9 V", when { v == null -> -1; v < 0.03f || v > 1.1f -> 1; else -> 0 })
+        }
+        val volt = d.voltage
+        f += Finding("Battery, running", volt?.let { String.format("%.1f V", it) } ?: "—", "13.2 V or more", when { volt == null -> -1; volt < 12.8f -> 2; volt < 13.2f -> 1; else -> 0 })
+        val failed = mine.firstOrNull { !it.pass }
+        val low = code in setOf("P0031", "P0037", "P0051", "P0057")
+        val high = code in setOf("P0032", "P0038", "P0052", "P0058")
+        // guide order: 0 heater open, 1 fuse / wiring, 2 computer driver
+        return when {
+            failed != null -> TestResult(f, "The computer's own heater test for $name is out of limits (${failed.valueText}, limit ${failed.limitText})" + (if (other.isNotEmpty() && other.all { it.pass }) " while the other bank passes" else "") + ". Unplug the sensor and measure heater resistance across the two same-colour wires; an open reading means replace the sensor.", if (high) listOf(1, 0, 2) else listOf(0, 1, 2))
+            mine.isNotEmpty() -> TestResult(f, "The heater test for $name passes right now, so the fault comes and goes. That is usually the connector or harness near the exhaust rather than the sensor: wiggle-test the wiring with the engine running and check the heater fuse.", listOf(1, 0, 2))
+            else -> TestResult(f, "This engine computer does not report the heater test for $name on the standard request. " + (if (low) "A circuit-low code is most often an open heater or a blown fuse" else if (high) "A circuit-high code is most often a wire shorted to power" else "Start with heater resistance at the sensor connector") + ", then check supply voltage at the connector with the engine running.", if (low || !high) listOf(0, 1, 2) else listOf(1, 0, 2))
+        }
+    }
+
+    private suspend fun networkTest(code: String): TestResult {
+        val s = collect("Reading battery voltage and module status.", 4) { true }
+        val d = s.last()
+        val sc = scan ?: return TestResult(emptyList(), "Scan all modules first, so there is a record of which modules answer.", emptyList())
+        // unnamed addresses that stay silent may simply not be fitted to this truck, so they do not count as missing
+        val asked = sc.modules.filter { it.first != "Engine" && !(it.second == "No answer" && it.first.startsWith("Module ")) }
+        val silent = asked.filter { it.second == "No answer" && !it.first.startsWith("Module ") }.map { it.first }
+        val holders = sc.faults.filter { it.code.startsWith("U") }.map { it.module }.distinct()
+        val running = (d.rpm ?: 0f) > 400f
+        val volt = d.voltage
+        val lowest = Obd.hist["volt"]?.ordered()?.takeIf { it.isNotEmpty() }?.min()
+        val vLevel = when { volt == null -> -1; running && volt < 12.8f -> 2; running && volt < 13.2f -> 1; !running && volt < 11.8f -> 2; !running && volt < 12.2f -> 1; else -> 0 }
+        val f = ArrayList<Finding>()
+        f += Finding(if (running) "Battery, running" else "Battery, engine off", volt?.let { String.format("%.1f V", it) } ?: "—", if (running) "13.2 V or more" else "12.2 V or more", vLevel)
+        if (lowest != null) f += Finding("Lowest, last minute", String.format("%.1f V", lowest), "", if (lowest < 11f) 1 else -1)
+        f += Finding("Modules answering", "${asked.count { it.second != "No answer" }} of ${asked.size}", "", if (silent.isEmpty()) 0 else 2)
+        if (silent.isNotEmpty()) f += Finding("No answer from", silent.joinToString(", "), "", 2)
+        f += Finding("U codes in", holders.joinToString(", ").ifEmpty { "none" }, "", -1)
+        // guide order: 0 low battery voltage, 1 module dropped off, 2 CAN wiring
+        return when {
+            silent.isNotEmpty() -> TestResult(f, "${silent.joinToString(" and ")} did not answer the scan. A module that is offline makes every other module log a network code. Check that module's fuses, grounds and connector before anything else.", listOf(1, 2, 0))
+            vLevel == 2 -> TestResult(f, "Every module answers, but battery voltage is low right now. Modules drop off the network when voltage sags. Charge and load-test the battery and check the terminals, then clear and re-scan.", listOf(0, 1, 2))
+            holders.size >= 2 -> TestResult(f, "Every module answers now and several logged the code together, which is how a past voltage dip or a brief bus fault looks. Load-test the battery; if the code returns with good voltage, check CAN resistance (about 60 ohms) at the diagnostic connector.", listOf(0, 2, 1))
+            else -> TestResult(f, "Every module answers now and voltage is good, so this is a past event, most often low voltage while cranking. Load-test the battery, clear the code in that module with the factory tool and see whether it returns.", listOf(0, 1, 2))
         }
     }
 

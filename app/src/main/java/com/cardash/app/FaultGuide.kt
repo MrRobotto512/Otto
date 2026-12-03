@@ -1,8 +1,13 @@
 package com.cardash.app
 
-enum class TestKind(val title: String, val blurb: String) {
+enum class TestKind(val title: String, val blurb: String, /** can run for a code from any module, not just the engine */ val anyModule: Boolean = false) {
     FUEL_TRIM("Fuel trim test", "Compares total fuel trim on each bank at idle and at 2,500 rpm, and checks air flow against engine size. Separates a vacuum leak from a fuel-delivery or air-metering fault."),
     CATALYST("Converter test", "Watches both rear oxygen sensors at a steady 2,000–2,500 rpm. A working converter holds the rear sensor steady; a failed one lets it switch like the front sensor."),
+    MISFIRE("Misfire test", "Reads the computer's own misfire counters for each cylinder (this drive and the ten-drive average), then measures how steady the idle is and whether either bank is running lean."),
+    WARMUP("Warm-up test", "Compares coolant temperature with how long the engine has been running. A good thermostat has the engine past 70 °C within about ten minutes."),
+    EVAP("EVAP test", "Reads the computer's last leak-test and purge-flow results with their limits, and checks whether conditions allow the monitor to run again."),
+    O2_HEATER("Sensor heater test", "Reads the computer's own heater test for the sensor this code names, with its limits, and compares it with the same sensor on the other bank."),
+    NETWORK("Network test", "Checks battery voltage, which modules answered the last scan and which ones logged a network code, to separate a past low-voltage event from a module that is offline.", true),
 }
 
 /** A possible cause and the check that confirms or rules it out. */
@@ -69,18 +74,30 @@ fun guideFor(code: String): Guide = when {
     code in setOf("P0171", "P0174") -> Guide("Fuel control: lean", LEAN, TestKind.FUEL_TRIM)
     code in setOf("P0172", "P0175") -> Guide("Fuel control: rich", RICH, TestKind.FUEL_TRIM)
     code in setOf("P0420", "P0430") -> Guide("Catalytic converter efficiency", CAT, TestKind.CATALYST)
-    code.startsWith("P030") -> Guide("Misfire", MISFIRE)
-    code.startsWith("P044") || code.startsWith("P045") -> Guide("Evaporative emissions", EVAP)
-    code in setOf("P0125", "P0128") -> Guide("Engine warm-up", THERMOSTAT)
-    code in setOf("P0030", "P0031", "P0032", "P0036", "P0037", "P0038", "P0050", "P0051", "P0052", "P0056", "P0057", "P0058", "P0135", "P0141", "P0155", "P0161") -> Guide("Oxygen sensor heater", O2HEATER)
+    code.startsWith("P030") -> Guide("Misfire", MISFIRE, TestKind.MISFIRE)
+    code.startsWith("P044") || code.startsWith("P045") -> Guide("Evaporative emissions", EVAP, TestKind.EVAP)
+    code in setOf("P0125", "P0128") -> Guide("Engine warm-up", THERMOSTAT, TestKind.WARMUP)
+    code in setOf("P0030", "P0031", "P0032", "P0036", "P0037", "P0038", "P0050", "P0051", "P0052", "P0056", "P0057", "P0058", "P0135", "P0141", "P0155", "P0161") -> Guide("Oxygen sensor heater", O2HEATER, TestKind.O2_HEATER)
     code in setOf("P0100", "P0101", "P0102", "P0103") -> Guide("Air metering", MAF, TestKind.FUEL_TRIM)
-    code.startsWith("U") -> Guide("Network communication", NETWORK)
+    code.startsWith("U") -> Guide("Network communication", NETWORK, TestKind.NETWORK)
     else -> Guide(dtcMeaning(code), emptyList())
 }
 
 /** Nissan/Infiniti body and chassis codes seen on these trucks, in addition to the generic table. */
 private val MAKER_TEXT = mapOf(
     "U1000" to "CAN communication line: a module missed messages",
+    "P0030" to "Air-fuel sensor heater circuit (bank 1 sensor 1)",
+    "P0031" to "Air-fuel sensor heater circuit low (bank 1 sensor 1)",
+    "P0032" to "Air-fuel sensor heater circuit high (bank 1 sensor 1)",
+    "P0036" to "Rear oxygen sensor heater circuit (bank 1 sensor 2)",
+    "P0037" to "Rear oxygen sensor heater circuit low (bank 1 sensor 2)",
+    "P0038" to "Rear oxygen sensor heater circuit high (bank 1 sensor 2)",
+    "P0050" to "Air-fuel sensor heater circuit (bank 2 sensor 1)",
+    "P0051" to "Air-fuel sensor heater circuit low (bank 2 sensor 1)",
+    "P0052" to "Air-fuel sensor heater circuit high (bank 2 sensor 1)",
+    "P0056" to "Rear oxygen sensor heater circuit (bank 2 sensor 2)",
+    "P0057" to "Rear oxygen sensor heater circuit low (bank 2 sensor 2)",
+    "P0058" to "Rear oxygen sensor heater circuit high (bank 2 sensor 2)",
     "U1001" to "CAN communication line fault",
     "C1729" to "Tire pressure: vehicle speed signal missing",
     "C1708" to "Tire pressure: no data from front-left sensor",
