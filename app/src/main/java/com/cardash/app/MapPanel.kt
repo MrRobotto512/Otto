@@ -103,6 +103,10 @@ private val PaletteCyber = MapPalette(
 object MapPad {
     var start by mutableStateOf(0.dp)
     var top by mutableStateOf(0.dp)
+    /** True while the layout shows the speed limit beside its own speed readout, so the map does not repeat it. */
+    val limitInCluster get() = limitHolders > 0
+    /** How many things on screen are showing the limit themselves. Counted, because one style's panel can leave after the next one has arrived. */
+    var limitHolders by mutableIntStateOf(0)
 }
 
 /** Colours of the controls drawn over the map (search box, chips, round buttons); cyan in the Holo style. */
@@ -131,6 +135,8 @@ class MapCtl {
     var map by mutableStateOf<MapLibreMap?>(null)
     var styleGen by mutableIntStateOf(0)
     var following by mutableStateOf(true)
+    /** When the map was last touched (elapsed ms); the zoom buttons only show for a few seconds after that. */
+    var touchedAt by mutableLongStateOf(0L)
     private var style: Style? = null
     private var bearing = 0.0
     private var first = true
@@ -401,6 +407,7 @@ class MapCtl {
 
     fun zoomBy(delta: Double) {
         following = false
+        touchedAt = android.os.SystemClock.elapsedRealtime()
         map?.animateCamera(CameraUpdateFactory.zoomBy(delta), 250)
     }
 }
@@ -415,6 +422,9 @@ fun MapPanel(modifier: Modifier = Modifier) {
         MapView(ctx, MapLibreMapOptions.createFromAttributes(ctx).textureMode(true)).apply {
             onCreate(null)
             getMapAsync { ctl.attach(it) }
+            // Any touch on the map brings the zoom buttons up for a few seconds; the touch itself is left to the map.
+            @Suppress("ClickableViewAccessibility")
+            setOnTouchListener { _, _ -> ctl.touchedAt = android.os.SystemClock.elapsedRealtime(); false }
         }
     }
     DisposableEffect(Unit) {
@@ -460,6 +470,9 @@ fun MapPanel(modifier: Modifier = Modifier) {
 
     BoxWithConstraints(modifier.background(Color(0xFF0B0D11))) {
         val narrow = maxWidth < 520.dp
+        // Zoom buttons stay out of the way until the map is touched, then leave again after a few quiet seconds.
+        var zoomShown by remember { mutableStateOf(false) }
+        LaunchedEffect(ctl.touchedAt) { if (ctl.touchedAt != 0L) { zoomShown = true; delay(6000); zoomShown = false } }
         AndroidView({ mapView }, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().padding(start = MapPad.start, top = MapPad.top)) {
 
@@ -491,12 +504,14 @@ fun MapPanel(modifier: Modifier = Modifier) {
                 shape = CircleShape, color = if (Prefs.nav3d) Chrome.strong else Chrome.glass, shadowElevation = 6.dp,
             ) { Box(contentAlignment = Alignment.Center) { Text(if (Prefs.nav3d) "3D" else "2D", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) } }
             if (!ctl.following) MapButton(Icons.Filled.MyLocation, tint = Chrome.locate) { ctl.recenter() }
-            MapButton(Icons.Filled.Add) { ctl.zoomBy(1.0) }
-            MapButton(Icons.Filled.Remove) { ctl.zoomBy(-1.0) }
+            if (zoomShown) {
+                MapButton(Icons.Filled.Add) { ctl.zoomBy(1.0) }
+                MapButton(Icons.Filled.Remove) { ctl.zoomBy(-1.0) }
+            }
         }
 
         val limit = SpeedLimit.kmh
-        if (limit != null && !Ui.mediaFocus && !(narrow && results.isNotEmpty())) {
+        if (limit != null && !MapPad.limitInCluster && !Ui.mediaFocus && !(narrow && results.isNotEmpty())) {
             val now = currentSpeed().first
             SpeedLimitSign(
                 limit, speeding = now != null && now > limit + 8f,
@@ -567,6 +582,7 @@ private fun SearchBox() {
     var results by remember { mutableStateOf(listOf<Place>()) }
     var focused by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
 
     LaunchedEffect(query) {
@@ -588,7 +604,18 @@ private fun SearchBox() {
         query = ""; focus.clearFocus(); Nav.showOnMap(q.trim())
     }
 
-    Glass {
+    // Closed, the search is one small pill so the map stays clear; it opens on a tap and closes itself when left alone.
+    LaunchedEffect(open, focused, query) { if (open && !focused && query.isBlank()) { delay(10_000); open = false } }
+    if (!open) Surface(
+        Modifier.clip(RoundedCornerShape(50)).clickable { open = true },
+        shape = RoundedCornerShape(50), color = Chrome.glass, contentColor = Color.White, shadowElevation = 8.dp,
+    ) {
+        Row(Modifier.height(56.dp).padding(start = 18.dp, end = 26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Search, "Search", Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Where to?", fontSize = 19.sp, color = Chrome.dim, maxLines = 1)
+        }
+    } else Glass {
         Column {
             TextField(
                 value = query, onValueChange = { query = it },
@@ -597,7 +624,7 @@ private fun SearchBox() {
                 leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(28.dp)) },
                 trailingIcon = {
                     if (searching) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    else if (query.isNotEmpty() || focused) IconButton({ query = ""; focus.clearFocus() }) { Icon(Icons.Filled.Close, "Clear") }
+                    else IconButton({ if (query.isEmpty()) open = false; query = ""; focus.clearFocus() }) { Icon(Icons.Filled.Close, "Close") }
                 },
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(fontSize = 20.sp),
@@ -751,10 +778,28 @@ private fun maneuverIcon(s: Step?): ImageVector = when {
     else -> Icons.Filled.Straight
 }
 
+/** The posted limit in the driver's units, rounded to the steps signs use (5 mph, 10 km/h). */
+fun limitText(limitKmh: Float): String =
+    Fmt.speed(limitKmh).let { if (Prefs.imperial) Math.round(it / 5f) * 5 else Math.round(it / 10f) * 10 }.toString()
+
+/** True when the vehicle is clearly over the posted limit. */
+fun speeding(kmh: Float?, limitKmh: Float?): Boolean = kmh != null && limitKmh != null && kmh > limitKmh + 8f
+
+/**
+ * The speed-limit sign for a layout to put beside its own speed readout. While it is on screen the map leaves
+ * its own copy out. Draws nothing when the limit of the road is not known.
+ */
+@Composable
+fun ClusterLimit(kmh: Float?, modifier: Modifier = Modifier) {
+    DisposableEffect(Unit) { MapPad.limitHolders++; onDispose { MapPad.limitHolders-- } }
+    val limit = SpeedLimit.kmh ?: return
+    SpeedLimitSign(limit, speeding(kmh, limit), modifier)
+}
+
 /** Road-sign style speed limit: a US "SPEED LIMIT" plate in imperial units, a red-ring roundel in metric. Turns red when speeding. */
 @Composable
-private fun SpeedLimitSign(limitKmh: Float, speeding: Boolean, modifier: Modifier) {
-    val number = Fmt.speed(limitKmh).let { if (Prefs.imperial) (it / 5f).let { v -> Math.round(v) * 5 } else (it / 10f).let { v -> Math.round(v) * 10 } }.toString()
+fun SpeedLimitSign(limitKmh: Float, speeding: Boolean, modifier: Modifier) {
+    val number = limitText(limitKmh)
     val ink = if (speeding) Color(0xFFD9261C) else Color(0xFF111111)
     if (Prefs.imperial) {
         val shape = RoundedCornerShape(9.dp)

@@ -49,24 +49,33 @@ fun ClusterPanel(modifier: Modifier = Modifier) {
     val gpsSpeed = gps?.takeIf { it.hasSpeed() }?.speed?.times(3.6f)
     val kmh = obdSpeed ?: gpsSpeed
 
-    Column(modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)) {
+    Column(modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)) {
         StatusRow()
-        SpeedGauge(kmh, d.rpm, if (obdSpeed != null) "OBD" else if (gpsSpeed != null) "GPS" else "", Modifier.weight(1f).fillMaxWidth())
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            SpeedGauge(kmh, d.rpm, if (obdSpeed != null) "OBD" else if (gpsSpeed != null) "GPS" else "", Modifier.fillMaxSize())
+            // The limit sits right beside the speed it is compared with.
+            ClusterLimit(kmh, Modifier.align(Alignment.TopEnd).padding(top = 10.dp))
+        }
         Warnings(d)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile(
                 "Fuel", d.fuelPct?.roundToInt()?.toString(), "%", d.fuelPct?.div(100f), Icons.Filled.LocalGasStation,
-                if ((d.fuelPct ?: 100f) < 12f) Bad else Accent, Modifier.weight(1f),
+                if ((d.fuelPct ?: 100f) < 12f) Bad else Accent, Modifier.weight(0.84f),
             )
             Tile(
                 "Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit, d.coolantC?.let { ((it - 40) / 80f).coerceIn(0f, 1f) },
                 Icons.Filled.Thermostat, if ((d.coolantC ?: 0f) > 108f) Bad else Accent, Modifier.weight(1f),
             )
-            Tile("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL), Fmt.economyUnit, null, Icons.Filled.Eco, Good, Modifier.weight(1f))
+            Tile("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL), Fmt.economyUnit, null, Icons.Filled.Eco, Good, Modifier.weight(1.16f))
         }
         Spacer(Modifier.height(8.dp))
         // Music card: tap it to swap music into the big panel (this card then shows the map), like the other styles.
-        MediaPanel(Modifier.fillMaxWidth().height(198.dp).clip(RoundedCornerShape(18.dp)).background(Card), accent = Accent, onAccent = Color.White)
+        // With nothing loaded it is one slim row, and the room goes to the trip summary and a larger speed.
+        if (mediaIdle && !Ui.mediaFocus) {
+            TripCard()
+            Spacer(Modifier.height(8.dp))
+            IdleMediaBar(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(18.dp)).background(Card), Accent)
+        } else MediaPanel(Modifier.fillMaxWidth().height(198.dp).clip(RoundedCornerShape(18.dp)).background(Card), accent = Accent, onAccent = Color.White)
     }
 }
 
@@ -79,7 +88,7 @@ fun StatusRow() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(DateFormat.getTimeFormat(ctx).format(Date(now)), fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Color.White)
         Spacer(Modifier.width(10.dp))
-        Text(DateFormat.format("EEE MMM d", now).toString(), fontSize = 14.sp, color = Dim, maxLines = 1)
+        Text(DateFormat.format("EEE MMM d", now).toString(), fontSize = 16.sp, color = Dim, maxLines = 1)
         Spacer(Modifier.weight(1f))
         val color = when (Obd.status) {
             ObdStatus.CONNECTED -> Good
@@ -94,7 +103,7 @@ fun StatusRow() {
         ) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(8.dp))
-            Text(Obd.statusText, fontSize = 13.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Obd.statusText, fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -117,22 +126,22 @@ fun Warnings(d: VehicleData) {
     ) {
         Icon(Icons.Filled.Warning, null, tint = Warn, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
-        Text(list.joinToString("   ·   "), fontSize = 15.sp, color = Color(0xFFFFE2B0), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(list.joinToString("   ·   "), fontSize = 17.sp, color = Color(0xFFFFE2B0), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun Tile(label: String, value: String?, unit: String, frac: Float?, icon: ImageVector, color: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 9.dp, vertical = 10.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Card).padding(horizontal = 8.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, fontSize = 13.sp, color = Dim, maxLines = 1)
+            Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, fontSize = 15.sp, color = Dim, maxLines = 1, softWrap = false)
         }
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.Medium, color = if (value == null) Dim else Color.White, maxLines = 1)
+            Text(value ?: "—", fontSize = 25.sp, fontWeight = FontWeight.Medium, color = if (value == null) Dim else Color.White, maxLines = 1)
             Spacer(Modifier.width(3.dp))
-            Text(unit, fontSize = 13.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
+            Text(unit, fontSize = 14.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
         }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (frac != null) Color(0xFF242B35) else Color.Transparent)) {
@@ -150,14 +159,14 @@ fun TripCard() {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Card).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Trip", fontSize = 13.sp, color = Dim)
-        Spacer(Modifier.width(8.dp))
+        Text("Trip", fontSize = 15.sp, color = Dim)
+        Spacer(Modifier.width(10.dp))
         val parts = buildList {
             add(Fmt.tripDist(Obd.tripKm))
             add(Fmt.duration(((now - Obd.tripStart).coerceAtLeast(0) / 1000).toDouble()))
             Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { add("$it ${Fmt.economyUnit}") }
         }
-        Text(parts.joinToString(" · "), fontSize = 15.sp, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(parts.joinToString(" · "), fontSize = 17.sp, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         IconButton({ Obd.resetTrip() }) { Icon(Icons.Filled.RestartAlt, "Reset trip", tint = Dim) }
     }
 }

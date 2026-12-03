@@ -83,7 +83,7 @@ private val Num = FontFamily(
 private val Lbl = FontFamily(Font(R.font.rajdhani_medium, FontWeight.Normal), Font(R.font.rajdhani_bold, FontWeight.Bold))
 
 @Composable
-private fun Label(text: String, color: Color = HDim, size: Int = 12) =
+private fun Label(text: String, color: Color = HDim, size: Int = 14) =
     Text(text.uppercase(Locale.US), fontSize = size.sp, letterSpacing = 2.sp, fontFamily = Lbl, color = color, maxLines = 1)
 
 /** Thin, softly rounded outline with a faint fill: the frame the panels in this style share. */
@@ -122,9 +122,24 @@ private fun HoloSpeed(kmh: Float?, rpm: Float?, modifier: Modifier) {
                 fontFamily = Num, fontWeight = FontWeight.Normal, color = Color.White, maxLines = 1,
                 style = TextStyle(shadow = Shadow(Cyan.copy(alpha = 0.6f), Offset.Zero, 42f)),
             )
-            Label(Fmt.speedUnit, Cyan, 16)
-            Spacer(Modifier.height((num * 0.16f).dp))
-            Canvas(Modifier.fillMaxWidth().height(44.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(Fmt.speedUnit, Cyan, 17)
+                // The posted limit, right under the speed it is compared with; red when over it.
+                SpeedLimit.kmh?.let { limit ->
+                    val c = if (speeding(kmh, limit)) Crit else Color.White
+                    Spacer(Modifier.width(16.dp))
+                    Row(
+                        Modifier.border(1.dp, c.copy(alpha = 0.7f), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Label("limit", if (c == Crit) Crit else HDim, 14)
+                        Spacer(Modifier.width(8.dp))
+                        Text(limitText(limit), fontSize = 22.sp, lineHeight = 26.sp, fontFamily = Num, fontWeight = FontWeight.Medium, color = c, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height((num * 0.14f).dp))
+            Canvas(Modifier.fillMaxWidth().height(48.dp)) {
                 val w = size.width
                 val px = 1.dp.toPx()
                 val barH = 14.dp.toPx()
@@ -144,13 +159,13 @@ private fun HoloSpeed(kmh: Float?, rpm: Float?, modifier: Modifier) {
                 val y = barH + 6.dp.toPx()
                 drawLine(Cyan.copy(alpha = 0.3f), Offset(0f, y), Offset(w, y), px)
                 val top = car.rpmMax / 1000
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 11.dp.toPx(); textAlign = Paint.Align.CENTER }
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14.dp.toPx(); textAlign = Paint.Align.CENTER }
                 for (i in 0..top) {
                     val x = w * i / top.toFloat()
                     val c = if (i * 1000 >= car.redline) Crit else HDim
                     drawLine(c, Offset(x.coerceIn(px / 2, w - px / 2), y), Offset(x.coerceIn(px / 2, w - px / 2), y + 5.dp.toPx()), px)
                     paint.color = c.toArgb()
-                    drawContext.canvas.nativeCanvas.drawText("$i", x.coerceIn(paint.textSize * 0.35f, w - paint.textSize * 0.35f), y + 18.dp.toPx(), paint)
+                    drawContext.canvas.nativeCanvas.drawText("$i", x.coerceIn(paint.textSize * 0.35f, w - paint.textSize * 0.35f), y + 21.dp.toPx(), paint)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -178,27 +193,27 @@ private fun SegBar(frac: Float?, modifier: Modifier, color: Color = Cyan) {
 @Composable
 private fun Telemetry(label: String, frac: Float?, value: String, color: Color = Cyan) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Label(label, modifier = Modifier.width(74.dp))
+        Label(label, modifier = Modifier.width(86.dp))
         SegBar(frac, Modifier.weight(1f), color)
         Text(
-            value, fontSize = 16.sp, fontFamily = Num, color = if (color == Cyan) Color.White else color, maxLines = 1,
-            textAlign = TextAlign.End, modifier = Modifier.width(78.dp),
+            value, fontSize = 17.sp, fontFamily = Num, color = if (color == Cyan) Color.White else color, maxLines = 1,
+            textAlign = TextAlign.End, modifier = Modifier.width(82.dp),
         )
     }
 }
 
 @Composable
 private fun Label(text: String, modifier: Modifier) =
-    Text(text.uppercase(Locale.US), fontSize = 12.sp, letterSpacing = 2.sp, fontFamily = Lbl, color = HDim, maxLines = 1, modifier = modifier)
+    Text(text.uppercase(Locale.US), fontSize = 14.sp, letterSpacing = 2.sp, fontFamily = Lbl, color = HDim, maxLines = 1, modifier = modifier)
 
 @Composable
 private fun HoloStat(label: String, value: String, unit: String, color: Color = Color.White) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, fontSize = 20.sp, lineHeight = 24.sp, fontFamily = Num, color = color, maxLines = 1)
-            if (unit.isNotEmpty()) Text(" $unit", fontSize = 12.sp, fontFamily = Lbl, color = HDim, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
+            if (unit.isNotEmpty()) Text(" $unit", fontSize = 15.sp, fontFamily = Lbl, color = HDim, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
         }
-        Label(label, size = 11)
+        Label(label, size = 14)
     }
 }
 
@@ -234,7 +249,7 @@ private fun HoloMedia(modifier: Modifier) {
         )
         Text(
             (Media.artist ?: if (Media.hasAccess) "" else "Allow track info in Settings").uppercase(Locale.US),
-            fontSize = 13.sp, letterSpacing = 1.6.sp, fontFamily = Lbl, color = HDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontSize = 16.sp, letterSpacing = 1.4.sp, fontFamily = Lbl, color = HDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (Media.durationMs > 0) {
             val pos = Media.posMs + if (Media.playing) ((SystemClock.elapsedRealtime() - Media.posAt) * Media.speed).toLong() else 0L
@@ -265,9 +280,9 @@ fun HoloLayout(map: @Composable (Modifier) -> Unit) {
     val d = Obd.data
     val (kmh, _) = currentSpeed()
     DisposableEffect(Unit) {
-        MapPad.start = 14.dp; MapPad.top = 12.dp
+        MapPad.start = 14.dp; MapPad.top = 12.dp; MapPad.limitHolders++
         MapHost.decor = { HoloMapDecor() }
-        onDispose { MapPad.start = 0.dp; MapPad.top = 0.dp; MapHost.decor = null }
+        onDispose { MapPad.start = 0.dp; MapPad.top = 0.dp; MapPad.limitHolders--; MapHost.decor = null }
     }
     // The floor grid advances at a rate set by speed; the phase is read only while drawing.
     val phase = remember { mutableFloatStateOf(0f) }
@@ -284,7 +299,7 @@ fun HoloLayout(map: @Composable (Modifier) -> Unit) {
             val w = size.width
             val h = size.height
             val hz = h * 0.47f
-            val vp = Offset(w * 0.555f, hz)
+            val vp = Offset(w * 0.19f, hz) // behind the speed, which is on the driver's side
             drawRect(Brush.radialGradient(listOf(Color(0x3322A6CF), Color.Transparent), vp, w * 0.4f))
             val fade = Brush.verticalGradient(listOf(Color.Transparent, Cyan.copy(alpha = 0.20f)), hz, h)
             for (i in -16..16) drawLine(fade, vp, Offset(vp.x + i * w * 0.13f, h), 1.dp.toPx())
@@ -301,15 +316,14 @@ fun HoloLayout(map: @Composable (Modifier) -> Unit) {
             Spacer(Modifier.width(16.dp))
             Weather.tempC?.let { Text(Fmt.temp(it) + Fmt.tempUnit, fontSize = 16.sp, fontFamily = Lbl, fontWeight = FontWeight.Bold, color = Cyan, maxLines = 1) }
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f)) { Label(Weather.place ?: "", size = 13) }
+            Box(Modifier.weight(1f)) { Label(Weather.place ?: "", size = 15) }
             val live = Obd.status == ObdStatus.CONNECTED || Obd.status == ObdStatus.DEMO
-            Label(Obd.statusText, if (live) Cyan else if (Obd.status == ObdStatus.ERROR) Crit else Amber, 13)
+            Label(Obd.statusText, if (live) Cyan else if (Obd.status == ObdStatus.ERROR) Crit else Amber, 15)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Cyan.copy(alpha = 0.5f), Cyan.copy(alpha = 0.08f), Cyan.copy(alpha = 0.5f)))))
         Row(Modifier.weight(1f).padding(top = 8.dp, bottom = 4.dp)) {
-            map(Modifier.weight(0.38f).fillMaxHeight())
             Column(
-                Modifier.weight(0.35f).fillMaxHeight().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                Modifier.weight(0.35f).fillMaxHeight().padding(start = 6.dp, end = 18.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 HoloSpeed(kmh, d.rpm, Modifier.weight(1f).fillMaxWidth())
@@ -325,11 +339,18 @@ fun HoloLayout(map: @Composable (Modifier) -> Unit) {
                     if (vc == Good || vc == Dim) HoloStat("Status", if (vc == Good) "OK" else "--", "", if (vc == Good) Cyan else HDim)
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(vt.uppercase(Locale.US), fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 1.sp, fontFamily = Lbl, fontWeight = FontWeight.Bold, color = if (vc == Bad) Crit else Amber, maxLines = 1)
-                        Label("alert", if (vc == Bad) Crit else Amber, 11)
+                        Label("alert", if (vc == Bad) Crit else Amber, 14)
                     }
                 }
             }
-            HoloMedia(Modifier.weight(0.27f).fillMaxHeight().padding(top = 6.dp, bottom = 8.dp))
+            // With nothing loaded the music column folds into one row under a wider map.
+            if (mediaIdle) Column(Modifier.weight(0.65f).fillMaxHeight()) {
+                map(Modifier.weight(1f).fillMaxWidth())
+                IdleMediaBar(Modifier.padding(top = 8.dp, bottom = 6.dp).fillMaxWidth().height(56.dp).holoFrame(), Cyan, Lbl)
+            } else {
+                map(Modifier.weight(0.38f).fillMaxHeight())
+                HoloMedia(Modifier.weight(0.27f).fillMaxHeight().padding(start = 12.dp, top = 6.dp, bottom = 8.dp))
+            }
         }
     }
 }

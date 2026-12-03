@@ -154,8 +154,9 @@ fun SpeedBlock(
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val num = min(maxWidth.value * 0.40f, maxHeight.value * 0.44f).coerceIn(44f, 150f)
         val roomy = maxHeight > 200.dp
+        // As large as the box allows once the unit line, the bar and its scale have their room.
+        val num = min(maxWidth.value * 0.40f, (maxHeight.value - if (roomy) 62f else 36f) / 1.42f).coerceIn(44f, 150f)
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 kmh?.let { Fmt.speed(it).toString() } ?: "–", fontSize = num.sp, lineHeight = (num * 1.04f).sp,
@@ -164,13 +165,13 @@ fun SpeedBlock(
             )
             Text(
                 Fmt.speedUnit + if (source.isNotEmpty()) "  ·  $source" else "",
-                fontSize = (num * 0.17f).coerceIn(12f, 19f).sp, color = s.accent, fontFamily = s.family, maxLines = 1,
+                fontSize = (num * 0.17f).coerceIn(16f, 20f).sp, color = s.accent, fontFamily = s.family, maxLines = 1,
             )
             Spacer(Modifier.height((num * 0.10f).dp))
             RpmBar(rpm, s, Modifier.fillMaxWidth())
             if (roomy) Text(
                 rpm?.let { String.format(Locale.US, "%,d rpm", it.roundToInt()) } ?: "rpm ×1000",
-                fontSize = 13.sp, color = s.label, fontFamily = s.family, maxLines = 1,
+                fontSize = 16.sp, color = s.label, fontFamily = s.family, maxLines = 1,
             )
             below?.invoke(this)
         }

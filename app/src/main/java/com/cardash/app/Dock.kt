@@ -47,8 +47,15 @@ enum class Overlay { NONE, APPS, VEHICLE, SETTINGS }
 @Composable
 fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
     val ctx = LocalContext.current
+    // The bar takes its background and highlight from the style above it, so it reads as part of the same screen.
+    val (bg, accent) = when (Prefs.theme) {
+        9 -> Color(0xFF0A0F17) to Color(0xFF7FD4FF)
+        10 -> Color(0xFF03080F) to Color(0xFF63E6FF)
+        6 -> Color(0xFF05090D) to Color(0xFF35E0FF)
+        else -> Color(0xFF0C0E12) to Accent
+    }
     Row(
-        Modifier.fillMaxWidth().height(84.dp).background(Color(0xFF0C0E12)).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(84.dp).background(bg).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         fun toggle(o: Overlay) = onOverlay(if (overlay == o) Overlay.NONE else o)
@@ -56,11 +63,10 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
         RoundIcon(Icons.Filled.VolumeDown, "Volume down", 50) { Media.volume(ctx, false) }
         RoundIcon(Icons.Filled.VolumeUp, "Volume up", 50) { Media.volume(ctx, true) }
         Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
-        DockButton(Icons.Filled.Map, "Map", overlay == Overlay.NONE) { onOverlay(Overlay.NONE) }
-        DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS) { toggle(Overlay.APPS) }
-        DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE) { toggle(Overlay.VEHICLE) }
-        DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS) { toggle(Overlay.SETTINGS) }
-        DockButton(Icons.Filled.Dashboard, THEME_NAMES[Prefs.theme], false) { Prefs.theme = THEMES[(THEMES.indexOf(Prefs.theme) + 1) % THEMES.size]; Prefs.save(); onOverlay(Overlay.NONE) }
+        DockButton(Icons.Filled.Map, "Map", overlay == Overlay.NONE, accent) { onOverlay(Overlay.NONE) }
+        DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS, accent) { toggle(Overlay.APPS) }
+        DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE, accent) { toggle(Overlay.VEHICLE) }
+        DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS, accent) { toggle(Overlay.SETTINGS) }
 
         Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
 
@@ -70,6 +76,9 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
                 Image(
                     app.icon, app.label,
                     Modifier.size(52.dp).clip(RoundedCornerShape(13.dp)).clickable { Apps.launch(ctx, app.pkg) },
+                    // Toned down so a row of bright app logos does not outshine the instruments.
+                    alpha = 0.82f,
+                    colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.3f) }),
                 )
             }
         }
@@ -78,13 +87,13 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
 }
 
 @Composable
-private fun DockButton(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun DockButton(icon: ImageVector, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Column(
-        Modifier.width(62.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        Modifier.width(70.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, label, Modifier.size(30.dp), tint = if (selected) Accent else Color(0xFFD5DAE1))
-        Text(label, fontSize = 11.sp, color = if (selected) Accent else Dim, maxLines = 1)
+        Icon(icon, label, Modifier.size(30.dp), tint = if (selected) accent else Color(0xFFD5DAE1))
+        Text(label, fontSize = 13.sp, color = if (selected) accent else Dim, maxLines = 1)
     }
 }
 

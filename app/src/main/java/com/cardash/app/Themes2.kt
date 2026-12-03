@@ -185,6 +185,24 @@ fun StatBox(icon: ImageVector, label: String, value: String?, color: Color, modi
     }
 }
 
+/** True when no player has a track loaded; the music card then shrinks to [IdleMediaBar] and gives its room away. */
+val mediaIdle: Boolean get() = Media.title == null
+
+/** What the music card becomes with nothing loaded: one slim row with a play button. Tap it to open the player. */
+@Composable
+fun IdleMediaBar(modifier: Modifier, accent: Color = Color.White, family: FontFamily? = null) {
+    val ctx = LocalContext.current
+    Row(modifier.clickable { Apps.openPlayer(ctx) }.padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.MusicNote, null, Modifier.size(24.dp), tint = accent.copy(alpha = 0.8f))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            if (Media.hasAccess) "Nothing playing" else "Allow track info in Settings",
+            fontSize = 17.sp, color = Color(0xFFC3CAD6), fontFamily = family, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        RoundIcon(Icons.Filled.PlayArrow, "Play", 50, accent) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
+    }
+}
+
 /** Now-playing card: blurred album art behind, art thumbnail, progress and transport controls. Tap to open the player app. */
 @Composable
 fun MediaPanel(modifier: Modifier, accent: Color = Color.White, onAccent: Color = Color(0xFF14171C), family: FontFamily? = null) {

@@ -137,8 +137,9 @@ private fun Root() {
                 9 -> GlassLayout(map)
                 10 -> HoloLayout(map)
                 else -> Row(Modifier.fillMaxSize()) {
-                    map(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp, start = 8.dp).clip(RoundedCornerShape(22.dp)))
+                    // Instruments on the driver's side, map beside them.
                     ClusterPanel(Modifier.weight(0.36f).fillMaxHeight())
+                    map(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp, end = 8.dp).clip(RoundedCornerShape(22.dp)))
                 }
             } }
             MapOverlay(origin)

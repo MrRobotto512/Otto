@@ -60,13 +60,13 @@ private fun Modifier.glass(shape: Shape = RoundedCornerShape(18.dp), warm: Boole
 @Composable
 private fun RowScope.Cell(label: String, value: String?, unit: String, weight: Float = 1f, big: Boolean = false, color: Color = Color.White, bar: (@Composable () -> Unit)? = null) {
     Column(Modifier.weight(weight)) {
-        Text(label.uppercase(Locale.US), fontSize = 11.sp, letterSpacing = 1.2.sp, color = GDim, maxLines = 1)
+        Text(label.uppercase(Locale.US), fontSize = 14.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp, color = GDim, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
-                value ?: "—", fontSize = if (big) 40.sp else 26.sp, lineHeight = if (big) 42.sp else 30.sp,
+                value ?: "—", fontSize = if (big) 40.sp else 28.sp, lineHeight = if (big) 42.sp else 31.sp,
                 fontWeight = if (big) FontWeight.Bold else FontWeight.SemiBold, color = if (value == null) GDim else color, maxLines = 1,
             )
-            Text(" $unit", fontSize = 12.sp, color = GDim, maxLines = 1, modifier = Modifier.padding(bottom = if (big) 7.dp else 4.dp))
+            Text(" $unit", fontSize = 15.sp, color = GDim, maxLines = 1, modifier = Modifier.padding(bottom = if (big) 7.dp else 4.dp))
         }
         bar?.invoke()
     }
@@ -80,8 +80,8 @@ private fun InfoRow(icon: ImageVector, label: String, value: String, color: Colo
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(19.dp), tint = GDim)
         Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = 15.sp, color = GDim, maxLines = 1, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+        Text(label, fontSize = 16.sp, color = GDim, maxLines = 1, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
     }
 }
 
@@ -94,31 +94,24 @@ private fun GlassMedia(modifier: Modifier) {
         modifier.glass().trackSwipe().combinedClickable(onClick = { Apps.openPlayer(ctx) }, onLongClick = { Apps.openPlayer(ctx) }).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Cover beside the title rather than above it: the card stays short and the speed above it stays large.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Apps.all.firstOrNull { it.pkg == Media.pkg }?.let {
-                Image(it.icon, null, Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)))
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (Media.playing) "Now playing" else "Music", fontSize = 14.sp, color = GDim, maxLines = 1)
-        }
-        Box(Modifier.weight(1f).padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            val artMod = Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+            val artMod = Modifier.size(58.dp).clip(RoundedCornerShape(10.dp))
             if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
-            else Box(artMod.background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(36.dp), tint = GDim) }
+            else Box(artMod.background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(28.dp), tint = GDim) }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    Media.title ?: "Media", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
+                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                )
+                Text(Media.artist ?: "", fontSize = 16.sp, color = GDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Text(
-            Media.title ?: if (Media.hasAccess) "Nothing playing" else "Media",
-            fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
-            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
-        )
-        Text(
-            Media.artist ?: if (Media.hasAccess) "" else "Allow track info in Settings",
-            fontSize = 13.sp, color = GDim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
         if (Media.durationMs > 0) {
             val pos = Media.posMs + if (Media.playing) ((SystemClock.elapsedRealtime() - Media.posAt) * Media.speed).toLong() else 0L
             val frac = if (now > 0) (pos.toFloat() / Media.durationMs).coerceIn(0f, 1f) else 0f
-            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
+            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
                 Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Ice))
             }
         }
@@ -137,7 +130,21 @@ private fun GlassMedia(modifier: Modifier) {
 }
 
 @Composable
-private fun GlassVehicle(d: VehicleData, modifier: Modifier) {
+private fun GlassSpeed(kmh: Float?, source: String, modifier: Modifier) {
+    Row(modifier.glass(warm = true).padding(start = 14.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                kmh?.let { Fmt.speed(it).toString() } ?: "—", fontSize = 76.sp, lineHeight = 80.sp, fontWeight = FontWeight.SemiBold,
+                color = if (kmh == null) GDim else Color.White, maxLines = 1, softWrap = false,
+            )
+            Text(Fmt.speedUnit + if (source.isNotEmpty()) "  ·  $source" else "", fontSize = 16.sp, color = Ice, maxLines = 1)
+        }
+        ClusterLimit(kmh)
+    }
+}
+
+@Composable
+private fun GlassVehicle(d: VehicleData, roomy: Boolean, modifier: Modifier) {
     Column(modifier.glass().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.DirectionsCar, null, Modifier.size(20.dp), tint = Color.White)
@@ -148,11 +155,18 @@ private fun GlassVehicle(d: VehicleData, modifier: Modifier) {
         InfoRow(if (vc == Good) Icons.Filled.CheckCircle else Icons.Filled.Warning, "Status", vt, if (vc == Dim) GDim else vc)
         InfoRow(Icons.Filled.BatteryChargingFull, "Battery", d.voltage?.let { String.format(Locale.US, "%.1f V", it) } ?: "—", if ((d.voltage ?: 14f) < 11.9f) Warn else Color.White)
         InfoRow(Icons.Filled.Route, "Trip", Fmt.tripDist(Obd.tripKm))
+        // With the music card folded away there is room for the rest of the trip.
+        if (roomy) {
+            val tick = ticker(5000)
+            val tripS = androidx.compose.runtime.remember(tick) { ((System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(0) / 1000).toDouble() }
+            InfoRow(Icons.Filled.Schedule, "Trip time", Fmt.duration(tripS))
+            InfoRow(Icons.Filled.Eco, "Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—")
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Weather.icon, null, Modifier.size(19.dp), tint = GDim)
             Spacer(Modifier.width(10.dp))
-            Text(Weather.place ?: "Outside", fontSize = 15.sp, color = GDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(Weather.tempC?.let { Fmt.temp(it) + Fmt.tempUnit } ?: "—", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+            Text(Weather.place ?: "Outside", fontSize = 16.sp, color = GDim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(Weather.tempC?.let { Fmt.temp(it) + Fmt.tempUnit } ?: "—", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
         }
     }
 }
@@ -179,22 +193,22 @@ private val GlassStrip = 84.dp
 @Composable
 private fun BoxScope.GlassPanels() {
     val d = Obd.data
-    val (kmh, _) = currentSpeed()
+    val (kmh, source) = currentSpeed()
     val side = GlassSide
     val strip = GlassStrip
     run {
         Box(Modifier.fillMaxHeight().width(side + 90.dp).background(Brush.horizontalGradient(listOf(Color(0xB30B0F17), Color.Transparent))))
         Column(Modifier.fillMaxHeight().width(side + 10.dp).padding(start = 10.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            GlassMedia(Modifier.weight(1.35f).fillMaxWidth())
-            GlassVehicle(d, Modifier.weight(1f).fillMaxWidth())
+            // Speed first, on the driver's side, with the posted limit beside it.
+            GlassSpeed(kmh, source, Modifier.fillMaxWidth())
+            if (mediaIdle) IdleMediaBar(Modifier.fillMaxWidth().height(60.dp).glass(), Ice) else GlassMedia(Modifier.fillMaxWidth())
+            GlassVehicle(d, mediaIdle, Modifier.weight(1f).fillMaxWidth())
         }
         Row(
             Modifier.align(Alignment.TopStart).padding(start = side + 20.dp, top = 10.dp, end = 10.dp).fillMaxWidth().height(strip)
                 .glass(warm = true).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cell("Speed", kmh?.let { Fmt.speed(it).toString() }, Fmt.speedUnit, 1.05f, big = true)
-            Divider()
             val car = Cars.current
             Cell("Rpm", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "", 1.1f) {
                 LevelBar(d.rpm?.let { it / car.rpmMax }, GlassBar, Modifier.fillMaxWidth().padding(top = 3.dp), redFrom = car.redline.toFloat() / car.rpmMax)
@@ -209,7 +223,7 @@ private fun BoxScope.GlassPanels() {
             Divider()
             Cell("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL), Fmt.economyUnit)
             Divider()
-            Text(clockText(), fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+            Text(clockText(), fontSize = 24.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
         }
     }
 }
