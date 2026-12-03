@@ -183,12 +183,16 @@ object Obd {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A restart closes the socket under a blocked connect, which lands here as an I/O error. That loop is
+                // already cancelled and must not write its failure over the state of the one that replaced it.
+                coroutineContext.ensureActive()
                 status = ObdStatus.ERROR
                 statusText = e.message?.takeIf { it.length < 28 } ?: "Adapter not found"
             } finally {
                 runCatching { socket?.close() }; runCatching { ble?.close() }; ble = null
                 socket = null
             }
+            coroutineContext.ensureActive()
             data = VehicleData(); dtcBusy = false; pending.clear()
             delay(4000)
         }
