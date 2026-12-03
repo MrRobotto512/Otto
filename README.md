@@ -11,7 +11,7 @@ Built for a Samsung Galaxy Tab S7 (landscape, Android 13). Kotlin + Jetpack Comp
   speed-limit sign, category search (gas, food, coffee…) shown as pins, offline map regions.
 - **Vehicle data** — speed, rpm, coolant, fuel, mpg, voltage and trouble codes from an ELM327 adapter
   (Bluetooth classic or BLE). Read-only CAN bus recorder for finding body signals.
-- **Nine dashboard styles** — Default, Modern, Fancy, Split, Cinema, Luxe, Aero, Tesla, Trio.
+- **Ten dashboard styles** — Default, Modern, Fancy, Split, Cinema, Luxe, Aero, Tesla, Trio, Glass.
   Nothing scrolls; controls are biased to the driver's side.
 - **Music** — now-playing card for whatever app is playing, thumbs up/down for Pandora,
   swipe left for the next track, tap to swap music and map between the big and small panels.

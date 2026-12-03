@@ -116,14 +116,14 @@ private fun Root() {
     var overlay by Ui::overlay
     // As a home-screen replacement, Back never leaves the dashboard; it only closes overlays.
     BackHandler { overlay = Overlay.NONE }
-    val corner = when (Prefs.theme) { 6 -> 6.dp; 7 -> 0.dp; 4, 5 -> 18.dp; else -> 22.dp }
+    val corner = when (Prefs.theme) { 6 -> 6.dp; 7, 9 -> 0.dp; 4, 5 -> 18.dp; else -> 22.dp }
     val slotInset = if (Prefs.theme == 2 || Prefs.theme == 5 || Prefs.theme == 6) 2.dp else 0.dp
     val rawMap: @Composable (Modifier) -> Unit = { m -> MapSlot(m, corner, slotInset) }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
     val inset = Prefs.theme == 7
-    // Tesla (7) and Trio (8) have no music/map swap.
-    val swappable = Prefs.theme != 7 && Prefs.theme != 8
+    // Tesla (7), Trio (8) and Glass (9) have no music/map swap.
+    val swappable = Prefs.theme != 7 && Prefs.theme != 8 && Prefs.theme != 9
     androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
     val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
 
@@ -138,6 +138,7 @@ private fun Root() {
                 6 -> AeroLayout(map)
                 7 -> TeslaLayout(map)
                 8 -> TrioLayout()
+                9 -> GlassLayout(map)
                 else -> Row(Modifier.fillMaxSize()) {
                     map(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp, start = 8.dp).clip(RoundedCornerShape(22.dp)))
                     ClusterPanel(Modifier.weight(0.36f).fillMaxHeight())
