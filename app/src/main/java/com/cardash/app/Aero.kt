@@ -110,43 +110,13 @@ fun AeroLayout(map: @Composable (Modifier) -> Unit) {
             .padding(8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // ---- Left half: navigation
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            val shape = CutCornerShape(topStart = 22.dp, bottomEnd = 22.dp)
-            map(Modifier.fillMaxSize().clip(shape).border(1.5.dp, Brush.verticalGradient(listOf(CyCyan, CyCyan.copy(alpha = 0.25f))), shape))
-            DisposableEffect(Unit) {
-                MapHost.decor = {
-            HudBrackets(Modifier.matchParentSize())
-            if (Nav.route == null && Nav.results.isEmpty()) {
-                Row(
-                    Modifier.align(Alignment.BottomStart).padding(14.dp)
-                        .clip(CutCornerShape(topEnd = 14.dp)).background(Color(0xE60A1118))
-                        .border(1.dp, CyCyan.copy(alpha = 0.6f), CutCornerShape(topEnd = 14.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Filled.NearMe, null, Modifier.size(20.dp), tint = CyCyan)
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            (SpeedLimit.street ?: Weather.place ?: "LOCATING").uppercase(), fontSize = 15.sp, fontFamily = Orbitron, fontWeight = FontWeight.Bold,
-                            color = CyCyan, style = TextStyle(shadow = glow(CyCyan, 14f)), maxLines = 1,
-                        )
-                        Text(
-                            "Dest: —  •  " + clockText() + (Weather.tempC?.let { "  •  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: ""),
-                            fontSize = 15.sp, fontFamily = Mono, color = Color(0xFF8FB7C2), maxLines = 1,
-                        )
-                    }
-                }
-            }
-                }
-                onDispose { MapHost.decor = null }
-            }
-        }
-        // ---- Right half: telemetry + media
+        // ---- Driver's side: telemetry + media
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(0.6f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CyberRpmGauge(d.rpm, kmh, Modifier.weight(0.54f).fillMaxHeight())
+            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(0.54f).fillMaxHeight()) {
+                    CyberRpmGauge(d.rpm, kmh, Modifier.fillMaxSize())
+                    ClusterLimit(kmh, Modifier.align(Alignment.TopEnd).padding(top = 4.dp))
+                }
                 // Six equal tiles in a 2 x 3 grid, so every box has the same proportions.
                 Column(Modifier.weight(0.46f).fillMaxHeight()) {
                     Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -165,7 +135,7 @@ fun AeroLayout(map: @Composable (Modifier) -> Unit) {
                     }
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         val eco = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
-                        CyberDial("Economy", eco, Fmt.economyUnit, eco?.toFloatOrNull()?.let { it / 40f }, CyGreen, Modifier.weight(1f).fillMaxHeight())
+                        CyberDial(Fmt.economyUnit.uppercase(), eco, "", eco?.toFloatOrNull()?.let { it / 40f }, CyGreen, Modifier.weight(1f).fillMaxHeight())
                         val (lc, lt, lb) = when (Obd.status) {
                             ObdStatus.CONNECTED -> Triple(CyGreen, "LIVE", 4)
                             ObdStatus.DEMO -> Triple(CyCyan, "DEMO", 4)
@@ -177,38 +147,50 @@ fun AeroLayout(map: @Composable (Modifier) -> Unit) {
                     }
                     val (vt, vc) = vitals(d)
                     Text(
-                        (when (vt) { "Vitals OK" -> "DTC: OK"; "Check engine" -> "DTC: FAULT"; "No vehicle data" -> "NO DATA"; else -> vt }).uppercase(), fontSize = 15.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
+                        (when (vt) { "Vitals OK" -> "DTC: OK"; "Check engine" -> "DTC: FAULT"; "No vehicle data" -> "NO DATA"; else -> vt }).uppercase(), fontSize = 16.sp, fontFamily = Mono, fontWeight = FontWeight.Bold,
                         color = if (vc == Good) CyGreen else if (vc == Dim) Color(0xFF5E6B78) else CyOrange, maxLines = 1,
                         modifier = Modifier.padding(start = 6.dp, top = 2.dp),
                     )
                 }
             }
-            CyberMedia(Modifier.weight(0.4f).fillMaxWidth())
+            // With nothing loaded the music panel is one slim row and the instruments take the height.
+            val idleShape = RoundedCornerShape(20.dp)
+            if (mediaIdle && !Ui.mediaFocus) IdleMediaBar(
+                Modifier.fillMaxWidth().padding(6.dp).height(60.dp).clip(idleShape).background(Color(0xF20A0D16)).border(1.5.dp, CyMagenta.copy(alpha = 0.7f), idleShape),
+                CyMagenta, Mono,
+            ) else CyberMedia(Modifier.weight(0.67f).fillMaxWidth())
         }
-    }
-}
-
-/** Corner brackets and edge ticks over the map, purely decorative (does not take touches). */
-@Composable
-private fun HudBrackets(modifier: Modifier) {
-    Canvas(modifier) {
-        val m = 10.dp.toPx()
-        val len = 30.dp.toPx()
-        val sw = 2.5.dp.toPx()
-        val c = CyCyan
-        val w = size.width
-        val h = size.height
-        fun corner(x: Float, y: Float, dx: Float, dy: Float) {
-            drawLine(c.copy(alpha = 0.25f), Offset(x, y), Offset(x + dx * len, y), sw * 2.6f)
-            drawLine(c.copy(alpha = 0.25f), Offset(x, y), Offset(x, y + dy * len), sw * 2.6f)
-            drawLine(c, Offset(x, y), Offset(x + dx * len, y), sw, cap = StrokeCap.Square)
-            drawLine(c, Offset(x, y), Offset(x, y + dy * len), sw, cap = StrokeCap.Square)
-        }
-        corner(w - m, m, -1f, 1f); corner(m, h - m, 1f, -1f)
-        corner(m + 16.dp.toPx(), m, 1f, 1f); corner(w - m - 16.dp.toPx(), h - m, -1f, -1f)
-        for (i in 1..5) {
-            val y = h * i / 6f
-            drawLine(c.copy(alpha = 0.45f), Offset(w - m, y), Offset(w - m - (if (i == 3) 14 else 7).dp.toPx(), y), 1.5.dp.toPx())
+        // ---- Other side: navigation
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            val shape = CutCornerShape(topStart = 22.dp, bottomEnd = 22.dp)
+            map(Modifier.fillMaxSize().clip(shape).border(1.5.dp, Brush.verticalGradient(listOf(CyCyan, CyCyan.copy(alpha = 0.25f))), shape))
+            DisposableEffect(Unit) {
+                MapHost.decor = {
+            if (Nav.route == null && Nav.results.isEmpty()) {
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(14.dp)
+                        .clip(CutCornerShape(topEnd = 14.dp)).background(Color(0xE60A1118))
+                        .border(1.dp, CyCyan.copy(alpha = 0.6f), CutCornerShape(topEnd = 14.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.NearMe, null, Modifier.size(20.dp), tint = CyCyan)
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            (SpeedLimit.street ?: Weather.place ?: "LOCATING").uppercase(), fontSize = 15.sp, fontFamily = Orbitron, fontWeight = FontWeight.Bold,
+                            color = CyCyan, style = TextStyle(shadow = glow(CyCyan, 14f)), maxLines = 1,
+                        )
+                        Text(
+                            "Dest: —  •  " + clockText() + (Weather.tempC?.let { "  •  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: ""),
+                            fontSize = 16.sp, fontFamily = Mono, color = Color(0xFF8FB7C2), maxLines = 1,
+                        )
+                    }
+                }
+            }
+                }
+                onDispose { MapHost.decor = null }
+            }
         }
     }
 }

@@ -127,9 +127,9 @@ fun RpmBar(rpm: Float?, s: BarStyle, modifier: Modifier = Modifier) {
         val car = Cars.current
         val top = car.rpmMax / 1000
         LevelBar((rpm ?: 0f) / car.rpmMax, s, Modifier.fillMaxWidth(), redFrom = car.redline.toFloat() / car.rpmMax)
-        Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 11.dp.toPx(); textAlign = Paint.Align.CENTER
+                textSize = 13.dp.toPx(); textAlign = Paint.Align.CENTER
                 typeface = if (s.family == FontFamily.Serif) Typeface.SERIF else Typeface.DEFAULT_BOLD
             }
             for (i in 0..top) {
@@ -138,7 +138,7 @@ fun RpmBar(rpm: Float?, s: BarStyle, modifier: Modifier = Modifier) {
                 val tx = size.width * i / top.toFloat()
                 drawLine(c.copy(alpha = 0.7f), Offset(tx, 2.dp.toPx()), Offset(tx, 6.dp.toPx()), 1.5.dp.toPx())
                 paint.color = c.toArgb()
-                drawContext.canvas.nativeCanvas.drawText("$i", x, 18.dp.toPx(), paint)
+                drawContext.canvas.nativeCanvas.drawText("$i", x, 20.dp.toPx(), paint)
             }
         }
     }
@@ -187,14 +187,14 @@ fun BarTile(label: String, value: String?, unit: String, frac: Float?, color: Co
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(label, fontSize = 12.sp, color = s.label, fontFamily = s.family, maxLines = 1)
+        Text(label, fontSize = 15.sp, color = s.label, fontFamily = s.family, maxLines = 1)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 value ?: "—", fontSize = 24.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold, fontFamily = s.numFamily,
                 color = if (value == null) s.label else s.text, maxLines = 1,
                 style = if (s.glow && value != null) TextStyle(shadow = Shadow(color.copy(alpha = 0.7f), Offset.Zero, 14f)) else TextStyle.Default,
             )
-            Text(" $unit", fontSize = 12.sp, color = color, fontFamily = s.family, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1)
+            Text(" $unit", fontSize = 15.sp, color = color, fontFamily = s.family, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
         }
         Spacer(Modifier.height(6.dp))
         LevelBar(frac, s, Modifier.fillMaxWidth(), color = color, heightDp = (s.barDp * 0.6f).roundToInt().coerceIn(4, 8))

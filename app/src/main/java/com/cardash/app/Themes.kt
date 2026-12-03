@@ -74,7 +74,24 @@ fun FancyLayout(map: @Composable (Modifier) -> Unit) {
             .padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        map(Modifier.weight(0.33f).fillMaxHeight().clip(panel).border(2.dp, Brush.verticalGradient(listOf(NeonCyan, NeonPurple)), panel))
+        // Speed on the driver's side, the small gauges and music beside it, the map on the far side.
+        Column(Modifier.weight(0.39f).fillMaxHeight()) {
+            StatusRow()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                NeonGauge(kmh, d.rpm, src, Modifier.fillMaxSize())
+                ClusterLimit(kmh, Modifier.align(Alignment.TopEnd).padding(top = 10.dp))
+            }
+            Warnings(d)
+            val trip = buildList {
+                add(Fmt.tripDist(Obd.tripKm))
+                add((Fmt.economy(Obd.tripKm, Obd.tripFuelL) ?: "—") + " ${Fmt.economyUnit}")
+                d.throttlePct?.let { add("Throttle ${it.roundToInt()}%") }
+            }
+            Text(
+                trip.joinToString("   ·   "), fontSize = 16.sp, color = Color(0xFF9FB0E8),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp), maxLines = 1,
+            )
+        }
         Column(Modifier.weight(0.28f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f)) {
                 RingGauge("Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit, d.coolantC?.let { (it - 40) / 80f }, if ((d.coolantC ?: 0f) > 108f) Bad else NeonCyan, Modifier.weight(1f).fillMaxHeight())
@@ -84,26 +101,12 @@ fun FancyLayout(map: @Composable (Modifier) -> Unit) {
                 RingGauge("Fuel", d.fuelPct?.roundToInt()?.toString(), "%", d.fuelPct?.div(100f), if ((d.fuelPct ?: 100f) < 12f) Bad else Good, Modifier.weight(1f).fillMaxHeight())
                 RingGauge("Load", d.loadPct?.roundToInt()?.toString(), "%", d.loadPct?.div(100f), NeonPink, Modifier.weight(1f).fillMaxHeight())
             }
-            MediaCard(
-                Modifier.weight(1.25f).fillMaxWidth().clip(panel).background(Color(0xCC0C0F1F))
-                    .border(2.dp, Brush.linearGradient(listOf(NeonPink, NeonPurple)), panel),
-                accent = NeonPink,
-            )
+            // With nothing loaded the music card is one slim row and the gauges above it grow.
+            val music = Modifier.fillMaxWidth().clip(panel).background(Color(0xCC0C0F1F)).border(2.dp, Brush.linearGradient(listOf(NeonPink, NeonPurple)), panel)
+            if (mediaIdle && !Ui.mediaFocus) IdleMediaBar(music.height(62.dp), NeonPink)
+            else MediaCard(music.weight(1.25f), accent = NeonPink)
         }
-        Column(Modifier.weight(0.39f).fillMaxHeight()) {
-            StatusRow()
-            NeonGauge(kmh, d.rpm, src, Modifier.weight(1f).fillMaxWidth())
-            Warnings(d)
-            val trip = buildList {
-                add(Fmt.tripDist(Obd.tripKm))
-                add((Fmt.economy(Obd.tripKm, Obd.tripFuelL) ?: "—") + " ${Fmt.economyUnit}")
-                d.throttlePct?.let { add("Throttle ${it.roundToInt()}%") }
-            }
-            Text(
-                trip.joinToString("   ·   "), fontSize = 15.sp, color = Color(0xFF9FB0E8),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp), maxLines = 1,
-            )
-        }
+        map(Modifier.weight(0.33f).fillMaxHeight().clip(panel).border(2.dp, Brush.verticalGradient(listOf(NeonCyan, NeonPurple)), panel))
     }
 }
 

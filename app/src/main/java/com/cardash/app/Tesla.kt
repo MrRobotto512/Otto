@@ -67,8 +67,7 @@ fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
     val d = Obd.data
     val (kmh, src) = currentSpeed()
     Row(Modifier.fillMaxSize().background(c.bg)) {
-        map(Modifier.weight(0.66f).fillMaxHeight())
-        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        // Status column on the driver's side, map filling the rest.
         Column(Modifier.weight(0.34f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 12.dp)) {
             // top line: fuel like Tesla's range readout, clock, link state
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,12 +82,15 @@ fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    kmh?.let { Fmt.speed(it).toString() } ?: "0",
-                    fontSize = 86.sp, lineHeight = 88.sp, fontWeight = FontWeight.Medium, color = c.text, letterSpacing = (-2).sp,
-                )
-                Text(Fmt.speedUnit.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c.dim, letterSpacing = 2.sp)
+            Box(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        kmh?.let { Fmt.speed(it).toString() } ?: "0",
+                        fontSize = 104.sp, lineHeight = 106.sp, fontWeight = FontWeight.Medium, color = c.text, letterSpacing = (-2).sp, maxLines = 1,
+                    )
+                    Text(Fmt.speedUnit.uppercase(), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = c.dim, letterSpacing = 2.sp)
+                }
+                ClusterLimit(kmh, Modifier.align(Alignment.TopEnd).padding(top = 8.dp))
             }
             CarOnRoad(kmh ?: 0f, c, Modifier.weight(1f).fillMaxWidth())
             val (vt, vc) = vitals(d)
@@ -96,7 +98,7 @@ fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = vc)
                     Spacer(Modifier.width(6.dp))
-                    Text(vt, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = vc)
+                    Text(vt, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = vc)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -106,9 +108,11 @@ fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
                 TeslaStat("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL), Fmt.economyUnit, c)
             }
             Spacer(Modifier.height(10.dp))
-            TeslaMedia(c)
-            if (src == "GPS") Text("Speed from GPS", fontSize = 11.sp, color = c.dim, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
+            if (mediaIdle) IdleMediaBar(Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(14.dp)).background(c.card), c.text) else TeslaMedia(c)
+            if (src == "GPS") Text("Speed from GPS", fontSize = 14.sp, color = c.dim, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
         }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(c.line))
+        map(Modifier.weight(0.66f).fillMaxHeight())
     }
 }
 
@@ -116,10 +120,10 @@ fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
 private fun TeslaStat(label: String, value: String?, unit: String, c: TeslaColors) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 19.sp, fontWeight = FontWeight.Medium, color = if (value == null) c.dim else c.text, maxLines = 1)
-            Text(" $unit", fontSize = 11.sp, color = c.dim, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
+            Text(value ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Medium, color = if (value == null) c.dim else c.text, maxLines = 1)
+            Text(" $unit", fontSize = 14.sp, color = c.dim, modifier = Modifier.padding(bottom = 2.dp), maxLines = 1)
         }
-        Text(label, fontSize = 11.sp, color = c.dim, maxLines = 1)
+        Text(label, fontSize = 14.sp, color = c.dim, maxLines = 1)
     }
 }
 
@@ -210,8 +214,8 @@ private fun TeslaMedia(c: TeslaColors) {
         else Box(artMod.background(c.line), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = c.dim) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Media", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE))
-            Text(Media.artist ?: "", fontSize = 13.sp, color = c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Media", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE))
+            Text(Media.artist ?: "", fontSize = 15.sp, color = c.dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (Media.canThumb) ThumbButton(false, 36, c.text) else TeslaIcon(Icons.Filled.SkipPrevious, c) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
         if (Media.canReplay) TeslaIcon(Icons.Filled.Replay, c) { Media.replay() }
