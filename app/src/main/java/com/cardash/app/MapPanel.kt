@@ -360,8 +360,9 @@ class MapCtl {
             list.forEach { b.include(LatLng(it.lat, it.lon)) }
             me?.let { b.include(LatLng(it.latitude, it.longitude)) }
             val inset = listInset(m)
-            val left = if (inset > 0) inset + 60 else 70
-            val top = if (inset > 0) 90 else (250 * density).toInt()
+            // a full-screen style's own panels (MapPad) cover the left and top of the map as well
+            val left = (if (inset > 0) inset + 60 else 70) + (MapPad.start.value * density).toInt()
+            val top = (if (inset > 0) 90 else (250 * density).toInt()) + (MapPad.top.value * density).toInt()
             m.animateCamera(CameraUpdateFactory.newLatLngBounds(b.build(), 0.0, 0.0, left, top, 90, 90), 800)
         } catch (e: Exception) {
             m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(list[0].lat, list[0].lon), 14.0), 800)
@@ -373,7 +374,7 @@ class MapCtl {
         val m = map ?: return
         val inset = listInset(m)
         val pos = CameraPosition.Builder(m.cameraPosition).target(LatLng(p.lat, p.lon))
-            .padding(inset.toDouble(), if (inset > 0) 0.0 else 230.0 * density, 0.0, 0.0).build()
+            .padding(inset.toDouble() + MapPad.start.value * density, (if (inset > 0) 0.0 else 230.0 * density) + MapPad.top.value * density, 0.0, 0.0).build()
         m.animateCamera(CameraUpdateFactory.newCameraPosition(pos), 500)
     }
 
