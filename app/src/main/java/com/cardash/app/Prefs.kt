@@ -55,7 +55,7 @@ object Prefs {
         turbo = sp.getBoolean("turbo", false)
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)
-        theme = sp.getInt("theme", 0).coerceIn(0, 8)
+        theme = sp.getInt("theme", 0).coerceIn(0, THEME_NAMES.size - 1)
         pinsInitialised = sp.contains("pinned")
         pinned = (sp.getString("pinned", "") ?: "").split(',').filter { it.isNotBlank() }
         recents = try {
