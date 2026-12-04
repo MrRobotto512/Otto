@@ -208,6 +208,18 @@ class HealthChecksTest {
         assertEquals(false, Fuel.premiumFor(takesPremium = true, other = true))
     }
 
+    @Test fun `a question about deals names the restaurant, and an answer is made fit to speak`() {
+        assertEquals("dairy queen", Deals.asked("Any deals at Dairy Queen?"))
+        assertEquals("sonic", Deals.asked("coupons for sonic today"))
+        assertEquals("", Deals.asked("are there any specials there"))
+        assertEquals("", Deals.asked("any deals"))
+        assertEquals(null, Deals.asked("take me to dairy queen"))
+        assertEquals("Tuesday: buy one Blizzard, get one for 1.99. See dq.com", Deals.clean("**Tuesday:** buy one Blizzard,\n* get one for 1.99. See [dq.com](https://x.y)"))
+        // a long answer stops at the end of a sentence
+        val long = Deals.clean("One offer runs all week. ".repeat(40))
+        assertTrue(long.length <= 420 && long.endsWith("."))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }
