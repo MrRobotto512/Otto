@@ -410,11 +410,14 @@ private fun JunctionView() {
                 lanes.forEachIndexed { i, l ->
                     val f = (i + 0.5f) / n
                     val color = if (l.go) Color(0xFFF04FD8) else Color(0x80FFFFFF)
-                    val sw = (w * 0.9f / n) * (if (l.go) 0.26f else 0.16f)
+                    // on a two-lane road a lane is half the picture wide: the arrow is kept slim so a turn arrow fits inside the frame
+                    val sw = minOf((w * 0.9f / n) * (if (l.go) 0.26f else 0.16f), w * (if (l.go) 0.075f else 0.05f))
                     val a = pt(f, 0.97f); val b = pt(f, 0.64f)
                     l.arrows(mod).distinct().forEach { dir ->
                         val bend = when (dir) { "left", "sharp left", "uturn" -> -1.0f; "slight left" -> -0.55f; "right", "sharp right" -> 1.0f; "slight right" -> 0.55f; else -> 0f } / n
-                        val c = pt(f + bend, 0.42f)
+                        val reach = sw * 1.5f + 6.dp.toPx() // the arrowhead and a little air
+                        // a turn from an outside lane would point off the picture: the tip is held inside the frame
+                        val c = pt(f + bend, 0.42f).let { p -> p.copy(x = p.x.coerceIn(reach, w - reach)) }
                         val shaft = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y) }
                         drawPath(shaft, color, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Butt, join = androidx.compose.ui.graphics.StrokeJoin.Round))
                         val dx = c.x - b.x; val dy = c.y - b.y; val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)

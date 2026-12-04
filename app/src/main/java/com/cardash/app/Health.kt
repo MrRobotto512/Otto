@@ -668,6 +668,10 @@ fun HealthPage(onClose: () -> Unit) {
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                var saved by remember { mutableStateOf<String?>(null) }
+                androidx.compose.runtime.LaunchedEffect(saved) { if (saved != null) { kotlinx.coroutines.delay(8000); saved = null } }
+                OutlinedButton({ saved = Export.report(ctx)?.let { "Saved in Download/CarDash" } ?: "Could not save" }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(saved ?: "Export report", fontSize = 16.sp) }
                 listOf("Trends", "Logbook").forEachIndexed { i, name ->
                     Spacer(Modifier.width(10.dp))
                     if (tab == i) Button({}, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }

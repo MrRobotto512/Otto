@@ -15,4 +15,9 @@ foreach ($n in $names) {
     [IO.File]::WriteAllLines($to, $text)
     $new++
 }
+# the maintainer's reports exported from the Health page
+$reports = & $adb -s $Serial shell "ls /sdcard/Download/CarDash 2>/dev/null" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like "*.html" }
+$rdest = Join-Path $dest "reports"; New-Item -ItemType Directory -Force $rdest | Out-Null
+foreach ($n in $reports) { if (-not (Test-Path (Join-Path $rdest $n))) { & $adb -s $Serial pull "/sdcard/Download/CarDash/$n" (Join-Path $rdest $n) | Out-Null } }
+"$(@($reports).Count) report(s) on the tablet, copied into $rdest"
 "$new new drive(s) copied, $(@($names).Count) on the tablet, into $dest"

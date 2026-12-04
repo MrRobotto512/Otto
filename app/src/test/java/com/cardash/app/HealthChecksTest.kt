@@ -118,6 +118,22 @@ class HealthChecksTest {
         Replay().run(rows.map { it.second }) // must not throw
     }
 
+    // ------------------------------------------------------------ the maintainer's report
+
+    @Test fun `the report lays out what was kept, and nothing about where the vehicle was`() {
+        val r = Replay()
+        repeat(4) { r.run(Replay.drive(20, volts = { 13.1f })) }           // weak alternator
+        r.run(Replay.drive(20, mil = { it > 700 }))                         // check-engine light on the road
+        repeat(3) { r.run(Replay.drive(20)) }                               // repaired
+        val html = Report.html()
+        File("build").mkdirs(); File("build/report-sample.html").writeText(html)
+        for (part in listOf("Warning history", "Charging is weak", "Stopped", "The check-engine light just came on", "Trends", "Drives", "Service", "Fuel"))
+            assertTrue("report has: $part", html.contains(part))
+        assertEquals("8 drives in the table", 8, Regex("<tr><td><span class=\"n\">\\d+ \\w+ \\d{4}, ").findAll(html.substringAfter("<h2>Drives</h2>").substringBefore("<h2>")).count())
+        for (never in listOf("latitude", "longitude", "VIN"))
+            assertFalse("report must not mention $never", html.contains(never, ignoreCase = true))
+    }
+
     /** Every real drive pulled from the tablet into cardash/recordings is replayed, and what it raised is written to a report. */
     @Test fun `real recorded drives replay, with a report of what each raised`() {
         val dir = File("../recordings")
