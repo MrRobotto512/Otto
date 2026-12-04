@@ -246,6 +246,44 @@ class HealthChecksTest {
         assertEquals(null, r.step(73000, false, null))
     }
 
+    @Test fun `a week is the recorded drives added up`() {
+        // ten minutes at 60 km/h and 20 g/s of air, a reading every second, then a minute stopped with the engine running
+        val lines = ArrayList<String>()
+        lines += "# cardash drive v=2 car=armada start=1000000"
+        lines += DriveLog.COLUMNS.joinToString(",")
+        for (s in 0..600) lines += DriveLog.row(s * 1000L, VehicleData(rpm = 1800f, speedKmh = 60f, mafGs = 20f), null)
+        for (s in 601..660) lines += DriveLog.row(s * 1000L, VehicleData(rpm = 650f, speedKmh = 0f, mafGs = 4f), null)
+        val d = Week.drive(lines.asSequence())!!
+        assertEquals(1000000L, d.startMs)
+        assertEquals(10.0, d.km, 0.01)                     // 600 s at 60 km/h
+        assertEquals(660.0, d.runS, 0.01); assertEquals(60.0, d.idleS, 0.01)
+        assertEquals((600 * 20 + 60 * 4) / 14.7 / 745.0, d.fuelL, 1e-6)
+        // a hole in the readings counts for five seconds, not for its whole length
+        val gap = Week.drive(sequenceOf("# cardash drive v=2 car=armada start=5", DriveLog.row(0, VehicleData(rpm = 1800f, speedKmh = 72f), null), DriveLog.row(60000, VehicleData(rpm = 1800f, speedKmh = 72f), null)))!!
+        assertEquals(0.1, gap.km, 1e-6)
+        assertEquals(null, Week.drive(sequenceOf("not a drive file")))
+        // only the drives that started inside the seven days are counted
+        val day = 86_400_000L
+        val all = listOf(DriveSum(1 * day, 10.0, 3.0, 600.0, 60.0), DriveSum(9 * day, 20.0, 6.0, 1200.0, 0.0), DriveSum(12 * day, 5.0, 1.5, 300.0, 30.0))
+        val w = Week.total(all, 13 * day - Week.DAYS_MS, 13 * day)
+        assertEquals(2, w.drives); assertEquals(25.0, w.km, 1e-9)
+        assertEquals(25 * 0.621371 / (7.5 / 3.78541), w.mpg!!, 1e-6)
+        assertEquals(null, Week.total(all, 100 * day, 107 * day).mpg)
+    }
+
+    @Test fun `typed search shows both sources, the closest of the name first`() {
+        val far = Place("Dairy Queen", "the map service's, far", 30.20, -97.00)
+        val street = Place("Dairy Queen Road", "", 30.01, -97.01)
+        val near = Place("Dairy Queen", "OpenStreetMap's, near", 30.002, -97.002)
+        val same = Place("DQ Grill", "same spot as the far one", 30.2001, -97.0001)
+        val got = Nav.merge("dairy queen", listOf(far, street), listOf(near, same), 30.0, -97.0)
+        assertEquals(listOf(near, far, street), got)        // the near one first, the same-spot double left out
+        // an address is not a business name: the map service's order is kept
+        assertEquals(listOf(far, street, near), Nav.merge("123 main st", listOf(far, street), listOf(near), 30.0, -97.0))
+        // no position: nothing can be called closest
+        assertEquals(listOf(far, near), Nav.merge("dairy queen", listOf(far), listOf(near), null, null))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

@@ -251,6 +251,7 @@ object OttoActions {
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
             put(fn("reset_trip", "Zero the trip computer."))
+            put(fn("weekly_summary", "What the last seven days of recorded driving add up to for this vehicle: drives, distance, engine time, fuel used and its estimated cost, fill-ups and warnings, with the week before for comparison. Fuel and cost are estimates; say so."))
             put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: avoid_tolls (plan routes that stay off toll roads; applies to the next route), live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating), offer_deals (ask whether to look up deals when a route to a restaurant starts)"), Triple("on", "boolean", "true to turn on")))
             put(fn("speed_limit", "The posted speed limit and street name for the road the car is on, plus the current speed."))
             put(fn("time_and_weather", "Current time, date, weather and town."))
@@ -293,6 +294,7 @@ object OttoActions {
         "scan_trouble_codes" -> scanCodes()
         "trip_status" -> tripStatus()
         "reset_trip" -> { Obd.resetTrip(); "Trip computer reset." }
+        "weekly_summary" -> weeklySummary()
         "set_setting" -> setSetting(a.optString("setting"), a.optBoolean("on", true))
         "speed_limit" -> speedLimit()
         "time_and_weather" -> timeAndWeather()
@@ -491,6 +493,28 @@ object OttoActions {
         return "${codes.size} stored code(s): " + codes.joinToString("; ") { "$it: ${dtcMeaning(it)}" } + ". Shown on the vehicle screen."
     }
 
+    private suspend fun weeklySummary(): String {
+        val now = System.currentTimeMillis()
+        val car = if (Prefs.demo) "demo" else Cars.current.id
+        val drives = withContext(Dispatchers.IO) {
+            DriveLog.files(car, now - 2 * Week.DAYS_MS - 86_400_000L).mapNotNull { f -> runCatching { f.useLines { Week.drive(it) } }.getOrNull() }
+        }
+        val w = Week.total(drives, now - Week.DAYS_MS, now + 1)
+        val before = Week.total(drives, now - 2 * Week.DAYS_MS, now - Week.DAYS_MS)
+        val who = if (Prefs.demo) "demo data" else "the ${Cars.current.name}"
+        if (w.drives == 0) return "No drives were recorded in the last seven days for $who." + (if (before.drives > 0) " The seven days before had ${before.drives} drives and ${Fmt.tripDist(before.km)}." else "")
+        val fuel = w.mpg?.let { m ->
+            val cost = if (Fuel.price() > 0f) ", about ${Fuel.money(w.gallons * Fuel.price())} at ${Fuel.money(Fuel.price().toDouble())} a gallon for ${Fuel.grade()}" else ""
+            String.format(Locale.US, " FUEL (estimated from air flow) = about %.1f gallons, %.1f mpg%s.", w.gallons, m, cost)
+        } ?: ""
+        val fills = Health.shownFills().filter { it.at >= now - Week.DAYS_MS }
+        val fillTxt = if (fills.isEmpty()) "" else String.format(Locale.US, " %d fill-up%s, about %.0f gallons.", fills.size, if (fills.size > 1) "s" else "", fills.sumOf { it.gal.toDouble() })
+        val warns = Health.shownEvents().filter { it.at >= now - Week.DAYS_MS && it.kind == "warn" }.map { it.title }.distinct()
+        val warnTxt = if (warns.isEmpty()) " No warnings." else " WARNINGS: ${warns.joinToString("; ")}."
+        val beforeTxt = if (before.drives > 0) " The seven days before: ${before.drives} drives, ${Fmt.tripDist(before.km)}." else ""
+        return "LAST SEVEN DAYS in $who: ${w.drives} drive${if (w.drives > 1) "s" else ""}, DISTANCE = ${Fmt.tripDist(w.km)}, ENGINE TIME = ${Fmt.duration(w.runS)} of which ${Fmt.duration(w.idleS)} stopped.$fuel$fillTxt$warnTxt$beforeTxt Drives under two minutes are not recorded."
+    }
+
     private fun tripStatus(): String {
         val hours = ((System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
         val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { ", $it ${Fmt.economyUnit}" } ?: ""
@@ -612,6 +636,7 @@ object LocalBrain {
         if (has("dark map", "night mode")) return OttoActions.run("set_setting", JSONObject().put("setting", "dark_map").put("on", true))
 
         // vehicle and trip
+        if (has("weekly summary", "this week", "last week", "past week", "last seven days", "my week", "the week")) return OttoActions.run("weekly_summary", NONE)
         if (has("reset trip", "reset the trip")) return OttoActions.run("reset_trip", NONE)
         if (has("trip", "mileage", "mpg", "economy")) return OttoActions.run("trip_status", NONE)
         val d = Obd.data

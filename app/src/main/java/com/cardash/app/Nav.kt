@@ -546,10 +546,24 @@ object Nav {
         else -> "?" // not a direction this app knows: the lane picture is dropped instead of guessed
     }
 
-    /** Blocking; call from a background dispatcher. TomTom when a key is configured, else Photon. */
+    /**
+     * Blocking; call from a background dispatcher. What is typed or said is looked up in both place sources, because
+     * each one is missing businesses the other has. The map service's matches come first, in its own order; then the
+     * OpenStreetMap ones it did not have. When what was asked for is the name of a business, the closest one of
+     * that name goes to the top.
+     */
     fun search(q: String, near: Location?): List<Place> {
-        if (key.isNotEmpty()) try { return searchTomTom(q, near, 7, true) } catch (e: Exception) { /* fall through */ }
-        return searchPhoton(q, near)
+        val a = if (key.isNotEmpty()) runCatching { searchTomTom(q, near, 7, true) }.getOrDefault(emptyList()) else emptyList()
+        val b = runCatching { searchPhoton(q, near) }.getOrDefault(emptyList())
+        return merge(q, a, b, near?.latitude, near?.longitude)
+    }
+
+    /** Pure, so it is tested on the PC: [a] then whatever of [b] is not the same spot, the closest of the asked-for name first. */
+    fun merge(q: String, a: List<Place>, b: List<Place>, lat: Double?, lon: Double?): List<Place> {
+        val all = ArrayList(a)
+        for (x in b) if (all.none { haversine(it.lat, it.lon, x.lat, x.lon) < 120 }) all += x
+        val best = if (lat != null && lon != null) nearestNamed(q, all.filter { haversine(lat, lon, it.lat, it.lon) < 50_000 }, lat, lon) else null
+        return (listOfNotNull(best) + all.filter { it !== best }).take(8)
     }
 
     /** Blocking. Places around [near] from both place sources, for picking the closest one of a name. */

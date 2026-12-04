@@ -121,6 +121,10 @@ object DriveLog {
         for (f in real) { if (total <= CAP_BYTES) break; total -= f.length(); f.delete() }
     }
 
+    /** The recorded drive files for a vehicle that were written to since [sinceMs], oldest first. */
+    fun files(carId: String, sinceMs: Long): List<File> =
+        dir?.listFiles { f -> f.name.startsWith("$carId-") && f.name.endsWith(".csv") && f.lastModified() >= sinceMs }?.sortedBy { it.name } ?: emptyList()
+
     /** Recorded drives for a vehicle (not the made-up ones): how many and how many bytes. */
     fun stored(carId: String): Pair<Int, Long> {
         val fs = dir?.listFiles { f -> f.name.startsWith("$carId-") && f.name.endsWith(".csv") } ?: return 0 to 0L
