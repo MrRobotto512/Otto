@@ -45,6 +45,9 @@ object Tires {
 }
 
 object Moments {
+    /** A moment from somewhere other than the body computer (a fill-up, say), shown the same way. */
+    var note by mutableStateOf<Moment?>(null)
+
     private val HIGH = Color(0xFF7FB2FF)
 
     /** The most important difference between two readings of the body computer, or null when nothing worth showing changed. */
@@ -74,6 +77,7 @@ fun MomentLayer(modifier: Modifier) {
             else if (b != null) { last?.let { old -> Moments.diff(old, b)?.let { shown = it } }; last = b }
         }
     }
+    LaunchedEffect(Moments.note) { Moments.note?.let { shown = it } }
     LaunchedEffect(shown) { if (shown != null) { delay(4500); shown = null } }
     // a door open on the move: three seconds above walking pace
     LaunchedEffect(Unit) {

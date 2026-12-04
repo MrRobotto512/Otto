@@ -14,12 +14,16 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +54,11 @@ import kotlin.math.roundToInt
 /** One drive, summarised. A figure is null when that drive did not give enough good samples for it. */
 class TripRec(val start: Long, val car: String) {
     var runS = 0
+    /** Fault codes the engine computer was holding during the drive. */
+    var codes = 0
+    /** Transmission events the tablet caught during the drive. */
+    var flares = 0
+    var slips = 0
     var chargeV: Float? = null
     var restV: Float? = null
     var warmC: Float? = null
@@ -60,19 +69,44 @@ class TripRec(val start: Long, val car: String) {
     var startC: Float? = null
 
     fun json() = JSONObject().apply {
-        put("start", start); put("car", car); put("runS", runS)
+        put("start", start); put("car", car); put("runS", runS); put("codes", codes); put("flares", flares); put("slips", slips)
         fun p(k: String, v: Float?) { if (v != null) put(k, v.toDouble()) }
         p("chargeV", chargeV); p("restV", restV); p("warmC", warmC); p("ltft1", ltft1); p("ltft2", ltft2); p("idleRpm", idleRpm); p("warmUpS", warmUpS); p("startC", startC)
     }
 
     companion object {
         fun from(o: JSONObject) = TripRec(o.optLong("start"), o.optString("car")).apply {
-            runS = o.optInt("runS")
+            runS = o.optInt("runS"); codes = o.optInt("codes"); flares = o.optInt("flares"); slips = o.optInt("slips")
             fun g(k: String) = if (o.has(k)) o.optDouble(k).toFloat() else null
             chargeV = g("chargeV"); restV = g("restV"); warmC = g("warmC"); ltft1 = g("ltft1"); ltft2 = g("ltft2"); idleRpm = g("idleRpm"); warmUpS = g("warmUpS"); startC = g("startC")
         }
     }
 }
+
+/** Fuel going into the tank, noticed from the gauge reading higher at the next start. */
+class Fill(val at: Long, val car: String, val fromPct: Float, val toPct: Float, val km: Double, val gal: Float, val kmPerL: Float?) {
+    fun json() = JSONObject().apply { put("at", at); put("car", car); put("from", fromPct.toDouble()); put("to", toPct.toDouble()); put("km", km); put("gal", gal.toDouble()); if (kmPerL != null) put("kmPerL", kmPerL.toDouble()) }
+    companion object {
+        fun from(o: JSONObject) = Fill(o.optLong("at"), o.optString("car"), o.optDouble("from").toFloat(), o.optDouble("to").toFloat(), o.optDouble("km"), o.optDouble("gal").toFloat(), if (o.has("kmPerL")) o.optDouble("kmPerL").toFloat() else null)
+    }
+}
+
+/** Something that happened once and would otherwise be gone at key-off: a slip, a flared shift, a warning. Kept with the readings at that moment. */
+class Event(val at: Long, val car: String, val kind: String, val title: String, val detail: String) {
+    fun json() = JSONObject().apply { put("at", at); put("car", car); put("kind", kind); put("title", title); put("detail", detail) }
+    companion object { fun from(o: JSONObject) = Event(o.optLong("at"), o.optString("car"), o.optString("kind"), o.optString("title"), o.optString("detail")) }
+}
+
+/** A service or repair the owner logged, with the tablet's distance and engine-hours counters at that moment. */
+class LogEntry(val at: Long, val car: String, val key: String, val km: Double, val engineS: Long) {
+    fun json() = JSONObject().apply { put("at", at); put("car", car); put("key", key); put("km", km); put("engineS", engineS) }
+    companion object { fun from(o: JSONObject) = LogEntry(o.optLong("at"), o.optString("car"), o.optString("key"), o.optDouble("km"), o.optLong("engineS")) }
+}
+
+/** A routine job and how long it is good for: miles, months and (where idling matters) engine hours, whichever runs out first. */
+class ServiceItem(val key: String, val name: String, val miles: Int, val months: Int, val hours: Int)
+
+class ServiceState(val used: Float?, val text: String, val by: String)
 
 /** Something the brain wants the driver to know. level: 0 keep an eye on it, 1 have it checked this week, 2 stop and deal with it. */
 class HealthNote(val level: Int, val title: String, val detail: String)
@@ -96,14 +130,28 @@ object Health {
         if (file != null) return
         file = File(ctx.filesDir, "health.json")
         runCatching {
-            val a = JSONArray(file!!.readText())
-            trips = List(a.length()) { TripRec.from(a.getJSONObject(it)) }
+            val text = file!!.readText()
+            // the first version of the file was just the list of drives
+            val o = if (text.trimStart().startsWith("[")) JSONObject().put("trips", JSONArray(text)) else JSONObject(text)
+            fun <T> list(k: String, f: (JSONObject) -> T): List<T> = o.optJSONArray(k)?.let { a -> List(a.length()) { f(a.getJSONObject(it)) } } ?: emptyList()
+            trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }
+            totalKm = o.optDouble("km", 0.0); engineS = o.optLong("engineS"); idleS = o.optLong("idleS")
+            if (o.has("lastFuel")) lastFuel = o.optDouble("lastFuel").toFloat()
         }
     }
 
     private fun save() {
         val f = file ?: return
-        runCatching { f.writeText(JSONArray().apply { trips.forEach { put(it.json()) } }.toString()) }
+        runCatching {
+            f.writeText(JSONObject().apply {
+                put("trips", JSONArray().apply { trips.forEach { put(it.json()) } })
+                put("fills", JSONArray().apply { fills.forEach { put(it.json()) } })
+                put("log", JSONArray().apply { log.forEach { put(it.json()) } })
+                put("events", JSONArray().apply { events.forEach { put(it.json()) } })
+                put("km", totalKm); put("engineS", engineS); put("idleS", idleS)
+                lastFuel?.let { put("lastFuel", it.toDouble()) }
+            }.toString())
+        }
     }
 
     // ------------------------------------------------------------ gathering a drive
@@ -128,6 +176,8 @@ object Health {
     @Synchronized
     fun feed(d: VehicleData) {
         watch(d)
+        d.fuelPct?.let { fuelSeen(it, d.speedKmh ?: 0f) }
+        if (d.milOn || d.dtcCount > 0) lastCodes = d.dtcCount.coerceAtLeast(1) else lastCodes = 0
         val now = SystemClock.elapsedRealtime()
         // three minutes without a running engine closes the drive
         if (acc != null && now - lastRunAt > 180_000) finish()
@@ -146,6 +196,11 @@ object Health {
         if (dt < 2000) return
         lastSampleAt = now
         a.runMs += minOf(dt, 5000)
+        // the tablet's own counters: distance, engine time and time spent idling
+        val step = minOf(dt, 5000) / 1000.0
+        totalKm += (d.speedKmh ?: 0f) * step / 3600.0
+        engineS += step.toLong()
+        if (d.speedKmh == 0f) idleS += step.toLong()
         val runS = a.runMs / 1000f
         // how long the engine has really been running, even if the tablet joined the drive late
         val engineS = maxOf(runS, d.runtimeS ?: 0f)
@@ -173,7 +228,8 @@ object Health {
     private fun snapshot(a: Acc) {
         val r = a.rec
         r.runS = (a.runMs / 1000).toInt()
-        if (r.runS < 300) return // too short to say anything about
+        r.codes = lastCodes
+        if (r.runS < 300) { save(); return } // too short to say anything about, but the counters are kept
         r.chargeV = median(a.volts); r.warmC = median(a.cool); r.ltft1 = median(a.l1); r.ltft2 = median(a.l2); r.idleRpm = median(a.idle)
         trips = (trips.filter { it.start != r.start } + r).takeLast(KEEP)
         save()
@@ -182,7 +238,134 @@ object Health {
     @Synchronized
     fun finish() { acc?.let { snapshot(it) }; acc = null }
 
+    // ------------------------------------------------------------ fuel, service and repairs
+
+    var fills by mutableStateOf(listOf<Fill>())
+        private set
+    var log by mutableStateOf(listOf<LogEntry>())
+        private set
+    /** Counted by this tablet while it is connected: distance, engine running time, and the part of that spent stopped. */
+    var totalKm = 0.0
+        private set
+    var engineS = 0L
+        private set
+    var idleS = 0L
+        private set
+    private var lastFuel: Float? = null
+    private var fuelChecked = false
+    private var lastCodes = 0
+
+    val SERVICE = listOf(
+        ServiceItem("oil", "Engine oil and filter", 5000, 6, 200),
+        ServiceItem("rotate", "Tire rotation", 7500, 12, 0),
+        ServiceItem("air", "Engine air filter", 30000, 36, 0),
+        ServiceItem("brake", "Brake fluid", 30000, 24, 0),
+        ServiceItem("diff", "Differential fluid", 30000, 36, 0),
+        ServiceItem("atf", "Transmission fluid", 60000, 60, 0),
+        ServiceItem("coolant", "Engine coolant", 60000, 60, 0),
+    )
+    val REPAIRS = listOf("fix-charge" to "Charging or battery", "fix-cool" to "Cooling system", "fix-fuel" to "Fuel or air mixture", "fix-spark" to "Ignition or misfire", "fix-other" to "Other repair")
+
+    /** The first steady fuel reading after a start is compared with the last one before: clearly higher means fuel went in. */
+    private fun fuelSeen(f: Float, speed: Float) {
+        if (f < 1f || f > 100f) return
+        if (!fuelChecked) {
+            if (SystemClock.elapsedRealtime() - upAt < 20_000) return // let the gauge settle
+            fuelChecked = true
+            val was = lastFuel
+            if (was != null && f - was >= (if (speed > 0f) 12f else 8f)) {
+                val car = Cars.current
+                val prev = fills.lastOrNull { it.car == car.id }
+                val usedL = prev?.let { (it.toPct - was) / 100f * car.tankGal * 3.785f }
+                val dist = prev?.let { totalKm - it.km }
+                val perL = if (usedL != null && dist != null && usedL > 8f && dist > 50) (dist / usedL).toFloat() else null
+                val fill = Fill(System.currentTimeMillis(), car.id, was, f, totalKm, (f - was) / 100f * car.tankGal, perL)
+                fills = (fills + fill).takeLast(200)
+                Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good)
+            }
+            lastFuel = f
+            save()
+        } else lastFuel = (lastFuel ?: f) * 0.9f + f * 0.1f
+    }
+
+    fun shownFills(): List<Fill> = if (Prefs.demo) demoFills else fills.filter { it.car == Cars.current.id }
+    var events by mutableStateOf(listOf<Event>())
+        private set
+
+    /** Writes a one-off event to the history straight away, so it is still there after the key is off. Never from demo data. */
+    @Synchronized
+    fun note(kind: String, title: String, detail: String) {
+        if (Prefs.demo || Obd.status == ObdStatus.DEMO) return
+        events = (events + Event(System.currentTimeMillis(), Cars.current.id, kind, title, detail)).takeLast(300)
+        acc?.rec?.let { if (kind == "flare") it.flares++ else if (kind == "slip") it.slips++ }
+        save()
+    }
+
+    fun shownEvents(): List<Event> = if (Prefs.demo) demoEvents else events.filter { it.car == Cars.current.id }
+    private val demoEvents = listOf(
+        Event(System.currentTimeMillis() - 9 * 86_400_000L, "demo", "warn", "The check-engine light just came on", "1 fault code stored · coolant 196°F · 14.1 V · 38 mph"),
+        Event(System.currentTimeMillis() - 2 * 86_400_000L, "demo", "flare", "Upshift flare, 2nd to 3rd", "Engine speed jumped about 310 rpm before the shift took hold · 30 mph · throttle 22% · 2450 rpm"),
+    )
+
+    fun shownLog(): List<LogEntry> = if (Prefs.demo) demoLog else log.filter { it.car == Cars.current.id }
+    fun km(): Double = if (Prefs.demo) 9650.0 else totalKm
+    fun hours(): Float = if (Prefs.demo) 310f else engineS / 3600f
+    fun idleShare(): Float? = if (Prefs.demo) 0.31f else if (engineS > 3600) idleS.toFloat() / engineS else null
+
+    /** The owner logging a job as done today. */
+    fun logDone(key: String) {
+        val e = LogEntry(System.currentTimeMillis(), if (Prefs.demo) "demo" else Cars.current.id, key, km(), (hours() * 3600).toLong())
+        if (Prefs.demo) demoLog = demoLog + e else { log = log + e; save() }
+    }
+
+    fun undo(e: LogEntry) { if (Prefs.demo) demoLog = demoLog - e else { log = log - e; save() } }
+
+    /** How much of a job's interval has been used since it was last logged. */
+    fun serviceState(item: ServiceItem): ServiceState {
+        val last = shownLog().lastOrNull { it.key == item.key } ?: return ServiceState(null, "Not logged yet. Log the next one to start tracking it.", "")
+        val mi = ((km() - last.km) * 0.621371).coerceAtLeast(0.0)
+        val months = (System.currentTimeMillis() - last.at) / 2_629_800_000.0
+        val hrs = (hours() - last.engineS / 3600f).coerceAtLeast(0f)
+        val parts = listOf("distance" to (mi / item.miles).toFloat(), "time" to (months / item.months).toFloat(), "engine hours" to if (item.hours > 0) hrs / item.hours else 0f)
+        val (by, used) = parts.maxByOrNull { it.second }!!
+        val since = (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", mi) else String.format(Locale.US, "%,.0f km", mi / 0.621371)) +
+            (if (months >= 1) String.format(Locale.US, ", %.0f months", months) else "") + (if (item.hours > 0) String.format(Locale.US, ", %.0f engine hours", hrs) else "")
+        val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(last.at))
+        return ServiceState(used, "Last done $day · $since ago · ${(used * 100).roundToInt()}% used, by $by", by)
+    }
+
+    /** What the health figures did across a repair: the three drives before it against the drives since. */
+    fun verdict(e: LogEntry, all: List<TripRec>): List<String> {
+        val before = all.filter { it.start < e.at }.takeLast(3)
+        val after = all.filter { it.start >= e.at }
+        if (after.size < 3) return listOf("Waiting for drives since the repair: ${after.size} of 3.")
+        if (before.isEmpty()) return listOf("No drives were recorded before this repair, so there is nothing to compare.")
+        val out = ArrayList<String>()
+        val steps = listOf(0.3f, 0.2f, 4f, 4f, 4f, 60f, 120f)
+        metrics.forEachIndexed { i, m ->
+            val b = med(before, m.get) ?: return@forEachIndexed
+            val a = med(after, m.get) ?: return@forEachIndexed
+            if (abs(a - b) >= steps[i]) out += "${m.name}: ${m.show(b)} before, ${m.show(a)} since"
+        }
+        val cb = before.maxOf { it.codes }; val ca = after.takeLast(3).maxOf { it.codes }
+        if (cb != ca || cb > 0) out += if (ca == 0) "Fault codes: $cb before, none on the last three drives" else "Fault codes: $cb before, $ca still stored"
+        if (out.isEmpty()) out += "None of the tracked figures changed across this repair."
+        return out
+    }
+
+    private var demoFills by mutableStateOf(List(4) { i ->
+        Fill(System.currentTimeMillis() - (26 - i * 7) * 86_400_000L, "demo", 18f + i, 96f, 8000.0 + i * 480, 21.5f + i * 0.3f, if (i == 0) null else 6.1f - i * 0.15f)
+    })
+    private var demoLog by mutableStateOf(listOf(
+        LogEntry(System.currentTimeMillis() - 150 * 86_400_000L, "demo", "oil", 3200.0, 150 * 3600L),
+        LogEntry(System.currentTimeMillis() - 400 * 86_400_000L, "demo", "rotate", 600.0, 20 * 3600L),
+        LogEntry(System.currentTimeMillis() - 5 * 86_400_000L, "demo", "fix-fuel", 9400.0, 300 * 3600L),
+    ))
+
     // ------------------------------------------------------------ speaking up
+
+    private var last: VehicleData? = null
+    private val KEPT = setOf("The engine is overheating", "The battery is not charging", "The check-engine light just came on")
 
     /** The note on the dashboard right now, if any. */
     var alert by mutableStateOf<HealthNote?>(null)
@@ -196,7 +379,7 @@ object Health {
 
     /** The link to the truck has just come up: a new key-on. */
     fun linkUp() {
-        upAt = SystemClock.elapsedRealtime(); briefed = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
+        upAt = SystemClock.elapsedRealtime(); briefed = false; fuelChecked = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
     }
 
     /** Takes back a warning whose cause has gone (a door that has been closed), so it can be given again. */
@@ -204,12 +387,21 @@ object Health {
 
     fun raise(n: HealthNote, spoken: String) {
         if (!told.add(n.title)) return // once per key-on
+        if (n.title in KEPT) last?.let { d ->
+            note("warn", n.title, listOfNotNull(
+                if (d.milOn || d.dtcCount > 0) "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored" else null,
+                d.coolantC?.let { if (Prefs.imperial) "coolant ${(it * 1.8f + 32).roundToInt()}°F" else "coolant ${it.roundToInt()}°C" },
+                d.voltage?.let { String.format(Locale.US, "%.1f V", it) },
+                d.speedKmh?.let { if (Prefs.imperial) "${(it * 0.621371f).roundToInt()} mph" else "${it.roundToInt()} km/h" },
+            ).joinToString(" · "))
+        }
         if ((alert?.level ?: -1) <= n.level) alert = n
         if (n.level >= 2 || Prefs.healthVoice) Tts.announce(spoken)
     }
 
     /** Looks at the live readings for things that cannot wait for a trend, and gives the start-up check once. */
     fun watch(d: VehicleData) {
+        last = d
         val now = SystemClock.elapsedRealtime()
         val running = (d.rpm ?: 0f) > 400f
         // overheating: ten seconds at or above 110°C / 230°F
@@ -321,6 +513,17 @@ object Health {
         drift({ it.ltft1 }, 6f) { now, was -> if (abs(now) < 10f) HealthNote(0, "Fuel trim on bank 1 has shifted", String.format(Locale.US, "Now %+.0f%%, normally %+.0f%% for this truck.", now, was)) else null }
         drift({ it.ltft2 }, 6f) { now, was -> if (abs(now) < 10f) HealthNote(0, "Fuel trim on bank 2 has shifted", String.format(Locale.US, "Now %+.0f%%, normally %+.0f%% for this truck.", now, was)) else null }
         drift({ it.idleRpm }, 80f) { now, was -> HealthNote(0, if (now > was) "The engine is idling faster than it used to" else "The engine is idling slower than it used to", "${now.roundToInt()} rpm warm; this truck normally idles at ${was.roundToInt()} rpm.") }
+        list.takeLast(RECENT).let { rec ->
+            val fl = rec.sumOf { it.flares }; val sl = rec.sumOf { it.slips }
+            if (fl + sl > 0) out += HealthNote(if (fl + sl >= 3) 1 else 0, "The transmission slipped or flared",
+                "$fl flared upshift${if (fl == 1) "" else "s"} and $sl slip${if (sl == 1) "" else "s"} at steady load over the last ${rec.size} drive${if (rec.size == 1) "" else "s"}. Each one is in the Logbook with the readings at that moment. Once or twice on a grade can be normal; a pattern is worth a fluid check.")
+        }
+        for (item in SERVICE) {
+            val st = serviceState(item)
+            val u = st.used ?: continue
+            if (u >= 1.1f) out += HealthNote(1, "${item.name} is overdue", st.text)
+            else if (u >= 0.9f) out += HealthNote(0, "${item.name} is due soon", st.text)
+        }
         return out.sortedByDescending { it.level }
     }
 
@@ -344,6 +547,7 @@ private val LEVEL_NAME = listOf("KEEP AN EYE ON IT", "HAVE IT CHECKED THIS WEEK"
 fun HealthPage(onClose: () -> Unit) {
     val list = Health.shown()
     val finds = Health.findings(list)
+    var tab by remember { mutableIntStateOf(0) }
     Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -361,9 +565,14 @@ fun HealthPage(onClose: () -> Unit) {
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                listOf("Trends", "Logbook").forEachIndexed { i, name ->
+                    Spacer(Modifier.width(10.dp))
+                    if (tab == i) Button({}, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
+                    else OutlinedButton({ tab = i }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
+                }
             }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tab == 1) Logbook(list) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what it has noticed
                 Column(Modifier.weight(0.42f).fillMaxHeight().panel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("WHAT IT HAS NOTICED", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
@@ -404,6 +613,94 @@ fun HealthPage(onClose: () -> Unit) {
                                 Text(if (was != null) "normally ${m.show(was)}" else if (now != null) "still learning" else "not seen yet", fontSize = 13.sp, color = Dim, maxLines = 1)
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Service due, fill-ups and repairs: the part of the history the owner acts on. */
+@Composable
+private fun ColumnScope.Logbook(trips: List<TripRec>) {
+    val log = Health.shownLog()
+    val fills = Health.shownFills()
+    var confirm by remember { mutableStateOf<String?>(null) }
+    fun date(t: Long) = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(t))
+    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // ---- routine service
+        Column(Modifier.weight(0.52f).fillMaxHeight().panel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            val km = Health.km()
+            Text(
+                "SERVICE  ·  this tablet has counted " + (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", km * 0.621371) else String.format(Locale.US, "%,.0f km", km)) +
+                    String.format(Locale.US, " and %.0f engine hours", Health.hours()) + (Health.idleShare()?.let { " (${(it * 100).roundToInt()}% of them stopped)" } ?: ""),
+                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim,
+            )
+            Health.SERVICE.forEach { item ->
+                val st = Health.serviceState(item)
+                val c = when { st.used == null -> Dim; st.used >= 1.1f -> Bad; st.used >= 0.9f -> Warn; else -> Good }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(st.text, fontSize = 13.sp, lineHeight = 16.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF242B35))) {
+                            if (st.used != null) Box(Modifier.fillMaxWidth(st.used.coerceIn(0.02f, 1f)).fillMaxHeight().background(c))
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    if (confirm == item.key) Button({ Health.logDone(item.key); confirm = null }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Confirm", fontSize = 15.sp) }
+                    else OutlinedButton({ confirm = item.key }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Done today", fontSize = 15.sp) }
+                }
+            }
+            Text("The truck cannot sense a fluid change, so each one is logged here with two taps. The intervals are general ones, not Nissan's published schedule. Distance and engine hours are only counted while this tablet is connected.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
+        }
+        Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ---- one-off events
+            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ev = Health.shownEvents()
+                Text("EVENTS  ·  saved the moment they happen, kept after the key is off", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                if (ev.isEmpty()) Text("Nothing yet. A transmission slip or flared shift, overheating, a charging fault or the check-engine light coming on is written here with the readings at that moment.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+                ev.takeLast(8).reversed().forEach { e ->
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (e.kind == "warn") Warn else Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(fmt.format(java.util.Date(e.at)), fontSize = 13.sp, color = Dim)
+                        }
+                        Text(e.detail, fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
+                    }
+                }
+            }
+            // ---- fill-ups
+            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("FUEL  ·  noticed by itself", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                if (fills.isEmpty()) Text("A fill-up is logged when the gauge reads clearly higher at the next start. Economy per tank appears from the second one.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                fills.takeLast(5).reversed().forEach { f ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(date(f.at), fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(String.format(Locale.US, "+%.0f gal", f.gal), fontSize = 16.sp, color = Color(0xFFCDD3DB))
+                        Text(
+                            f.kmPerL?.let { if (Prefs.imperial) String.format(Locale.US, "%.1f mpg", it * 2.352f) else String.format(Locale.US, "%.1f L/100km", 100f / it) } ?: "—",
+                            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(120.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        )
+                    }
+                }
+            }
+            // ---- repairs
+            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("REPAIRS  ·  log one, and the drives after it are compared with the drives before", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Health.REPAIRS.chunked(2).forEach { line ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        line.forEach { (key, name) ->
+                            if (confirm == key) Button({ Health.logDone(key); confirm = null }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("Log today?", fontSize = 14.sp) }
+                            else OutlinedButton({ confirm = key }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(name, fontSize = 14.sp, maxLines = 1) }
+                        }
+                    }
+                }
+                log.filter { it.key.startsWith("fix-") }.takeLast(4).reversed().forEach { e ->
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x12FFFFFF)).padding(10.dp)) {
+                        Text("${Health.REPAIRS.firstOrNull { it.first == e.key }?.second ?: "Repair"}  ·  ${date(e.at)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Health.verdict(e, trips).forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFFCDD3DB)) }
                     }
                 }
             }

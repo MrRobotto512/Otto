@@ -211,7 +211,12 @@ object Trans {
                 }
             }
         }
-        if (steady && v > 50f && gear >= 2 && x > 1.12f) { if (++slipRun == 6) steadySlip++ } else slipRun = 0
+        if (steady && v > 50f && gear >= 2 && x > 1.12f) {
+            if (++slipRun == 6) {
+                steadySlip++
+                Health.note("slip", "Transmission slip at steady load, ${ordinal(gear)} gear", "Engine ran ${((x - 1f) * 100).toInt()}% above the locked speed for 3 s · ${spd(v)} · throttle ${thr.toInt()}% · ${rpm.toInt()} rpm")
+            }
+        } else slipRun = 0
     }
 
     private fun shifted(from: Int, to: Int, e: FloatArray, t: Long) {
@@ -230,6 +235,7 @@ object Trans {
         }
         val last = before.lastOrNull()
         shifts = (listOf(Shift(System.currentTimeMillis(), from, to, last?.rpm?.toInt() ?: 0, last?.thr?.toInt() ?: 0, flare)) + shifts).take(6)
+        if (flare > 0 && last != null) Health.note("flare", "Upshift flare, ${ordinal(from)} to ${ordinal(to)}", "Engine speed jumped about $flare rpm before the shift took hold · ${spd(last.v)} · throttle ${last.thr.toInt()}% · ${last.rpm.toInt()} rpm")
     }
 
     /** The checks, each with what was measured. Levels as in the fault finder: 0 good, 1 marginal, 2 bad, -1 no verdict. */
@@ -292,6 +298,7 @@ object Trans {
     }
 }
 
+private fun spd(v: Float) = if (Prefs.imperial) "${(v * 0.621371f).toInt()} mph" else "${v.toInt()} km/h"
 private fun ordinal(i: Int) = when (i + 1) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${i + 1}th" }
 private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Color(0xFFD5DAE1) }
 
