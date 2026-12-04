@@ -7,6 +7,9 @@ import androidx.compose.runtime.setValue
 /** What the body computer reports. Only signals that have been matched to a recording are here. */
 data class BodyData(
     val driverDoorOpen: Boolean,
+    val passengerDoorOpen: Boolean = false,
+    val headlightsOn: Boolean = false,
+    val highBeamsOn: Boolean = false,
     val leftTurn: Boolean,
     val rightTurn: Boolean,
     val fanOn: Boolean,
@@ -17,8 +20,8 @@ data class BodyData(
     val learned: Map<String, Boolean> = emptyMap(),
 ) {
     /** Everything known to be open right now. */
-    val open: List<String> get() = (if (driverDoorOpen) listOf("Driver door") else emptyList()) + Can.OPENABLE.filter { learned[it] == true }
-    val lit: List<String> get() = Can.LAMPS.filter { learned[it] == true }
+    val open: List<String> get() = (listOfNotNull("Driver door".takeIf { driverDoorOpen }, "Passenger door".takeIf { passengerDoorOpen }) + Can.OPENABLE.filter { learned[it] == true }).distinct()
+    val lit: List<String> get() = (listOfNotNull("Headlights".takeIf { headlightsOn }, "High beams".takeIf { highBeamsOn }) + Can.LAMPS.filter { learned[it] == true }).distinct()
 }
 
 /**
@@ -53,6 +56,10 @@ object Body {
         if (b.size < 45) return null
         return BodyData(
             driverDoorOpen = b[4] and 0x20 != 0,
+            // from bus-recorder logs made on the truck, 2026-12-03
+            passengerDoorOpen = b[4] and 0x10 != 0,
+            headlightsOn = b[38] and 0x01 != 0,
+            highBeamsOn = b[38] and 0x02 != 0,
             leftTurn = b[2] and 0x10 != 0,
             rightTurn = b[2] and 0x20 != 0,
             fanOn = b[44] and 0x40 != 0,

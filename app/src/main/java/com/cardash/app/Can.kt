@@ -147,6 +147,8 @@ object Can {
 
     fun stop() {
         job?.cancel()
+        // stopped part-way through an action: keep what was seen rather than throwing it away
+        current?.takeIf { phase == Phase.CAPTURING }?.let { finish(it) }
         active = false
         phase = Phase.IDLE; current = null; countdown = 0
         status = if (frames > 0) "Stopped. $frames readings saved." else "Not recording"
@@ -163,18 +165,23 @@ object Can {
         phase = Phase.CAPTURING
         job?.cancel()
         job = scope.launch {
-            for (s in 12 downTo 1) { countdown = s; status = "$label: work it three times now, two seconds each way"; delay(1000) }
+            for (s in 15 downTo 1) { countdown = s; status = "$label: work it 3 times, slowly. $s s left"; delay(1000) }
             countdown = 0
-            mark("end", label)
-            val found = analyse()
-            findings = findings + (label to found)
-            used = used - label
-            save()
+            val found = finish(label)
             status = if (found.isEmpty()) "Nothing stood out for $label. It may be reported somewhere else."
             else "$label → ${found.first()}" + if (found.size > 1) "  (+${found.size - 1} other candidates)" else ""
             current = null
             phase = Phase.READY
         }
+    }
+
+    private fun finish(label: String): List<Bit> {
+        mark("end", label)
+        val found = analyse()
+        if (found.isNotEmpty() || findings[label] == null) findings = findings + (label to found)
+        used = used - label
+        save()
+        return found
     }
 
     private fun mark(what: String, label: String) {
@@ -189,11 +196,13 @@ object Can {
         val out = ArrayList<Bit>()
         for ((id, counts) in flips) for (i in counts.indices) {
             val n = counts[i]
-            if (n !in 2..14) continue
+            if (n !in 1..14) continue
             val resting = rest[id]?.getOrNull(i / 8)?.let { (it.toInt() shr (7 - i % 8)) and 1 } ?: 0
             out += Bit(id, i / 8, 7 - i % 8, n, 1 - resting)
         }
-        out.sortedBy { kotlin.math.abs(it.flips - 6) + it.flips % 2 }.take(4)
+        // a single change ranks last; among equals the body computer first, then the lowest byte (later bytes are often copies)
+        val body = Body.REQUEST_ID.toInt(16)
+        out.sortedWith(compareBy({ if (it.flips == 1) 20 else kotlin.math.abs(it.flips - 6) + it.flips % 2 }, { if (it.id == body) 0 else 1 }, { it.id }, { it.byte }, { -it.bit })).take(4)
     }
 
     /** Moves the next candidate for [label] to the front, for when the first one does not follow the switch. */

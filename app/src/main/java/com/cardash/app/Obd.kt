@@ -456,17 +456,22 @@ object Obd {
         val src = Can.sources(Cars.current)
         val opened = HashSet<String>()
         var n = 0
+        var at: Can.Source? = null
         try {
             while (Can.active && Can.asking && src.isNotEmpty()) {
                 coroutineContext.ensureActive()
-                val s = if (n % 2 == 0 || src.size == 1) src[0] else src[1 + (n / 2) % (src.size - 1)]
+                // five reads of the first module for each read of another: switching address costs several commands
+                val s = if (n % 6 != 5 || src.size == 1) src[0] else src[1 + (n / 6) % (src.size - 1)]
                 n++
-                cmd("ATSH${s.req}"); cmd("ATCRA${s.rep}")
-                // replies span several frames, so the adapter must answer the module's flow-control request
-                cmd("ATFCSH${s.req}"); cmd("ATFCSD300000"); cmd("ATFCSM1")
+                if (s !== at) {
+                    cmd("ATSH${s.req}"); cmd("ATCRA${s.rep}")
+                    // replies span several frames, so the adapter must answer the module's flow-control request
+                    cmd("ATFCSH${s.req}"); cmd("ATFCSD300000"); cmd("ATFCSM1")
+                    at = s
+                }
                 if (opened.add(s.req)) cmd(Body.SESSION)
                 var p = Can.block(cmd(s.live, 1500), s.live)
-                if (p == null && n <= src.size * 4) { cmd(Body.SESSION); p = Can.block(cmd(s.live, 1500), s.live) }
+                if (p == null && n <= 24) { cmd(Body.SESSION); p = Can.block(cmd(s.live, 1500), s.live) }
                 if (p != null) Can.onFrame(s.id, p)
             }
         } finally {

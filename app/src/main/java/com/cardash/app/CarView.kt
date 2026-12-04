@@ -109,7 +109,7 @@ private fun CarOverview(onClose: () -> Unit) {
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     listOf(
-                        when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Driver door closed" },
+                        when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
                         if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
                         when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; else -> "Signals off" },
                     ).joinToString(" · "),
