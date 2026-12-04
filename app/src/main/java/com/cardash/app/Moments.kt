@@ -75,7 +75,12 @@ fun MomentLayer(modifier: Modifier) {
         var last: BodyData? = null
         snapshotFlow { Body.data to Obd.live }.collect { (b, live) ->
             if (!live) last = null // a new connection starts fresh: no card for what changed while the tablet was away
-            else if (b != null) { last?.let { old -> Moments.diff(old, b)?.let { shown = it } }; last = b }
+            else if (b != null) {
+                // the Vehicle page already shows every door and lamp on the drawing and in its rows, so no card over it.
+                // The door-open-on-the-move warning below is a banner, and is shown everywhere.
+                val onVehiclePage = Ui.overlay == Overlay.VEHICLE && !Ui.vehicleDiag
+                last?.let { old -> Moments.diff(old, b)?.let { if (!onVehiclePage) shown = it } }; last = b
+            }
         }
     }
     LaunchedEffect(Moments.note) { Moments.note?.let { shown = it } }
