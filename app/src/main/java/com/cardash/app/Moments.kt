@@ -60,7 +60,8 @@ object Moments {
         val dark = old.lit - new.lit.toSet()
         if (lit.isNotEmpty()) return Moment("${lit.first()} on", "", if (lit.first() == "High beams") HIGH else Color.White)
         if (dark.isNotEmpty()) return Moment("${dark.first()} off", if (new.lit.isEmpty()) "All lamps off" else new.lit.joinToString(", ") + " on", Dim)
-        if (new.acOn != old.acOn) return Moment(if (new.acOn) "A/C on" else "A/C off", "", if (new.acOn) HIGH else Dim)
+        // No card for the A/C: the body computer's A/C signal follows the compressor being asked for, which the climate
+        // control switches on and off by itself every minute or so. It is not the driver pressing the button.
         if (new.fanOn != old.fanOn) return Moment(if (new.fanOn) "Fan on" else "Fan off", "", Color.White)
         return null
     }
