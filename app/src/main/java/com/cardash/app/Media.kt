@@ -148,7 +148,8 @@ object Media {
             // So bring Pandora forward first, then send the thumb once its screen is up.
             Apps.launch(Otto.app, "com.pandora.android")
             main.postDelayed({ runCatching { controller?.transportControls?.sendCustomAction(a, a.extras) } }, 1500)
-            returnSoon(6000)
+            // back to the dashboard once the prompt has been answered, not on a timer that can beat the driver to it
+            PlayHelper.afterPandoraPrompt { returnSoon(0) }
         } else {
             controller?.transportControls?.sendCustomAction(a, a.extras)
         }

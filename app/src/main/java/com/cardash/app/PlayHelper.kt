@@ -52,6 +52,30 @@ class PlayHelper : AccessibilityService() {
     }
     override fun onInterrupt() {}
 
+    /** Whether Pandora is the app in front, as far as this helper can see. */
+    private fun pandoraInFront() = rootInActiveWindow?.packageName == PANDORA
+
+    /**
+     * Whether Pandora's "download this track?" box is up: a small window of Pandora's that mentions downloading.
+     * (Its full player screen is a far bigger window, so a "Download" button there is not taken for the box.)
+     */
+    private fun promptShowing(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName != PANDORA) return false
+        var nodes = 0
+        var mentions = false
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30 || nodes > 60) return
+            nodes++
+            if (n.text?.contains("download", ignoreCase = true) == true || n.contentDescription?.contains("download", ignoreCase = true) == true) mentions = true
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        lastLook = "$nodes parts, download ${if (mentions) "mentioned" else "not mentioned"}"
+        return mentions && nodes <= 40
+    }
+    private var lastLook = ""
+
     /**
      * The search results arrive a moment after the screen opens and YouTube Music does not announce them,
      * so look for the button a few times a second until it is there or the time is up.
@@ -91,6 +115,38 @@ class PlayHelper : AccessibilityService() {
         fun arm(ms: Long = 15000) {
             armedUntil = SystemClock.elapsedRealtime() + ms
             instance?.let { s -> s.main.postDelayed({ s.look() }, 800) }
+        }
+
+        /**
+         * A thumbs up has just been sent to Pandora, which answers with a "download this track?" box on its own
+         * screen. Calls [done] once that box has been answered. If no box is seen within 12 seconds, or one is left
+         * unanswered for a minute and a half, [done] is called anyway. If the driver has meanwhile gone to another
+         * app, nothing is done. Without the helper switched on there is only the old fixed wait.
+         */
+        fun afterPandoraPrompt(done: () -> Unit) {
+            val s = instance
+            if (s == null) { Handler(Looper.getMainLooper()).postDelayed(done, 6000); return }
+            val start = SystemClock.elapsedRealtime()
+            var seen = false
+            var gone = 0
+            fun finish(why: String) {
+                android.util.Log.i("PlayHelper", "thumbs up: $why (${s.lastLook})")
+                if (s.pandoraInFront()) done()
+            }
+            lateinit var poll: Runnable
+            poll = Runnable {
+                val t = SystemClock.elapsedRealtime() - start
+                if (s.promptShowing()) {
+                    if (!seen) android.util.Log.i("PlayHelper", "thumbs up: Pandora's box is up (${s.lastLook})")
+                    seen = true; gone = 0
+                } else if (seen && ++gone >= 2) { s.main.postDelayed({ finish("box answered") }, 400); return@Runnable }
+                when {
+                    !seen && t > 12_000 -> finish("no box seen")
+                    seen && t > 90_000 -> finish("box left unanswered")
+                    else -> s.main.postDelayed(poll, 400)
+                }
+            }
+            s.main.postDelayed(poll, 400)
         }
 
         /** True when the user has switched the helper on in Android's Accessibility settings. */
