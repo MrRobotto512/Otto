@@ -65,7 +65,12 @@ object Body {
             fanOn = b[44] and 0x40 != 0,
             acOn = b[44] and 0x20 != 0,
             lightV = b[35] * 5f / 255f,
-            learned = Can.learned(REQUEST_ID.toInt(16), b),
+            // from bus-recorder logs made on the truck, 2026-12-04: each worked several times inside its own marked window.
+            // The door switches sit side by side in one byte: 0x20 driver, 0x10 passenger, 0x08 rear right, 0x04 rear left, 0x02 tailgate.
+            learned = Can.learned(REQUEST_ID.toInt(16), b) + mapOf(
+                "Rear left door" to (b[4] and 0x04 != 0), "Rear right door" to (b[4] and 0x08 != 0), "Tailgate" to (b[4] and 0x02 != 0),
+                "Brake pedal" to (b[2] and 0x08 != 0), "Lock button" to (b[5] and 0x40 != 0), "Unlock button" to (b[5] and 0x20 != 0),
+            ),
         )
     }
 }

@@ -25,13 +25,16 @@ class Replay {
     }
 
     /** One key-on to key-off. Returns what was raised during this drive only. */
-    fun run(samples: List<VehicleData>): List<String> {
+    /** [trans] off leaves the transmission checks out: they need readings about half a second apart, as the tablet sees them live. */
+    fun run(samples: List<VehicleData>, times: List<Long>? = null, trans: Boolean = true): List<String> {
         val before = raised.size
         Health.linkUp()
-        for (d in samples) {
-            upMs += 1000; wallMs += 1000
+        for ((i, d) in samples.withIndex()) {
+            // a recorded drive is replayed at its own times: the tablet does not manage a reading every second
+            val step = if (times == null || i == 0) 1000L else (times[i] - times[i - 1]).coerceIn(1L, 600_000L)
+            upMs += step; wallMs += step
             Health.feed(d)
-            Trans.watch(d)
+            if (trans) Trans.watch(d)
         }
         Health.finish()
         // parked overnight
@@ -66,5 +69,8 @@ class Replay {
 
         /** A drive the tablet recorded. */
         fun file(f: File): List<VehicleData> = f.readLines().mapNotNull { DriveLog.parse(it)?.second }
+
+        /** The same drive with the time of each reading, in milliseconds. */
+        fun timed(f: File): List<Pair<Long, VehicleData>> = f.readLines().mapNotNull { DriveLog.parse(it) }
     }
 }

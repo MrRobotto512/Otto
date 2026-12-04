@@ -110,6 +110,18 @@ class HealthChecksTest {
         assertEquals(null, DriveLog.parse("#E 100 flare"))
     }
 
+    @Test fun `the body computer's door byte is read one switch per bit`() {
+        fun open(door: Int) = Body.decode(IntArray(45).also { it[4] = door })!!.open
+        assertEquals(listOf("Driver door"), open(0x20))
+        assertEquals(listOf("Passenger door"), open(0x10))
+        assertEquals(listOf("Rear right door"), open(0x08))
+        assertEquals(listOf("Rear left door"), open(0x04))
+        assertEquals(listOf("Tailgate"), open(0x02))
+        assertEquals(emptyList<String>(), open(0x00))
+        val b = Body.decode(IntArray(45).also { it[2] = 0x08; it[5] = 0x40 })!!
+        assertEquals(true, b.learned["Brake pedal"]); assertEquals(true, b.learned["Lock button"]); assertEquals(false, b.learned["Unlock button"])
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }
@@ -143,9 +155,12 @@ class HealthChecksTest {
             val r = Replay()
             out.append("\n$car\n")
             drives.forEach { f ->
-                val rows = Replay.file(f)
-                val got = r.run(rows)
-                out.append("  ${f.name}: ${rows.size / 60} min, raised ${if (got.isEmpty()) "nothing" else got.joinToString("; ")}\n")
+                val rows = Replay.timed(f)
+
+                val mins = if (rows.size > 1) (rows.last().first - rows.first().first) / 60_000 else 0
+                val each = if (rows.size > 1) (rows.last().first - rows.first().first) / 100 / (rows.size - 1) / 10.0 else 0.0
+                val got = r.run(rows.map { it.second }, rows.map { it.first }, trans = each <= 1.2)
+                out.append("  ${f.name}: $mins min, a reading every $each s${if (each > 1.2) " (too far apart to replay the transmission checks)" else ""}, raised ${if (got.isEmpty()) "nothing" else got.joinToString("; ")}\n")
             }
             out.append("  findings after all drives: ${r.findings().ifEmpty { listOf("none") }.joinToString("; ")}\n")
             out.append("  events: ${Health.events.joinToString("; ") { it.title }.ifEmpty { "none" }}\n")

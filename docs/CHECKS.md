@@ -34,7 +34,12 @@ real drive raised is written to `app/build/replay-report.txt`. The tests are in
 Covered by replay today: healthy truck with lowered charging voltage raises nothing; weak alternator; alternator
 failing on the road; short voltage dip; resting at 12.7 V; overheating; a hot day at 108 °C; a short sensor spike;
 check-engine light coming on; unproven limits stay notes; the warning history closing an entry.
-Not covered yet: transmission flare, slip and lock-up (need a real recorded drive), fuel fill detection, door open,
+A recorded drive is replayed at the times written in the file. The tablet manages a reading about every 2.2 seconds,
+not every second, and the transmission checks need them about half a second apart (live, they see each value as it
+arrives). So replay leaves the transmission checks out of any recording with readings more than 1.2 seconds apart,
+and says so in the report. On the drive of 2026-12-04 replay then raised exactly what the tablet raised.
+
+Not covered yet: transmission flare, slip and lock-up (recordings are too coarse, see above), fuel fill detection, door open,
 drift against the vehicle's own normal, service intervals, the Fault finder.
 
 ## 1. Live checks (while driving)
@@ -42,9 +47,9 @@ drift against the vehicle's own normal, service intervals, the Fault finder.
 | Check | Reads | Rule | Level | Saved | Proof |
 |---|---|---|---|---|---|
 | Engine overheating | Coolant temperature | 110 °C (230 °F) or more for 10 s | 2 | Event with readings | Generic +Replay |
-| Battery not charging | Battery voltage, engine running | Under 12.5 V for 2 min, after the first minute | 2 | Event with readings | Generic +Replay. Lower than the old 12.8 V after the false alarm of 2026-12-04 |
+| Battery not charging | Battery voltage, engine running | Under 12.5 V for 2 min, after the first minute | 2 | Event with readings | Generic +Replay. Lower than the old 12.8 V after the false alarm of 2026-12-04. Fired on the truck on 2026-12-04 (12.1 V, stopped, 13 minutes in); whether that was a true alarm waits on a meter at the battery |
 | Check-engine light came on | Light state from the engine computer | Off, then on, during a drive | 1 | Event with readings | Generic +Replay; the light state itself is read exactly |
-| Door open on the move | Body computer door switches, speed | Any door open above 8 km/h for 3 s | 2 | Not saved | Half: door switches decoded on the Armada; rear doors, tailgate and hood not yet recorded |
+| Door open on the move | Body computer door switches, speed | Any door open above 8 km/h for 3 s | 2 | Not saved | Half: all four doors and the tailgate decoded on the Armada from its own recordings (+Replay for the decoding); the hood has no switch found. The warning itself has not been seen on the truck |
 | Transmission slip at steady load | Engine speed against road speed | 12% above the locked speed for 3 s, steady speed and throttle, over 50 km/h, 3rd gear or higher | Event only | Event with readings | Generic. Depends on the gear table and measured top-gear ratio |
 | Upshift flare | Engine speed against road speed just before an upshift | Jump of more than 8% of locked speed with throttle steady | Event only | Event with readings | Half: one flare caught on the Armada; not yet compared with the transmission computer's own slip figure |
 
@@ -163,6 +168,12 @@ weather; watching the counters during every drive so a misfire building up is se
 
 Full recording started on 2026-12-04. Earlier drives exist only as summaries.
 
+The first real recording (2026-12-04, 27 minutes) holds a reading about every 2.2 seconds, not every second, with
+longer gaps while the bus recorder was using the adapter. Since version 2 of the file each reading also holds the
+battery voltage as the engine computer measures it (`ecuVolts`), beside the adapter's own reading at the plug
+(`voltage`), which every charging check uses and which may sit a few tenths low. Whether the Armada answers that
+request is not known yet.
+
 ## 7. Problems this list exposes
 
 1. **Almost every limit is Generic.** Only the charging idea has a maker's document behind it. Each needs either the
@@ -181,15 +192,21 @@ Full recording started on 2026-12-04. Earlier drives exist only as summaries.
    value.
 7. **Transmission page counts are lost at restart**, though the events themselves are kept.
 8. **Door-open warnings are not saved.**
+9. **Readings are 2.2 seconds apart, not one.** Found 2026-12-04. The recording is coarser than this list said, and
+   the transmission checks, which compare engine speed with road speed, work from values read at slightly different
+   moments. The reading loop needs speeding up or the checks need to allow for it.
+10. **Charging on the Armada is unresolved.** On 2026-12-04 the voltage at the plug never passed 13.1 V in 27
+    minutes and sat at 12.1 to 12.3 V for ten of them. Either the truck is undercharging or the adapter reads low.
+    The warnings stay as they are until a meter at the battery settles which.
 
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | Next vehicle |
 |---|---|---|---|
-| Drives recorded | 2 | 0 | 0 |
+| Drives recorded | 3 (1 in full) | 0 | 0 |
 | Limits from its own service manual | None | None | None |
 | Gear table for transmission checks | Yes, top gear measured | To confirm | Needs entering |
-| Body computer (doors) decoded | Front doors | Not checked | Not checked |
+| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. Not found: hood, reverse. Not told apart: fog and parking lights | Not checked | Not checked |
 | Checks proven on the vehicle | Flare (half), top gear (half), doors (half) | None | None |
 
 Adding a vehicle should mean filling in one sheet: its limits with a source for each, its gear table, and which body

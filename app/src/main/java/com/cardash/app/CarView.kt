@@ -119,7 +119,7 @@ private fun CarOverview(onClose: () -> Unit) {
                 val engine = listOfNotNull(
                     if (live) (if ((d.rpm ?: 0f) > 400f) "Running" else "Key on, engine off") else null,
                     d.coolantC?.let { "Coolant ${Fmt.temp(it)}${Fmt.tempUnit}" },
-                    d.voltage?.let { "Battery ${String.format(Locale.US, "%.1f", it)} V" },
+                    d.voltage?.let { "Battery ${String.format(Locale.US, "%.1f", it)} V" + (d.ecuVolts?.let { e -> String.format(Locale.US, " (computer %.1f)", e) } ?: "") },
                     if (fault) "${d.dtcCount.coerceAtLeast(1)} fault code(s)" else null,
                 )
                 StatusRow(

@@ -464,6 +464,8 @@ private fun ColumnScope.BusPage(ctx: Context) {
     val builtIn: Map<String, Boolean?> = if (Cars.current.id == "armada") mapOf(
         "Driver door" to body?.driverDoorOpen, "Passenger door" to body?.passengerDoorOpen, "Headlights" to body?.headlightsOn,
         "High beams" to body?.highBeamsOn, "Left signal" to body?.leftTurn, "Right signal" to body?.rightTurn,
+        "Rear left door" to body?.learned?.get("Rear left door"), "Rear right door" to body?.learned?.get("Rear right door"), "Tailgate" to body?.learned?.get("Tailgate"),
+        "Brake pedal" to body?.learned?.get("Brake pedal"), "Lock button" to body?.learned?.get("Lock button"), "Unlock button" to body?.learned?.get("Unlock button"),
     ) else emptyMap()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Can.ACTIONS.chunked(4).forEach { line ->

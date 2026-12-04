@@ -40,6 +40,8 @@ data class VehicleData(
     val loadPct: Float? = null,
     val throttlePct: Float? = null,
     val voltage: Float? = null,
+    /** Battery voltage as the engine computer measures it. [voltage] is the adapter's own reading at the plug, which can sit lower. */
+    val ecuVolts: Float? = null,
     val intakeC: Float? = null,
     val ambientC: Float? = null,
     val oilC: Float? = null,
@@ -482,6 +484,7 @@ object Obd {
                 q("5C")?.let { d = d.copy(oilC = it[0] - 40f) }
                 if (Prefs.turbo) q("33")?.let { d = d.copy(baroKpa = it[0].toFloat()) }
                 Regex("(\\d+\\.\\d+)").find(cmd("ATRV"))?.let { d = d.copy(voltage = it.value.toFloat()) }
+                q("42")?.takeIf { it.size >= 2 }?.let { d = d.copy(ecuVolts = (it[0] * 256 + it[1]) / 1000f) }
             }
             if (cycle % 40 == 0) {
                 q("01")?.let { d = d.copy(milOn = it[0] and 0x80 != 0, dtcCount = it[0] and 0x7F) }

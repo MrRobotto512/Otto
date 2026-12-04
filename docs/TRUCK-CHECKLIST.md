@@ -11,13 +11,9 @@ Just drive, then put the tablet on Wi-Fi.
 
 | # | Question | Settled by |
 |---|---|---|
-| A1 | Is a drive recorded in full, once a second, with no gaps? | The recording file |
-| A2 | **Charging:** how low does the voltage go, for how long, and does it ever reach about 14 V? (12.0 V was seen at 1,700 rpm on 2026-12-04) | The recording. If it never reaches 13.8 V, or sits under 12.5 V for minutes: have the alternator and battery tested |
-| A3 | Does the Warning history get its first entry at start-up? | Logbook after the drive |
+| A2 | **Charging, with a meter:** engine running, put a multimeter across the battery posts and read the tablet's battery figure at the same moment. Once just after starting, once after ten minutes | Whether the tablet reads low, and whether the truck really charges under 13 V. Under about 13.2 V on the meter after a start: have the alternator and battery tested |
 | A4 | Does "Drives recorded in full" in the Logbook count the drive? | Logbook after the drive |
-| A5 | What does the coolant settle at once warm, and how long does warm-up take? | The recording. Sets this vehicle's own figures in place of the general ones |
-| A6 | Do the fuel trims and warm idle speed sit where the summaries say? | The recording against the drive summary |
-| A7 | Does replaying the drive on the PC raise exactly what the tablet raised? | Replay report against the Events list |
+| A8 | Any drive after 2026-12-04 | Whether the recording holds the engine computer's own voltage (`ecuVolts`), and how far it sits from the adapter's |
 
 ## B. Needs something specific to happen during a drive
 
@@ -36,8 +32,10 @@ Just drive, then put the tablet on Wi-Fi.
 | # | Do this | Settled by |
 |---|---|---|
 | C1 | Turn on headlights, rear defrost and the fan on high for a minute, then all off | The recording: a working charging system holds or raises its voltage under load |
-| C2 | Settings, Bus recorder: record while opening and closing each rear door, the tailgate and the hood, one at a time, saying which in order | Bus recording, so those doors can be decoded |
-| C3 | Bus recorder: record while switching parking lights and fog lights on and off | Bus recording |
+| C2 | Open a rear door and the tailgate with the tablet connected | The Vehicle page switches to the top view and shows the right one open |
+| C3 | Bus recorder, two separate recordings. First: headlights off, parking lights on and off three times. Second: parking lights left on, fog lights on and off three times | Bus recording. On 2026-12-04 both showed the same signal, so they could not be told apart |
+| C6 | Bus recorder: engine running, foot on the brake, move the lever from Park to Reverse and back three times, holding each for five seconds | Bus recording. On 2026-12-04 only the brake pedal showed |
+| C7 | Bus recorder: hood only, all doors shut, open and close three times | Bus recording. On 2026-12-04 nothing but the light sensor moved; the truck may have no hood switch on this computer |
 | C4 | Bus recorder: record while pressing the A/C button on and off a few times, ten seconds apart | Bus recording, so the A/C card can follow the button and not the compressor |
 | C5 | Settings, Bus recorder: run the tire read test | The saved result, to decode tire pressures |
 
@@ -60,4 +58,14 @@ Nothing has been confirmed on it. Start with section A (one ordinary drive), the
 
 ## Done
 
-Nothing yet.
+| # | Date | Result | Evidence |
+|---|---|---|---|
+| A1 | 2026-12-04 | **No.** The drive was recorded start to finish, but with a reading about every 2.2 seconds, and longer gaps while the bus recorder ran | Recording of 12:42, 721 readings in 27 minutes |
+| A2 (first form) | 2026-12-04 | Never above 13.1 V. 12.8 to 13.1 V for the first ten minutes, 12.1 to 12.3 V from minute 11 to 20 including steady 40 mph, back to 12.8 to 13.0 V after. Never reached 13.8 V. Not settled: the figure is the adapter's own. Replaced by the meter check above | Same recording |
+| A3 | 2026-12-04 | Yes: "Charging voltage is low; the alternator is not judged yet" at 12:43, closed 13:04 when "Charging is weak" took over | Warning history on the tablet |
+| A5 | 2026-12-04 | Settles at 87 to 89 °C. From 57 °C to 80 °C took about 3 minutes; a cold start has not been recorded | Same recording |
+| A6 | 2026-12-04 | Trims: bank 1 between -3 and +4%, bank 2 between 0 and +5.5%. Warm idle 612 rpm in the summary. No codes, light off | Recording and drive summary |
+| A7 | 2026-12-04 | Yes, once replay used the recording's own times: both raised "The battery is not charging" and nothing else. The transmission checks cannot be replayed at this spacing | Replay report against the Events list |
+| C2 | 2026-12-04 | Rear left door, rear right door and tailgate decoded, each inside its own marked window. Hood: not found | Bus recordings of 12:1x |
+| C3 | 2026-12-04 | Not settled: fog and parking lights moved the same signal. Redo as C3 above | Bus recordings |
+| extra | 2026-12-04 | Brake pedal, lock button and unlock button decoded. Reverse: not found | Bus recordings |
