@@ -45,6 +45,15 @@ object Gps {
     private var started = false
     private var lastGpsFix = 0L
     private var lastForTrip: Location? = null
+    private var manager: LocationManager? = null
+    private var listening: LocationListener? = null
+
+    /** Stops position updates (the truck is off and the screen is dark); [start] brings them back. */
+    fun pause() {
+        val l = listening ?: return
+        runCatching { manager?.removeUpdates(l) }
+        listening = null; started = false
+    }
 
     @SuppressLint("MissingPermission")
     fun start(ctx: Context) {
@@ -52,6 +61,7 @@ object Gps {
         if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
         val lm = ctx.applicationContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val listener = LocationListener { l -> onFix(l) }
+        manager = lm; listening = listener
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
             if (p in lm.allProviders) {
                 runCatching { lm.requestLocationUpdates(p, 1000L, 0f, listener, Looper.getMainLooper()) }

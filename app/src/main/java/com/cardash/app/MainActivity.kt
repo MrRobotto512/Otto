@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
         Gps.start(this)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 27) setTurnScreenOn(true)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideSystemBars()
 
@@ -75,7 +76,14 @@ class MainActivity : ComponentActivity() {
                     primary = Accent, onPrimary = Color.White, background = Color.Black, surface = Color(0xFF14181E),
                     onSurface = Color.White, onBackground = Color.White, surfaceVariant = Color(0xFF1C222B),
                 )
-            ) { Root() }
+            ) {
+                // with the truck off the screen is free to time out; it stays lit whenever the link is awake
+                androidx.compose.runtime.LaunchedEffect(Obd.asleep) {
+                    if (Obd.asleep) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                Root()
+            }
         }
     }
 
@@ -83,6 +91,12 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra("otto")?.let { Otto.handle(it) }
+    }
+
+    /** A touch while the link sleeps is a hint that someone is in the truck: look for it now. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && Obd.asleep) Power.wake()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onResume() {

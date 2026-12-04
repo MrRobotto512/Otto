@@ -149,6 +149,27 @@ object Obd {
 
     val live get() = status == ObdStatus.CONNECTED || status == ObdStatus.DEMO
 
+    /** The truck is off: the link is closed and only looks at the adapter now and then. See [Power]. */
+    var asleep by mutableStateOf(false)
+        private set
+    @Volatile private var reached = false
+    /** The engine computer is silent and the battery is not at charging level. */
+    private class KeyOff(msg: String) : IOException(msg)
+    private const val CHARGING_V = 13.2f
+
+    private fun sleepLink(on: Boolean) {
+        if (asleep == on) return
+        asleep = on
+        if (on) Trans.direct = false
+        Power.sleeping(on)
+    }
+    private fun volts(): Float? = Regex("(\\d+\\.\\d+)").find(cmd("ATRV"))?.value?.toFloat()
+    /** Silence from the engine computer means key off unless the alternator is plainly charging. */
+    private fun silent(msg: String): IOException {
+        val v = runCatching { volts() }.getOrNull()
+        return if (v != null && v >= CHARGING_V) IOException(msg) else KeyOff(msg)
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var socket: BluetoothSocket? = null
@@ -160,14 +181,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Power.register(ctx)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Power.register(ctx)
         if (job?.isActive != true) restart()
     }
 
@@ -191,13 +212,35 @@ object Obd {
     fun requestTransProbe() { pending += "TPROBE" }
 
     private suspend fun run(ctx: Context) {
+        var misses = 0
+        var sleptAt = 0L
         while (coroutineContext.isActive) {
-            if (Prefs.demo) { demoLoop(); continue }
+            if (Prefs.demo) { sleepLink(false); demoLoop(); continue }
             val mac = Prefs.obdMac
             if (mac == null) {
+                sleepLink(false)
                 status = ObdStatus.OFF; statusText = "No adapter"
                 delay(1000); continue
             }
+            if (asleep) {
+                status = ObdStatus.OFF; statusText = "Asleep · key off"
+                // look often just after key off, then rarely
+                val now = SystemClock.elapsedRealtime()
+                val next = now + if (now - sleptAt < 600_000) 30_000 else 150_000
+                Power.schedule(next)
+                val k = Power.kick
+                while (Power.kick == k && SystemClock.elapsedRealtime() < next) delay(500)
+                if (Power.kick == k) {
+                    // a scheduled look: only the adapter's own voltage reading, nothing is sent to the truck
+                    val v = try { openLink(ctx, mac); cmd("ATE0", 1500); volts() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                    runCatching { socket?.close() }; runCatching { ble?.close() }; ble = null; socket = null
+                    coroutineContext.ensureActive()
+                    if (v == null || v < CHARGING_V) continue
+                }
+                // otherwise something suggested the truck is on (movement, a touch, the screen, a charger): try properly
+            }
+            reached = false
+            var off = false
             try {
                 connectAndPoll(ctx, mac)
             } catch (e: CancellationException) {
@@ -208,18 +251,23 @@ object Obd {
                 coroutineContext.ensureActive()
                 status = ObdStatus.ERROR
                 statusText = e.message?.takeIf { it.length < 28 } ?: "Adapter not found"
+                if (reached) misses = 0
+                // key off, or the adapter cannot be found three times running (tablet away from the truck)
+                off = e is KeyOff || (!reached && ++misses >= 3)
             } finally {
                 runCatching { socket?.close() }; runCatching { ble?.close() }; ble = null
                 socket = null
             }
             coroutineContext.ensureActive()
             data = VehicleData(); Body.data = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
+            if (off && !asleep) { sleptAt = SystemClock.elapsedRealtime(); sleepLink(true) }
+            if (asleep) continue
             delay(4000)
         }
     }
 
     @SuppressLint("MissingPermission")
-    private suspend fun connectAndPoll(ctx: Context, mac: String) {
+    private fun openLink(ctx: Context, mac: String) {
         if (Build.VERSION.SDK_INT >= 31 &&
             ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
         ) throw IOException("Bluetooth permission needed")
@@ -227,7 +275,6 @@ object Obd {
             ?: throw IOException("No Bluetooth on this device")
         if (!adapter.isEnabled) throw IOException("Bluetooth is off")
 
-        status = ObdStatus.CONNECTING; statusText = "Connecting…"
         val dev = adapter.getRemoteDevice(mac)
         fun openClassic() {
             val s = try {
@@ -256,16 +303,22 @@ object Obd {
                 openBle()
             }
         } else openBle()
+    }
+
+    private suspend fun connectAndPoll(ctx: Context, mac: String) {
+        status = ObdStatus.CONNECTING; statusText = "Connecting…"
+        openLink(ctx, mac)
         statusText = "Reading car…"
         cmd("ATZ", 3000)
         for (c in listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATAT1", "ATSP0")) cmd(c)
         val probe = cmd("0100", 10000)
-        if (parse(probe, "4100") == null) throw IOException("Ignition off?")
+        if (parse(probe, "4100") == null) throw silent("Ignition off?")
         protocol = cmd("ATDP").trim()
         val pn = cmd("ATDPN").trim().lastOrNull() ?: '0'
         val isCan = pn in "6789ABC"
 
         status = ObdStatus.CONNECTED; statusText = "Connected"
+        reached = true; sleepLink(false)
         hist.values.forEach { it.clear() }
         runCatching { readVin() }.getOrNull()?.let { v -> if (v != vin) { vin = v; vehicleName = null; decodeVin(v) } }
         val miss = HashMap<String, Int>()
@@ -383,7 +436,7 @@ object Obd {
             var d = data
             val sp = q("0D")
             val rp = q("0C")
-            if (sp == null && rp == null) { if (++fails > 8) throw IOException("Lost vehicle data") } else fails = 0
+            if (sp == null && rp == null) { if (++fails > 8) throw silent("Lost vehicle data") } else fails = 0
             sp?.let { d = d.copy(speedKmh = it[0].toFloat()) }
             rp?.takeIf { it.size >= 2 }?.let { d = d.copy(rpm = (it[0] * 256 + it[1]) / 4f) }
             q("11")?.let { d = d.copy(throttlePct = it[0] * 100 / 255f) }
