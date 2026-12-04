@@ -46,6 +46,17 @@ object Can {
         "Headlights", "Parking lights", "High beams", "Fog lights",
         "Left signal", "Right signal", "Brake pedal", "Reverse gear",
     )
+    /**
+     * Climate controls. Recording one marks its window in the log, which is what lets the set temperatures, fan speed
+     * and mode be decoded afterwards; the bits found on the tablet are not used for anything.
+     */
+    val CLIMATE = listOf(
+        "Driver temp", "Passenger temp", "Rear climate", "Fan speed",
+        "Air mode", "A/C button", "Recirculate", "Front defrost",
+    )
+    /** Everything the recorder page offers. */
+    val ALL = ACTIONS + CLIMATE
+
     /** Learned signals the dashboard reports as "open". */
     val OPENABLE = listOf("Passenger door", "Rear left door", "Rear right door", "Tailgate", "Hood")
     val LAMPS = listOf("Headlights", "Parking lights", "High beams", "Fog lights")
@@ -168,7 +179,12 @@ object Can {
         phase = Phase.CAPTURING
         job?.cancel()
         job = scope.launch {
-            for (s in 15 downTo 1) { countdown = s; status = "$label: work it 3 times, slowly. $s s left"; delay(1000) }
+            val climate = label in CLIMATE
+            for (s in (if (climate) 30 else 15) downTo 1) {
+                countdown = s
+                status = if (climate) "$label: change it one step, wait 5 seconds, change it back, wait 5 seconds. Twice. $s s left" else "$label: work it 3 times, slowly. $s s left"
+                delay(1000)
+            }
             countdown = 0
             val found = finish(label)
             status = if (found.isEmpty()) "Nothing stood out for $label. It may be reported somewhere else."

@@ -486,7 +486,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
         "Parking lights" to body?.learned?.get("Parking lights"), "Fog lights" to body?.learned?.get("Fog lights"), "Brake pedal" to body?.learned?.get("Brake pedal"), "Lock button" to body?.learned?.get("Lock button"), "Unlock button" to body?.learned?.get("Unlock button"),
     ) else emptyMap()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Can.ACTIONS.chunked(4).forEach { line ->
+        Can.ALL.chunked(4).forEach { line ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 line.forEach { label ->
                     val found = Can.findings[label]
@@ -497,22 +497,22 @@ private fun ColumnScope.BusPage(ctx: Context) {
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
                             .background(when { mine -> Color(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() || known -> Color(0xFF13291C); else -> Card })
                             .clickable(enabled = !capturing) { sel = label; if (Can.phase == Can.Phase.READY && found.isNullOrEmpty()) Can.capture(label) }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = 2.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null || known) Color.White else Dim)
+                            Text(label, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null || known) Color.White else Dim)
                             if (on != null) Box(Modifier.size(11.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Good else Color(0x33FFFFFF)))
                         }
                         Text(
                             when {
-                                mine -> "Work it 3 times…"
+                                mine -> if (label in Can.CLIMATE) "Change, wait, change back…" else "Work it 3 times…"
                                 known -> "Already read"
                                 found == null -> "Not tried"
                                 found.isEmpty() -> "Nothing found"
                                 else -> found.first().toString() + if (label in Can.used) "  ✓" else ""
                             },
-                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = 11.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (mine) Warn else if (!found.isNullOrEmpty() || known) Good else Dim,
                         )
                     }

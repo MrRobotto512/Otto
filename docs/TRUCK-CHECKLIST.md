@@ -37,6 +37,7 @@ Just drive, then put the tablet on Wi-Fi.
 | C7 | Bus recorder: hood only, all doors shut, open and close three times | Bus recording. On 2026-12-04 nothing but the light sensor moved; the truck may have no hood switch on this computer |
 | C4 | Bus recorder: record while pressing the A/C button on and off a few times, ten seconds apart | Bus recording, so the A/C card can follow the button and not the compressor |
 | C5 | Settings, Bus recorder: run the tire read test | The saved result, to decode tire pressures |
+| C8 | **Climate zones.** Engine running, climate on, both front zones set to the same middle temperature. Settings, Bus recorder, Start, wait for "Ready". Then tap each climate button in turn (Driver temp, Passenger temp, Rear climate, Fan speed, Air mode, A/C button, Recirculate, Front defrost) and in its 30 seconds change that one control a step, wait 5 seconds, change it back, wait 5 seconds, twice. For Rear climate turn the rear knob from one end to the other. Write down the temperature each front zone showed before and after its step | Bus recording, to decode the set temperatures, fan speed and mode for the climate card. Whether the rear knob reports anything at all |
 
 ## D. Cannot be tried on purpose
 
@@ -54,6 +55,7 @@ Nothing has been confirmed on it. Start with section A (one ordinary drive), the
 | E2 | One ordinary drive | Its first recording and summary; whether its charging voltage is lowered on purpose like the Armada's |
 | E3 | Vehicle page while driving | Whether the gear shown matches the gear it is in (its gear table is unconfirmed) |
 | E4 | Open a front door with the tablet connected | Whether the door shows on the Vehicle page (its body computer is not decoded yet) |
+| E5 | **Climate zones**, as C8, using the digital rear controls for Rear climate. The recorder only listens on this truck: nothing is sent to it | Bus recording. Whether the climate settings pass the diagnostic connector at all; if not, its climate module has to be found first |
 
 ## Done
 

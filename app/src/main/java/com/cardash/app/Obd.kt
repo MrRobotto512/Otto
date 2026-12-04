@@ -651,7 +651,9 @@ object Obd {
             while (Can.active && Can.asking && src.isNotEmpty()) {
                 coroutineContext.ensureActive()
                 // five reads of the first module for each read of another: switching address costs several commands
-                val s = if (n % 6 != 5 || src.size == 1) src[0] else src[1 + (n / 6) % (src.size - 1)]
+                // while a climate control is being recorded, the climate module is read every time
+                val clim = if (Can.current in Can.CLIMATE) src.firstOrNull { it.name == "Climate" } else null
+                val s = clim ?: if (n % 6 != 5 || src.size == 1) src[0] else src[1 + (n / 6) % (src.size - 1)]
                 n++
                 if (s !== at) {
                     cmd("ATSH${s.req}"); cmd("ATCRA${s.rep}")

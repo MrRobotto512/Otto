@@ -99,8 +99,8 @@ private fun CarOverview(onClose: () -> Unit) {
                     Icons.Filled.Lightbulb, "Lights & doors",
                     if (Body.supported(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
                 )
-                StatusRow(
-                    Icons.Filled.AcUnit, "Climate",
+                ClimateCard(
+                    car,
                     listOfNotNull(
                         body?.let { if (it.acOn) "A/C compressor on" else "A/C compressor off" }, body?.let { if (it.fanOn) "Fan on" else "Fan off" },
                         Weather.tempC?.let { "Outside ${Fmt.temp(it)}${Fmt.tempUnit}" },
@@ -130,6 +130,45 @@ private fun CarOverview(onClose: () -> Unit) {
                 StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · fault finder · transmission · trip", onClick = { Ui.vehicleDiag = true })
             }
         }
+    }
+}
+
+/**
+ * Climate, as the three zones both trucks have: driver, passenger, rear. A zone shows its set temperature only when
+ * that has been read from the truck; until then it shows a dash and the card says why.
+ */
+@Composable
+private fun ColumnScope.ClimateCard(car: Car, line: String, muted: Boolean) {
+    val c = Climate.shown()
+    val demo = Obd.status == ObdStatus.DEMO
+    Column(Modifier.weight(1.9f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF14181E)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AcUnit, null, Modifier.size(28.dp), tint = if (muted) Color(0xFF4A515C) else Color(0xFFD5DAE1))
+            Spacer(Modifier.width(16.dp))
+            Text("Climate", fontSize = 19.sp, fontWeight = FontWeight.Medium, color = if (muted) Dim else Color.White)
+            Spacer(Modifier.width(12.dp))
+            Text(listOfNotNull(c?.fan?.let { "Fan $it" }, line).joinToString(" · "), fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        Row(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Zone("Driver", c?.driverC, null)
+            Zone("Passenger", c?.passengerC, null)
+            Zone("Rear", c?.rearC, Climate.rearNote(car.id))
+        }
+        Text(
+            when { demo -> "Demo mode: made-up settings"; c == null -> "Set temperatures are not read from this truck yet"; else -> "Set temperatures, as the truck reports them" },
+            fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun RowScope.Zone(name: String, setC: Float?, note: String?) {
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2129)).padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Text(name + (note?.let { "  ·  $it" } ?: ""), fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(setC?.let { "${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (setC == null) Color(0xFF4A515C) else Color.White, maxLines = 1)
     }
 }
 
