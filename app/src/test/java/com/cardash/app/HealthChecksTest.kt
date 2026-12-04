@@ -215,6 +215,11 @@ class HealthChecksTest {
         assertEquals("", Deals.asked("any deals"))
         assertEquals(null, Deals.asked("take me to dairy queen"))
         assertEquals("Tuesday: buy one Blizzard, get one for 1.99. See dq.com", Deals.clean("**Tuesday:** buy one Blizzard,\n* get one for 1.99. See [dq.com](https://x.y)"))
+        // a place is one to eat at only when the search's own labels say so
+        assertTrue(Deals.isFood(listOf("fast food", "RESTAURANT")))
+        assertTrue(Deals.isFood(listOf("ice_cream")))
+        assertTrue(!Deals.isFood(listOf("petrol station", "PETROL_STATION")))
+        assertTrue(!Deals.isFood(emptyList()))
         // a long answer stops at the end of a sentence
         val long = Deals.clean("One offer runs all week. ".repeat(40))
         assertTrue(long.length <= 420 && long.endsWith("."))

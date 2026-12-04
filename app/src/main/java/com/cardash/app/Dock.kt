@@ -255,6 +255,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                             Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
                             Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
                         }
+                        Toggle("Offer restaurant deals", "When Otto starts a route to a place to eat, he asks if you want to hear deals. They come from a web search and are not checked", Prefs.dealsAsk) { Prefs.dealsAsk = it; Prefs.save() }
                         Toggle("Running regular in the ${Cars.current.name}", "It takes ${if (Cars.current.premium) "premium" else "regular"}. Turn on while regular is in the tank, so trip costs use the regular price", !Fuel.premiumNow()) { Fuel.setGrade(!it) }
                         for (prem in listOf(false, true)) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             val now = if (prem) Prefs.gasPremium else Prefs.gasPrice

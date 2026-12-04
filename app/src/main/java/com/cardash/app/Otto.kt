@@ -249,7 +249,7 @@ object OttoActions {
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
             put(fn("reset_trip", "Zero the trip computer."))
-            put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: avoid_tolls (plan routes that stay off toll roads; applies to the next route), live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating)"), Triple("on", "boolean", "true to turn on")))
+            put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: avoid_tolls (plan routes that stay off toll roads; applies to the next route), live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating), offer_deals (ask whether to look up deals when a route to a restaurant starts)"), Triple("on", "boolean", "true to turn on")))
             put(fn("speed_limit", "The posted speed limit and street name for the road the car is on, plus the current speed."))
             put(fn("time_and_weather", "Current time, date, weather and town."))
         }
@@ -346,7 +346,7 @@ object OttoActions {
         val tolls = tollText(r)
         val fuel = Fuel.cost(r.distM, Fuel.mpgNow().first, Fuel.price())?.let { " Gas for it is about ${Fuel.money(it)} (an estimate)." } ?: ""
         val short = Cars.rangeKm()?.takeIf { Obd.live && it < r.distM / 1000 * 1.1 }?.let { " WARNING: the fuel left is estimated at about ${Fmt.dist(it * 1000)} of range, which may not cover this trip. Tell the driver." } ?: ""
-        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}. ${tripText(r)}$delayTxt $tolls$fuel$short".trim()
+        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}. ${tripText(r)}$delayTxt $tolls$fuel$short".trim() + Deals.offer(p)
     }
 
     private fun tripCost(miles: Double): String {
@@ -503,6 +503,7 @@ object OttoActions {
             "voice_guidance" -> Prefs.voice = on
             "imperial_units" -> Prefs.imperial = on
             "navigation_3d" -> Prefs.nav3d = on
+            "offer_deals" -> Prefs.dealsAsk = on
             else -> return "Unknown setting."
         }
         Prefs.save()
@@ -556,6 +557,7 @@ object LocalBrain {
         fun has(vararg w: String) = w.any { t.contains(it) }
         fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
 
+        Deals.answer(t)?.let { return it }
         Deals.asked(t)?.let { return OttoActions.run("restaurant_deals", arg("restaurant", it)) }
 
         // fuel
@@ -808,6 +810,7 @@ object Gemini {
         Use the tools to do things and to get facts about the car, the route, the music and nearby places; never invent readings or claim an action you didn't call.
         When a request clearly maps to an action, just do it and confirm briefly. Ask a short question only when you truly can't tell what the driver wants; a reply that ends in a question mark makes the microphone listen again.
         After find_nearby, mention the closest two or three by name and distance and offer to navigate. You can answer general questions too, but keep it brief because the driver is on the road.
+        When a tool result ends with a question for the driver, such as whether they want to hear deals, end your reply with that same question and nothing after it. If they then say yes, call restaurant_deals with that restaurant.
         You cannot clear trouble codes or change the car itself; for clearing codes, point the driver to the vehicle screen when parked.
     """.trimIndent()
 

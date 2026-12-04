@@ -27,6 +27,32 @@ object Deals {
         If the results show no current deals for it, say exactly: I found no current deals for it.
     """.trimIndent()
 
+    private val FOOD = listOf("restaurant", "fast food", "fast_food", "cafe", "café", "ice cream", "ice_cream", "food_court", "food court", "pizza", "sandwich", "bakery", "donut", "doughnut")
+
+    /** Whether a search result's own category labels say it is a place to eat. Pure. */
+    fun isFood(tags: List<String>) = tags.any { t -> t.lowercase().replace('-', ' ').let { l -> FOOD.any { l.contains(it) } } }
+
+    /** The restaurant Otto has just offered deals for, and when: a plain "yes" within a minute is about it. */
+    var offered: Pair<String, Long>? = null
+
+    /** The question Otto ends with when a route to a place to eat starts, or "" when it is not to be asked. */
+    fun offer(p: Place): String {
+        if (!Prefs.dealsAsk || !p.food || !Gemini.enabled) return ""
+        offered = p.name to android.os.SystemClock.elapsedRealtime()
+        return " Want to hear deals for ${p.name}?"
+    }
+
+    /** Takes the offer if what was said is a yes or a no to it; null when it is something else. */
+    suspend fun answer(said: String): String? {
+        val (name, at) = offered ?: return null
+        offered = null
+        if (android.os.SystemClock.elapsedRealtime() - at > 60_000) return null
+        val t = said.lowercase().trim(' ', '.', '!', ',')
+        if (t in setOf("yes", "yeah", "yep", "sure", "ok", "okay", "yes please", "please", "go ahead", "tell me", "sure thing")) return find(name)
+        if (t in setOf("no", "nope", "no thanks", "no thank you", "not now", "nah")) return "Okay."
+        return null
+    }
+
     /** Makes a model's answer fit to speak: no markdown marks, one line, not too long. Pure. */
     fun clean(text: String): String {
         val t = text.replace(Regex("""\[(.*?)]\(.*?\)"""), "$1").replace(Regex("""[*_#`]+"""), "").replace(Regex("""\s*\n+\s*"""), " ").replace(Regex(""" {2,}"""), " ").trim()

@@ -585,7 +585,11 @@ object Nav {
             val name = r.optJSONObject("poi")?.optString("name")?.takeIf { it.isNotBlank() } ?: addr
             val pos = r.optJSONObject("position") ?: continue
             if (name.isBlank()) continue
-            out += Place(name, if (addr == name) "" else addr, pos.getDouble("lat"), pos.getDouble("lon"))
+            val poi = r.optJSONObject("poi")
+            val tags = ArrayList<String>()
+            poi?.optJSONArray("categories")?.let { a -> for (k in 0 until a.length()) tags += a.optString(k) }
+            poi?.optJSONArray("classifications")?.let { a -> for (k in 0 until a.length()) tags += a.optJSONObject(k)?.optString("code") ?: "" }
+            out += Place(name, if (addr == name) "" else addr, pos.getDouble("lat"), pos.getDouble("lon"), Deals.isFood(tags))
         }
         return out
     }
@@ -707,7 +711,7 @@ object Nav {
             if (name.isBlank()) continue
             val detail = listOf(street.takeIf { it != name } ?: "", p.optString("city"), p.optString("state"), p.optString("country"))
                 .filter { it.isNotBlank() }.distinct().joinToString(", ")
-            out += Place(name, detail, c.getDouble(1), c.getDouble(0))
+            out += Place(name, detail, c.getDouble(1), c.getDouble(0), p.optString("osm_key") == "amenity" && Deals.isFood(listOf(p.optString("osm_value"))))
         }
         return out
     }
