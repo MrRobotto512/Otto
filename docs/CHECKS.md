@@ -42,16 +42,16 @@ all earlier drives, once there are at least 5 of them. A drive counts once the e
 | Charging is weak | Same | Typical under 13.3 V and highest under 13.8 V | 1 | Source for the idea (Nissan says the computer lowers voltage on purpose); the 13.8 V figure is Generic |
 | Charging low, not judged | Same | Typical under 13.3 V, highest not recorded yet | 0 | n/a (a holding note) |
 | Charging low, alternator working | Same | Typical under 13.3 V, highest 13.8 V or more | 0 | Generic |
-| Charging too high | Typical running voltage | Over 15.1 V | 1 | Generic. Nissan gives a control range up to 15.6 V for one model; needs this truck's figure |
-| Battery low before starting | Voltage, key on, engine off | Under 11.9 V | 1 | Generic |
+| Charging too high | Typical running voltage | Over 15.1 V | 0 (was 1) | Generic. Nissan gives a control range up to 15.6 V for one model; needs this truck's figure |
+| Battery low before starting | Voltage, key on, engine off | Under 11.9 V | 0 (was 1) | Generic |
 | Battery a little low | Same | Under 12.2 V | 0 | Generic |
-| Engine running hot | Typical coolant once warm (after 15 min) | Over 106 °C | 2 | Generic |
-| Engine never warms up | Same | Under 74 °C | 1 | Generic |
-| Fuel mixture far off | Long-term fuel trim, each bank | 20% or more either way | 1 | Generic |
+| Engine running hot | Typical coolant once warm (after 15 min) | Over 106 °C | 0 (was 2) | Generic |
+| Engine never warms up | Same | Under 74 °C | 0 (was 1) | Generic |
+| Fuel mixture far off | Long-term fuel trim, each bank | 20% or more either way | 0 (was 1) | Generic |
 | Fuel mixture drifting | Same | 10% or more either way | 0 | Generic |
 | Banks disagree | Both trims | 9 points apart, each under 10% | 0 | Generic |
 | Transmission slipped or flared | Events from section 1 | Any in the last 3 drives; 3 or more | 0; 1 | Generic |
-| Service overdue / due soon | Logbook, tablet's distance and hours | 110% / 90% of the interval used | 1 / 0 | Intervals are Generic, not from each vehicle's maintenance schedule |
+| Service overdue / due soon | Logbook, tablet's distance and hours | 110% / 90% of the interval used | 0 / 0 (overdue was 1) | Intervals are Generic, not from each vehicle's maintenance schedule |
 | Check-engine light is on | Light state at start-up | On, or codes stored | 1 | Exact reading |
 
 ## 3. Start-up checks against the vehicle's own normal
@@ -81,7 +81,7 @@ Warm-up time is recorded and shown, but nothing checks it yet.
 
 Limits shown on screen with each test: fuel trim within ±8%; air-flow at idle inside a per-engine range; rear oxygen
 sensor swing under 0.25 V; misfire counters at 0; idle swing under 100 rpm; coolant 75 °C or more after 10 min;
-oxygen sensor signal 0.1–0.9 V; **battery running 13.2 V or more**; lowest voltage in the last minute above 11 V; every
+oxygen sensor signal 0.1–0.9 V; battery running 12.5 V or more (marginal below; was 13.2 V); lowest voltage in the last minute above 11 V; every
 module answering. All Generic except the computer's own pass/fail test results (heater and leak tests), which are
 reported exactly as the computer gives them.
 
@@ -101,10 +101,12 @@ against past driving.
 
 1. **Almost every limit is Generic.** Only the charging idea has a maker's document behind it. Each needs either the
    vehicle's service-manual figure or enough recorded drives to set it from the vehicle itself.
-2. **Level 1 and 2 banners resting on Generic limits:** engine running hot, never warms up, fuel mixture far off,
-   battery low before starting, charging too high, service overdue. These can false-alarm the way charging did.
-3. **The Fault finder still calls under 13.2 V running "marginal" and under 12.8 V "bad".** This is the same mistake
-   fixed in the health check this morning, left behind in a second place.
+2. **Fixed 2026-12-04.** Six banners rested on Generic limits (engine running hot, never warms up, fuel mixture far
+   off, battery low before starting, charging too high, service overdue). All are now level 0 until proven. Still
+   banners on Generic limits by choice: the two live alarms (overheating, not charging) and three or more
+   transmission flares or slips in the last 3 drives.
+3. **Fixed 2026-12-04.** The Fault finder called under 13.2 V running "marginal" and under 12.8 V "bad". It now
+   marks only under 12.5 V, as marginal.
 4. **Two live alarms have never fired on the truck** (overheating, not charging). They can only be proven by replaying
    a made-up fault through the code.
 5. **Limits are the same for every vehicle.** Nothing is stored per vehicle except gearing, tank size and redline.

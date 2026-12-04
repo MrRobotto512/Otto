@@ -542,7 +542,8 @@ object Health {
         fun v(x: Float) = String.format(Locale.US, "%.1f V", x)
         fun t(x: Float) = Fmt.temp(x) + Fmt.tempUnit
 
-        // ---- limits that hold for any healthy engine
+        // ---- fixed limits. docs/CHECKS.md is the reference: a limit that is general practice and not yet proven for the
+        // vehicle stays at level 0 (a note and a history entry, no banner)
         recent(list) { it.chargeV }?.let { c ->
             // this truck's computer lowers the charging voltage on purpose when little power is needed, so a low typical
             // figure is only a fault when the alternator also never reaches full voltage during the drive
@@ -552,22 +553,22 @@ object Health {
                 c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
                 c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested.")
                 c < 13.3f -> out += HealthNote(0, "Charging voltage is low; the alternator is not judged yet", "Usually ${v(c)} with the engine running on recent drives. This truck lowers its charging voltage on purpose when little power is needed, so this can be normal. The highest voltage on each drive is now recorded: a working alternator reaches about 14 V. After a few more drives this note becomes either all clear or a warning. Until then, slow cranking or dimming lights mean have it tested.")
-                c > 15.1f -> out += HealthNote(1, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
+                c > 15.1f -> out += HealthNote(0, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
         recent(list) { it.restV }?.let { r ->
-            if (r < 11.9f) out += HealthNote(1, "The battery is low before starting", "${v(r)} with the engine off. It may not start the truck on a cold morning; have the battery tested.")
+            if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the engine off. It may not start the truck on a cold morning; have the battery tested.")
             else if (r < 12.2f) out += HealthNote(0, "The battery is a little low before starting", "${v(r)} with the engine off. Short trips can cause this; a battery test will tell.")
         }
         recent(list) { it.warmC }?.let { w ->
-            if (w > 106f) out += HealthNote(2, "The engine is running hot", "About ${t(w)} once warm on recent drives. Check the coolant level with the engine cold and have the cooling system looked at before a long trip.")
-            else if (w < 74f) out += HealthNote(1, "The engine never fully warms up", "It settles at about ${t(w)}. A thermostat stuck open is the usual cause; it wastes fuel and weakens the heater.")
+            if (w > 106f) out += HealthNote(0, "The engine is running hot", "About ${t(w)} once warm on recent drives. Check the coolant level with the engine cold and have the cooling system looked at before a long trip.")
+            else if (w < 74f) out += HealthNote(0, "The engine never fully warms up", "It settles at about ${t(w)}. A thermostat stuck open is the usual cause; it wastes fuel and weakens the heater.")
         }
         for ((bank, get) in listOf<Pair<Int, (TripRec) -> Float?>>(1 to { it.ltft1 }, 2 to { it.ltft2 })) {
             val f = recent(list, get) ?: continue
             val way = if (f > 0) "adding" else "removing"
             val why = if (f > 0) "An air leak, a dirty air-flow sensor or weak fuel delivery are the usual causes." else "A leaking injector, high fuel pressure or a dirty air-flow sensor are the usual causes."
-            if (abs(f) >= 20f) out += HealthNote(1, "Fuel mixture is far off on bank $bank", "The computer is $way ${abs(f).roundToInt()}% fuel to compensate; a check-engine light is likely soon. $why")
+            if (abs(f) >= 20f) out += HealthNote(0, "Fuel mixture is far off on bank $bank", "The computer is $way ${abs(f).roundToInt()}% fuel to compensate; a check-engine light is likely soon. $why")
             else if (abs(f) >= 10f) out += HealthNote(0, "Fuel mixture is drifting on bank $bank", "The computer is $way ${abs(f).roundToInt()}% fuel to compensate. $why")
         }
         val f1 = recent(list) { it.ltft1 }; val f2 = recent(list) { it.ltft2 }
@@ -594,7 +595,7 @@ object Health {
         for (item in SERVICE) {
             val st = serviceState(item)
             val u = st.used ?: continue
-            if (u >= 1.1f) out += HealthNote(1, "${item.name} is overdue", st.text)
+            if (u >= 1.1f) out += HealthNote(0, "${item.name} is overdue", st.text)
             else if (u >= 0.9f) out += HealthNote(0, "${item.name} is due soon", st.text)
         }
         return out.sortedByDescending { it.level }

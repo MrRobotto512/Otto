@@ -458,7 +458,7 @@ object Diag {
             f += Finding("$name signal", v?.let { String.format("%.2f V", it) } ?: "not reported", "0.1–0.9 V", when { v == null -> -1; v < 0.03f || v > 1.1f -> 1; else -> 0 })
         }
         val volt = d.voltage
-        f += Finding("Battery, running", volt?.let { String.format("%.1f V", it) } ?: "—", "13.2 V or more", when { volt == null -> -1; volt < 12.8f -> 2; volt < 13.2f -> 1; else -> 0 })
+        f += Finding("Battery, running", volt?.let { String.format("%.1f V", it) } ?: "—", "12.5 V or more; lowered on purpose at light load", when { volt == null -> -1; volt < 12.5f -> 1; else -> 0 })
         val failed = mine.firstOrNull { !it.pass }
         val low = code in setOf("P0031", "P0037", "P0051", "P0057")
         val high = code in setOf("P0032", "P0038", "P0052", "P0058")
