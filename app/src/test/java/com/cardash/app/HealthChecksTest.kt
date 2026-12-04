@@ -119,6 +119,8 @@ class HealthChecksTest {
         assertEquals(listOf("Tailgate"), open(0x02))
         assertEquals(emptyList<String>(), open(0x00))
         val b = Body.decode(IntArray(45).also { it[2] = 0x08; it[5] = 0x40 })!!
+        assertEquals(listOf("Parking lights"), Body.decode(IntArray(45).also { it[38] = 0x04 })!!.lit)
+        assertEquals(listOf("Headlights", "Fog lights"), Body.decode(IntArray(45).also { it[38] = 0x01; it[39] = 0x80 })!!.lit)
         assertEquals(true, b.learned["Brake pedal"]); assertEquals(true, b.learned["Lock button"]); assertEquals(false, b.learned["Unlock button"])
     }
 

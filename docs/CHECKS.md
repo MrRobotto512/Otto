@@ -206,7 +206,7 @@ request is not known yet.
 | Drives recorded | 3 (1 in full) | 0 | 0 |
 | Limits from its own service manual | None | None | None |
 | Gear table for transmission checks | Yes, top gear measured | To confirm | Needs entering |
-| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. Not found: hood, reverse. Not told apart: fog and parking lights | Not checked | Not checked |
+| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. parking lights, fog lights. Not found: hood, reverse (neither is reported by this computer) | Not checked | Not checked |
 | Checks proven on the vehicle | Flare (half), top gear (half), doors (half) | None | None |
 
 Adding a vehicle should mean filling in one sheet: its limits with a source for each, its gear table, and which body

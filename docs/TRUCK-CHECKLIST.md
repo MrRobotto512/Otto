@@ -33,7 +33,6 @@ Just drive, then put the tablet on Wi-Fi.
 |---|---|---|
 | C1 | Turn on headlights, rear defrost and the fan on high for a minute, then all off | The recording: a working charging system holds or raises its voltage under load |
 | C2 | Open a rear door and the tailgate with the tablet connected | The Vehicle page switches to the top view and shows the right one open |
-| C3 | Bus recorder, two separate recordings. Light switch at OFF to begin (not AUTO), so the headlights are off. First: parking lights on, hold five seconds, off, hold five seconds, three times. Second: parking lights left on, fog lights on and off the same way | Bus recording. On 2026-12-04 the headlights were reported on throughout, and parking then fog each gave the same one-second blip of a single signal, so neither could be decoded |
 | C6 | Bus recorder: engine running, foot on the brake, move the lever from Park to Reverse and back three times, holding each for five seconds | Bus recording. On 2026-12-04 only the brake pedal showed |
 | C7 | Bus recorder: hood only, all doors shut, open and close three times | Bus recording. On 2026-12-04 nothing but the light sensor moved; the truck may have no hood switch on this computer |
 | C4 | Bus recorder: record while pressing the A/C button on and off a few times, ten seconds apart | Bus recording, so the A/C card can follow the button and not the compressor |
@@ -67,5 +66,5 @@ Nothing has been confirmed on it. Start with section A (one ordinary drive), the
 | A6 | 2026-12-04 | Trims: bank 1 between -3 and +4%, bank 2 between 0 and +5.5%. Warm idle 612 rpm in the summary. No codes, light off | Recording and drive summary |
 | A7 | 2026-12-04 | Yes, once replay used the recording's own times: both raised "The battery is not charging" and nothing else. The transmission checks cannot be replayed at this spacing | Replay report against the Events list |
 | C2 | 2026-12-04 | Rear left door, rear right door and tailgate decoded, each inside its own marked window. Hood: not found | Bus recordings of 12:1x |
-| C3 | 2026-12-04 | Not settled: fog and parking lights moved the same signal. Redo as C3 above | Bus recordings |
+| C3 | 2026-12-04 | Parking lights and fog lights decoded from a second set of recordings: each switched three times inside its own marked window. Each was on for about a second, not five | Bus recordings of 13:51 and 13:52 |
 | extra | 2026-12-04 | Brake pedal, lock button and unlock button decoded. Reverse: not found | Bus recordings |

@@ -70,6 +70,9 @@ object Body {
             learned = Can.learned(REQUEST_ID.toInt(16), b) + mapOf(
                 "Rear left door" to (b[4] and 0x04 != 0), "Rear right door" to (b[4] and 0x08 != 0), "Tailgate" to (b[4] and 0x02 != 0),
                 "Brake pedal" to (b[2] and 0x08 != 0), "Lock button" to (b[5] and 0x40 != 0), "Unlock button" to (b[5] and 0x20 != 0),
+                // recorded again on 2026-12-04 with the switch held at each position: the parking-light bit is set with the
+                // switch at parking lights and clear again once the headlights are on; the fog bit sits beside the lamp outputs
+                "Parking lights" to (b[38] and 0x04 != 0), "Fog lights" to (b[39] and 0x80 != 0),
             ),
         )
     }
