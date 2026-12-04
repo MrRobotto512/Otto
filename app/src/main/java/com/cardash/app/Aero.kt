@@ -93,8 +93,8 @@ private fun Modifier.neonGlow(color: Color, corner: Float = 22f) = drawBehind {
 /** "Aero": 50/50 split — pitched neon map on the left, segmented tach, badges and media on the right. */
 @Composable
 fun AeroLayout(map: @Composable (Modifier) -> Unit) {
-    val d = Obd.data
-    val (kmh, _) = currentSpeed()
+    val d = Shown.data
+    val (kmh, _) = shownSpeed()
     Row(
         Modifier.fillMaxSize().background(CyCarbon)
             .drawBehind {

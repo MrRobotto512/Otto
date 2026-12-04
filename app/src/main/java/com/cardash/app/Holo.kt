@@ -277,8 +277,8 @@ private fun HoloMedia(modifier: Modifier) {
  */
 @Composable
 fun HoloLayout(map: @Composable (Modifier) -> Unit) {
-    val d = Obd.data
-    val (kmh, _) = currentSpeed()
+    val d = Shown.data
+    val (kmh, _) = shownSpeed()
     DisposableEffect(Unit) {
         MapPad.start = 14.dp; MapPad.top = 12.dp; MapPad.limitHolders++
         MapHost.decor = { HoloMapDecor() }

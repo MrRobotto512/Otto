@@ -135,6 +135,20 @@ class HealthChecksTest {
         // an address is left to the search service
         assertEquals(null, Nav.nearestNamed("100 Queen Street", listOf(other), 30.0, -97.0))
     }
+    @Test fun `a shown number glides to its reading and ends exactly on it`() {
+        var v: Float? = 30f
+        val seen = ArrayList<Float>()
+        repeat(120) { v = Shown.step(v, 60f, 1f / 60f, 0.15f, false); seen += v!! }
+        assertTrue("never overshoots", seen.all { it in 30f..60f })
+        assertTrue("always moving toward the reading", seen.zipWithNext().all { (a, b) -> b >= a })
+        assertTrue("most of the way in a third of a second", seen[20] > 53f)
+        assertEquals("exactly the reading within a second", 60f, seen[60], 0f)
+        // no reading shows no number; a first reading shows at once, or from zero at start-up
+        assertEquals(null, Shown.step(44f, null, 0.016f, 0.15f, false))
+        assertEquals(72f, Shown.step(null, 72f, 0.016f, 0.15f, false))
+        assertEquals(0f, Shown.step(null, 72f, 0.016f, 0.15f, true))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

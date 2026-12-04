@@ -29,8 +29,8 @@ import kotlin.math.roundToInt
 @Composable
 fun TrioLayout() {
     val rawMap = LocalRawMap.current
-    val d = Obd.data
-    val (kmh, _) = currentSpeed()
+    val d = Shown.data
+    val (kmh, _) = shownSpeed()
     val dim = Color(0xFF8C9199)
     // Map and music are the same size here, so there is nothing to swap.
     LaunchedEffect(Unit) { Ui.mediaFocus = false }

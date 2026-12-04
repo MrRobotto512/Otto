@@ -65,8 +65,8 @@ fun currentSpeed(): Pair<Float?, String> {
 /** "Fancy": neon cockpit — map, glowing centre tach/speedo, ring gauges and media. */
 @Composable
 fun FancyLayout(map: @Composable (Modifier) -> Unit) {
-    val d = Obd.data
-    val (kmh, src) = currentSpeed()
+    val d = Shown.data
+    val (kmh, src) = shownSpeed()
     val panel = RoundedCornerShape(24.dp)
     Row(
         Modifier.fillMaxSize()

@@ -192,8 +192,8 @@ private val GlassStrip = 84.dp
 /** The floating panels. The live map is drawn above every layout, so these are handed to it to draw on top of itself. */
 @Composable
 private fun BoxScope.GlassPanels() {
-    val d = Obd.data
-    val (kmh, source) = currentSpeed()
+    val d = Shown.data
+    val (kmh, source) = shownSpeed()
     val side = GlassSide
     val strip = GlassStrip
     run {

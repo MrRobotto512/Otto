@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
                     if (Obd.asleep) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
+                ShownDriver()
                 Root()
             }
         }

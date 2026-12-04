@@ -43,7 +43,7 @@ val Bad = Color(0xFFFF5A4D)
 /** Left-hand instrument cluster: speed, RPM ring, vehicle tiles, warnings and trip. */
 @Composable
 fun ClusterPanel(modifier: Modifier = Modifier) {
-    val d = Obd.data
+    val d = Shown.data
     val gps = Gps.loc
     val obdSpeed = if (Obd.live) d.speedKmh else null
     val gpsSpeed = gps?.takeIf { it.hasSpeed() }?.speed?.times(3.6f)

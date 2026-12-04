@@ -1,6 +1,20 @@
 package com.cardash.app
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -111,7 +125,7 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Crossfade(top, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = !top }, label = "view") { fromAbove ->
             if (fromAbove) TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
-            else Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, body) } }
+            else { val marks = marks(body); Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, marks) } } }
         }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (i in listOf(false, true)) Box(Modifier.size(if (i == top) 9.dp else 7.dp).clip(CircleShape).background(if (i == top) Color.White else Color(0xFF3A4150)))
@@ -131,12 +145,15 @@ fun TruckFromAbove(car: Car, body: BodyData?, modifier: Modifier, psi: List<Floa
         val len = minOf(maxHeight, maxWidth * art.topRatio)
         Box(Modifier.size(len / art.topRatio, len), contentAlignment = Alignment.Center) {
             // the stored picture has its front to the left; a quarter turn puts the front up and the driver on the left
+            val marks = marks(body)
             Box(Modifier.requiredSize(len, len / art.topRatio).rotate(90f)) {
-                Image(painterResource(art.topFill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(paint))
-                Image(painterResource(art.topLines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(line))
+                Box(Modifier.matchParentSize().drawIn()) {
+                    Image(painterResource(art.topFill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(paint))
+                    Image(painterResource(art.topLines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(line))
+                }
                 if (body != null || psi != null) Canvas(Modifier.matchParentSize()) {
                     if (psi != null) tires(art, psi)
-                    if (body != null) topMarks(art, body)
+                    if (body != null) topMarks(art, marks)
                 }
             }
         }
@@ -149,8 +166,10 @@ private fun Picture(lines: Int, fill: Int, ratio: Float, car: Car, modifier: Mod
     BoxWithConstraints(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         val w = minOf(maxWidth, maxHeight * ratio)
         Box(Modifier.size(w, w / ratio)) {
-            Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(car.body.copy(alpha = 0.30f)))
-            Image(painterResource(lines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(LINE))
+            Box(Modifier.matchParentSize().drawIn()) {
+                Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(car.body.copy(alpha = 0.30f)))
+                Image(painterResource(lines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(LINE))
+            }
             marks()
         }
     }
@@ -168,73 +187,134 @@ private fun DrawScope.tires(art: Art, psi: List<Float>) {
     }
 }
 
-private fun DrawScope.glow(c: Offset, color: Color, r: Float) = drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c, r), r, c)
+/**
+ * How far each door has swung and how bright each lamp is, from 0 to 1. Each follows its reading: a door takes a
+ * third of a second to swing, a lamp a quarter to come up. Nothing moves unless a reading changed.
+ */
+private class Marks(
+    val driver: State<Float>, val passenger: State<Float>, val rearLeft: State<Float>, val rearRight: State<Float>,
+    val hood: State<Float>, val tailgate: State<Float>, val lamps: State<Float>, val high: State<Float>,
+    val left: State<Float>, val right: State<Float>,
+)
 
-private fun DrawScope.sideMarks(art: Art, body: BodyData) {
-    val w = size.width; val h = size.height
-    fun p(o: Offset) = Offset(o.x * w, o.y * h)
-    val open = body.open
-    fun door(r: FloatArray, isOpen: Boolean) {
-        if (!isOpen) return
-        val o = Offset(r[0] * w, r[1] * h); val sz = Size((r[2] - r[0]) * w, (r[3] - r[1]) * h)
-        drawRoundRect(Warn.copy(alpha = 0.25f), o, sz, CornerRadius(w * 0.01f))
-        drawRoundRect(Warn, o, sz, CornerRadius(w * 0.01f), style = Stroke(w * 0.005f))
+@Composable
+private fun marks(body: BodyData?): Marks {
+    val open = body?.open ?: emptyList()
+    @Composable fun swing(on: Boolean) = animateFloatAsState(if (on) 1f else 0f, tween(340, easing = FastOutSlowInEasing), label = "swing")
+    @Composable fun lamp(on: Boolean) = animateFloatAsState(if (on) 1f else 0f, tween(260), label = "lamp")
+    return Marks(
+        swing(body?.driverDoorOpen == true), swing(body?.passengerDoorOpen == true), swing("Rear left door" in open), swing("Rear right door" in open),
+        swing("Hood" in open), swing("Tailgate" in open),
+        lamp(body?.headlightsOn == true || body?.highBeamsOn == true), lamp(body?.highBeamsOn == true),
+        blink(body?.leftTurn == true), blink(body?.rightTurn == true),
+    )
+}
+
+/**
+ * A turn signal's brightness. The signal is read every couple of seconds and the lamp itself blinks faster than
+ * that, so a signal seen on is taken as signalling for the next three seconds and blinks here at the usual pace.
+ */
+@Composable
+private fun blink(on: Boolean): State<Float> {
+    var until by remember { mutableLongStateOf(0L) }
+    var active by remember { mutableStateOf(false) }
+    LaunchedEffect(on) {
+        if (on) { until = Long.MAX_VALUE; active = true } else if (active) { delay(3000); active = false }
     }
-    door(art.frontDoor, body.driverDoorOpen)
-    door(art.rearDoor, "Rear left door" in open)
-    if ("Hood" in open) drawLine(Warn, p(art.hood.first), p(art.hood.second), w * 0.010f, cap = StrokeCap.Round)
-    if ("Tailgate" in open) drawLine(Warn, p(art.tailgate.first), p(art.tailgate.second), w * 0.010f, cap = StrokeCap.Round)
-    if (body.headlightsOn || body.highBeamsOn) {
-        val c = p(art.headlamp)
-        val reach = w * (if (body.highBeamsOn) 0.30f else 0.18f)
-        val beam = Path().apply { moveTo(c.x, c.y); lineTo(c.x - reach, c.y - h * 0.10f); lineTo(c.x - reach, c.y + h * 0.22f); close() }
-        drawPath(beam, Brush.horizontalGradient(listOf(Color.Transparent, LAMP.copy(alpha = 0.40f)), c.x - reach, c.x))
-        glow(c, LAMP, w * 0.045f)
-        glow(p(art.taillamp), TAIL, w * 0.035f)
+    return if (active) rememberInfiniteTransition(label = "signal").animateFloat(1f, 0f, infiniteRepeatable(tween(350, delayMillis = 350, easing = LinearEasing), RepeatMode.Reverse), label = "blink")
+    else remember { mutableStateOf(0f) }
+}
+
+/** When the link to the vehicle comes up, the drawing is laid down from nose to tail behind a bright edge. */
+@Composable
+private fun Modifier.drawIn(): Modifier {
+    val reveal = remember { Animatable(1f) }
+    var seen by remember { mutableIntStateOf(Shown.startTick) }
+    LaunchedEffect(Shown.startTick) {
+        if (Shown.startTick != seen) { seen = Shown.startTick; reveal.snapTo(0f); reveal.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
     }
-    if (body.leftTurn) {
-        drawCircle(AMBER, w * 0.012f, p(art.headlamp) + Offset(w * 0.012f, h * 0.06f))
-        drawCircle(AMBER, w * 0.012f, p(art.taillamp) + Offset(0f, h * 0.07f))
+    return drawWithContent {
+        val f = reveal.value
+        if (f >= 1f) drawContent()
+        else {
+            clipRect(right = size.width * f) { this@drawWithContent.drawContent() }
+            val x = size.width * f
+            drawLine(Brush.verticalGradient(listOf(Color.Transparent, LAMP, Color.Transparent)), Offset(x, 0f), Offset(x, size.height), size.width * 0.006f)
+        }
     }
 }
 
-private fun DrawScope.topMarks(art: Art, body: BodyData) {
+private fun DrawScope.glow(c: Offset, color: Color, r: Float) = drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), c, r), r, c)
+
+private fun DrawScope.sideMarks(art: Art, m: Marks) {
     val w = size.width; val h = size.height
-    val open = body.open
+    fun p(o: Offset) = Offset(o.x * w, o.y * h)
+    fun door(r: FloatArray, a: Float) {
+        if (a <= 0f) return
+        val o = Offset(r[0] * w, r[1] * h); val sz = Size((r[2] - r[0]) * w, (r[3] - r[1]) * h)
+        drawRoundRect(Warn.copy(alpha = 0.25f * a), o, sz, CornerRadius(w * 0.01f))
+        drawRoundRect(Warn.copy(alpha = a), o, sz, CornerRadius(w * 0.01f), style = Stroke(w * 0.005f))
+    }
+    door(art.frontDoor, m.driver.value)
+    door(art.rearDoor, m.rearLeft.value)
+    if (m.hood.value > 0f) drawLine(Warn.copy(alpha = m.hood.value), p(art.hood.first), p(art.hood.second), w * 0.010f, cap = StrokeCap.Round)
+    if (m.tailgate.value > 0f) drawLine(Warn.copy(alpha = m.tailgate.value), p(art.tailgate.first), p(art.tailgate.second), w * 0.010f, cap = StrokeCap.Round)
+    val l = m.lamps.value
+    if (l > 0f) {
+        val c = p(art.headlamp)
+        val reach = w * (0.18f + 0.12f * m.high.value) * l
+        val beam = Path().apply { moveTo(c.x, c.y); lineTo(c.x - reach, c.y - h * 0.10f); lineTo(c.x - reach, c.y + h * 0.22f); close() }
+        drawPath(beam, Brush.horizontalGradient(listOf(Color.Transparent, LAMP.copy(alpha = 0.40f * l)), c.x - reach, c.x))
+        glow(c, LAMP.copy(alpha = l), w * 0.045f)
+        glow(p(art.taillamp), TAIL.copy(alpha = l), w * 0.035f)
+    }
+    val s = m.left.value
+    if (s > 0f) {
+        drawCircle(AMBER.copy(alpha = s), w * 0.012f, p(art.headlamp) + Offset(w * 0.012f, h * 0.06f))
+        drawCircle(AMBER.copy(alpha = s), w * 0.012f, p(art.taillamp) + Offset(0f, h * 0.07f))
+    }
+}
+
+private fun DrawScope.topMarks(art: Art, m: Marks) {
+    val w = size.width; val h = size.height
     val pass = art.topSides[0] * h; val drv = art.topSides[1] * h
     // a door swings out from its front edge
-    fun door(x0: Float, x1: Float, y: Float, out: Float, isOpen: Boolean) {
-        if (!isOpen) return
+    fun door(x0: Float, x1: Float, y: Float, out: Float, swung01: Float) {
+        if (swung01 <= 0.01f) return
         val hinge = Offset(x0 * w, y); val shut = Offset(x1 * w, y)
-        val len = (x1 - x0) * w; val a = Math.toRadians(55.0)
+        val len = (x1 - x0) * w; val a = Math.toRadians(55.0 * swung01)
         val swung = Offset(hinge.x + len * cos(a).toFloat(), y + out * len * sin(a).toFloat())
         drawPath(Path().apply { moveTo(hinge.x, hinge.y); lineTo(shut.x, shut.y); lineTo(swung.x, swung.y); close() }, Warn.copy(alpha = 0.30f))
         drawLine(Warn, hinge, swung, w * 0.011f, cap = StrokeCap.Round)
     }
     val d = art.topDoors
-    door(d[0], d[1], drv, 1f, body.driverDoorOpen)
-    door(d[0], d[1], pass, -1f, body.passengerDoorOpen)
-    door(d[1], d[2], drv, 1f, "Rear left door" in open)
-    door(d[1], d[2], pass, -1f, "Rear right door" in open)
-    if ("Hood" in open) art.topHood.let { r ->
+    door(d[0], d[1], drv, 1f, m.driver.value)
+    door(d[0], d[1], pass, -1f, m.passenger.value)
+    door(d[1], d[2], drv, 1f, m.rearLeft.value)
+    door(d[1], d[2], pass, -1f, m.rearRight.value)
+    if (m.hood.value > 0f) art.topHood.let { r ->
         val o = Offset(r[0] * w, r[1] * h); val sz = Size((r[2] - r[0]) * w, (r[3] - r[1]) * h)
-        drawRoundRect(Warn.copy(alpha = 0.25f), o, sz, CornerRadius(w * 0.02f))
-        drawRoundRect(Warn, o, sz, CornerRadius(w * 0.02f), style = Stroke(w * 0.006f))
+        drawRoundRect(Warn.copy(alpha = 0.25f * m.hood.value), o, sz, CornerRadius(w * 0.02f))
+        drawRoundRect(Warn.copy(alpha = m.hood.value), o, sz, CornerRadius(w * 0.02f), style = Stroke(w * 0.006f))
     }
-    if ("Tailgate" in open) drawLine(Warn, Offset(art.topRear * w, h * 0.22f), Offset(art.topRear * w, h * 0.78f), w * 0.012f, cap = StrokeCap.Round)
+    // the tailgate lifts: its edge moves back from the body as it opens
+    if (m.tailgate.value > 0f) (art.topRear * w + w * 0.035f * m.tailgate.value).let { x -> drawLine(Warn.copy(alpha = m.tailgate.value), Offset(x, h * 0.22f), Offset(x, h * 0.78f), w * 0.012f, cap = StrokeCap.Round) }
 
     val inset = (drv - pass) * 0.10f
     val fx = art.topLampFront * w; val rx = art.topLampRear * w
-    if (body.headlightsOn || body.highBeamsOn) {
-        val reach = w * (if (body.highBeamsOn) 0.22f else 0.13f)
+    val l = m.lamps.value
+    if (l > 0f) {
+        // the beams reach out as the lamps come up, and further for high beams
+        val reach = w * (0.13f + 0.09f * m.high.value) * l
         for (y in listOf(pass + inset, drv - inset)) {
             val c = Offset(fx, y)
             val beam = Path().apply { moveTo(c.x, c.y); lineTo(c.x - reach, c.y - h * 0.16f); lineTo(c.x - reach, c.y + h * 0.16f); close() }
-            drawPath(beam, Brush.horizontalGradient(listOf(Color.Transparent, LAMP.copy(alpha = 0.40f)), c.x - reach, c.x))
-            glow(c, LAMP, w * 0.04f)
-            glow(Offset(rx, y), TAIL, w * 0.035f)
+            drawPath(beam, Brush.horizontalGradient(listOf(Color.Transparent, LAMP.copy(alpha = 0.40f * l)), c.x - reach, c.x))
+            glow(c, LAMP.copy(alpha = l), w * 0.04f)
+            glow(Offset(rx, y), TAIL.copy(alpha = l), w * 0.035f)
         }
     }
-    if (body.leftTurn) { drawCircle(AMBER, w * 0.013f, Offset(fx, drv - inset * 0.3f)); drawCircle(AMBER, w * 0.013f, Offset(rx, drv - inset * 0.3f)) }
-    if (body.rightTurn) { drawCircle(AMBER, w * 0.013f, Offset(fx, pass + inset * 0.3f)); drawCircle(AMBER, w * 0.013f, Offset(rx, pass + inset * 0.3f)) }
+    fun signal(a: Float, y: Float) { if (a > 0f) for (x in listOf(fx, rx)) { glow(Offset(x, y), AMBER.copy(alpha = a * 0.8f), w * 0.035f); drawCircle(AMBER.copy(alpha = a), w * 0.013f, Offset(x, y)) } }
+    signal(m.left.value, drv - inset * 0.3f)
+    signal(m.right.value, pass + inset * 0.3f)
 }

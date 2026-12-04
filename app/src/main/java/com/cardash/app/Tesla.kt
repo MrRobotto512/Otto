@@ -64,8 +64,8 @@ private val TeslaLight = TeslaColors(
 @Composable
 fun TeslaLayout(map: @Composable (Modifier) -> Unit) {
     val c = if (Prefs.darkMap) TeslaDark else TeslaLight
-    val d = Obd.data
-    val (kmh, src) = currentSpeed()
+    val d = Shown.data
+    val (kmh, src) = shownSpeed()
     Row(Modifier.fillMaxSize().background(c.bg)) {
         // Status column on the driver's side, map filling the rest.
         Column(Modifier.weight(0.34f).fillMaxHeight().padding(horizontal = 14.dp, vertical = 12.dp)) {
