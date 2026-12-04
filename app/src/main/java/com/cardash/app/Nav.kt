@@ -122,6 +122,11 @@ object Tts {
         if (ready && Prefs.voice) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav")
     }
 
+    /** Health announcements: queued behind whatever is being said, and not silenced by the navigation voice setting. */
+    fun announce(text: String) {
+        if (ready) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "health")
+    }
+
     /** Otto's replies: always spoken, replacing anything in progress; [onDone] runs when speech ends (or can't start). */
     fun speak(text: String, onDone: () -> Unit) {
         val engine = tts

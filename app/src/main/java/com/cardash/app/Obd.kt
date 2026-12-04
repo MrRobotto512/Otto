@@ -317,7 +317,7 @@ object Obd {
         val pn = cmd("ATDPN").trim().lastOrNull() ?: '0'
         val isCan = pn in "6789ABC"
 
-        status = ObdStatus.CONNECTED; statusText = "Connected"
+        status = ObdStatus.CONNECTED; statusText = "Connected"; Health.linkUp()
         reached = true; sleepLink(false)
         hist.values.forEach { it.clear() }
         runCatching { readVin() }.getOrNull()?.let { v -> if (v != vin) { vin = v; vehicleName = null; decodeVin(v) } }
@@ -709,7 +709,7 @@ object Obd {
     fun addGpsDistance(km: Double) { if (!live) tripKm += km }
 
     private suspend fun demoLoop() {
-        status = ObdStatus.DEMO; statusText = "Demo mode"; protocol = "Simulated data"
+        status = ObdStatus.DEMO; statusText = "Demo mode"; protocol = "Simulated data"; Health.linkUp()
         vin = null; vehicleName = Cars.current.name + " (demo)"; hist.values.forEach { it.clear() }
         var t = 0.0
         var faults = listOf("P0420", "P0171")
@@ -763,6 +763,7 @@ object Obd {
                 runtimeS = 700f + (SystemClock.elapsedRealtime() - began) / 1000f, purgePct = if (hold != null) 0f else 18f,
             )
             data = d
+            Health.watch(d)
             if (Body.supported(Cars.current)) {
                 val blink = (t * 1.5).toInt() % 2 == 0
                 Body.data = BodyData(
@@ -776,6 +777,6 @@ object Obd {
             t += 0.2
             delay(200)
         }
-        data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null
+        data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null; Health.alert = null
     }
 }

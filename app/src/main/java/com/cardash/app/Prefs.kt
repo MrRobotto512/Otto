@@ -36,6 +36,8 @@ object Prefs {
     var mapLayout by mutableIntStateOf(0)
     /** Navigator map colours: 0 = automatic by sunrise and sunset, 1 = day, 2 = night. */
     var mapMode by mutableIntStateOf(0)
+    /** Speak the start-up health check and non-urgent health notes. Urgent warnings are spoken regardless. */
+    var healthVoice by mutableStateOf(true)
     /** "Hey Otto" hands-free trigger. */
     var wake by mutableStateOf(false)
     /** 0 = Default, 1 = Modern, 2 = Fancy */
@@ -59,6 +61,7 @@ object Prefs {
         turbo = sp.getBoolean("turbo", false)
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)
+        healthVoice = sp.getBoolean("healthVoice", true)
         mapLayout = sp.getInt("mapLayout", 0).coerceIn(0, 1)
         mapMode = sp.getInt("mapMode", 0).coerceIn(0, 2)
         theme = sp.getInt("theme", 0).let { if (it in THEMES) it else 0 }
@@ -81,7 +84,7 @@ object Prefs {
         sp.edit()
             .putString("obdMac", obdMac).putString("obdName", obdName).putBoolean("obdBle", obdBle)
             .putBoolean("imperial", imperial).putBoolean("darkMap", darkMap)
-            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
+            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
             .putString("pinned", pinned.joinToString(","))
             .putString("recents", a.toString())
             .apply()

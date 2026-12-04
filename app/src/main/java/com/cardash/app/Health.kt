@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -126,6 +127,7 @@ object Health {
     /** Called with every fresh set of readings from the real truck (never with demo data). */
     @Synchronized
     fun feed(d: VehicleData) {
+        watch(d)
         val now = SystemClock.elapsedRealtime()
         // three minutes without a running engine closes the drive
         if (acc != null && now - lastRunAt > 180_000) finish()
@@ -179,6 +181,73 @@ object Health {
 
     @Synchronized
     fun finish() { acc?.let { snapshot(it) }; acc = null }
+
+    // ------------------------------------------------------------ speaking up
+
+    /** The note on the dashboard right now, if any. */
+    var alert by mutableStateOf<HealthNote?>(null)
+    private var upAt = 0L
+    private var briefed = false
+    private val told = HashSet<String>()
+    private var hotSince = 0L
+    private var lowSince = 0L
+    private var milWas: Boolean? = null
+    private var milSeenAt = 0L
+
+    /** The link to the truck has just come up: a new key-on. */
+    fun linkUp() {
+        upAt = SystemClock.elapsedRealtime(); briefed = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
+    }
+
+    private fun raise(n: HealthNote, spoken: String) {
+        if (!told.add(n.title)) return // once per key-on
+        if ((alert?.level ?: -1) <= n.level) alert = n
+        if (n.level >= 2 || Prefs.healthVoice) Tts.announce(spoken)
+    }
+
+    /** Looks at the live readings for things that cannot wait for a trend, and gives the start-up check once. */
+    fun watch(d: VehicleData) {
+        val now = SystemClock.elapsedRealtime()
+        val running = (d.rpm ?: 0f) > 400f
+        // overheating: ten seconds at or above 110°C / 230°F
+        val c = d.coolantC
+        if (c != null && c >= 110f) { if (hotSince == 0L) hotSince = now } else hotSince = 0
+        if (hotSince != 0L && now - hotSince > 10_000) raise(
+            HealthNote(2, "The engine is overheating", "Pull over when it is safe, switch the engine off and let it cool. Do not open the radiator cap while it is hot."),
+            "Warning. The engine is overheating. Pull over when it is safe and switch the engine off.",
+        )
+        // not charging: a full minute under 12.8 V with the engine running, after the first minute
+        val v = d.voltage
+        if (running && v != null && v < 12.8f && (d.runtimeS ?: 0f) > 60f) { if (lowSince == 0L) lowSince = now } else lowSince = 0
+        if (lowSince != 0L && now - lowSince > 60_000) raise(
+            HealthNote(2, "The battery is not charging", "The truck is running off the battery and will stop when it is empty. Switch off what you do not need and head somewhere safe."),
+            "Warning. The battery is not charging. The truck will only run until the battery is empty. Head somewhere safe.",
+        )
+        // the check-engine light coming on during the drive (its state is only trusted a while after the link comes up)
+        if (milSeenAt == 0L && now - upAt > 20_000) { milSeenAt = now; milWas = d.milOn }
+        else if (milSeenAt != 0L) {
+            if (milWas == false && d.milOn) raise(
+                HealthNote(1, "The check-engine light just came on", "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored. If the light is flashing or the engine runs rough, ease off and stop soon. Otherwise have it read: Fault finder can do that when parked."),
+                "The check-engine light just came on. If it is flashing or the engine runs rough, ease off and stop soon.",
+            )
+            milWas = d.milOn
+        }
+        if (!briefed && now - upAt > 12_000 && c != null) { briefed = true; brief(d) }
+    }
+
+    /** The start-up check: the most serious thing the recent drives show, or that all is well. */
+    private fun brief(d: VehicleData) {
+        val list = shown()
+        val notes = ArrayList(findings(list).filter { it.level >= 1 })
+        if (d.milOn || d.dtcCount > 0) notes += HealthNote(1, "The check-engine light is on", "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored. Fault finder can read ${if (d.dtcCount > 1) "them" else "it"} when parked.")
+        notes.sortByDescending { it.level }
+        val worst = notes.firstOrNull()
+        if (worst != null) {
+            val more = notes.size - 1
+            raise(worst, "Health check. ${worst.title}." + (if (more > 0) " And $more other thing${if (more > 1) "s" else ""} to look at." else "") +
+                if (worst.level >= 2) " Please deal with this before driving far." else " Details are on the vehicle page.")
+        } else if (list.isNotEmpty() && Prefs.healthVoice) Tts.announce("Health check: nothing unusual.")
+    }
 
     // ------------------------------------------------------------ what it has learned
 
@@ -335,6 +404,36 @@ fun HealthPage(onClose: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** The health note shown over the dashboard: what is wrong, what to do, and a way to the details. Urgent ones stay until dismissed. */
+@Composable
+fun HealthBanner(modifier: Modifier) {
+    val n = Health.alert ?: return
+    val c = LEVEL_COLOR[n.level]
+    // a note that can wait takes itself away after a while; an urgent one stays
+    androidx.compose.runtime.LaunchedEffect(n) { if (n.level < 2) { kotlinx.coroutines.delay(45_000); if (Health.alert === n) Health.alert = null } }
+    Surface(
+        modifier.padding(top = 10.dp).widthIn(max = 760.dp), shape = RoundedCornerShape(18.dp), color = Color(0xF5101319), contentColor = Color.White,
+        border = androidx.compose.foundation.BorderStroke(2.dp, c), shadowElevation = 16.dp,
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.Warning, null, Modifier.size(44.dp), tint = c)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text((if (Prefs.demo) "DEMO  ·  " else "") + LEVEL_NAME[n.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
+                Text(n.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(n.detail, fontSize = 16.sp, lineHeight = 21.sp, color = Color(0xFFCDD3DB), maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            androidx.compose.material3.OutlinedButton(
+                { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true; Health.open = true },
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+            ) { Text("Details", fontSize = 18.sp) }
+            Spacer(Modifier.width(4.dp))
+            RoundIcon(Icons.Filled.Close, "Dismiss", 60) { Health.alert = null }
         }
     }
 }

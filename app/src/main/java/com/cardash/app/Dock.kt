@@ -306,6 +306,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         }
                         Text("Picked automatically when the adapter reports the car's VIN.", fontSize = 13.sp, color = Dim)
                         Toggle("Turbocharged engine", "Show boost readouts. Leave off for non-turbo cars", Prefs.turbo) { Prefs.turbo = it; Prefs.save() }
+                        Toggle("Spoken health check", "One line at start-up, and when something needs attention. Urgent warnings are always spoken", Prefs.healthVoice) { Prefs.healthVoice = it; Prefs.save() }
                         Toggle("Demo mode", "Simulated vehicle data, no adapter needed", Prefs.demo) { Prefs.demo = it; Prefs.save(); Obd.restart(); ObdService.sync(ctx) }
                     }
                     SetTab.ADAPTER -> AdapterPage(ctx) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
