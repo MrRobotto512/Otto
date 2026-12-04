@@ -244,6 +244,7 @@ object Tts {
     fun stop() {
         callbacks.clear()
         tts?.stop()
+        CloudVoice.stop()
     }
 }
 

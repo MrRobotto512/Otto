@@ -508,7 +508,21 @@ private fun ColumnScope.BusPage(ctx: Context) {
 private fun OttoVoice() {
     androidx.compose.runtime.LaunchedEffect(Unit) { Tts.applyVoice() }
     val voices = Tts.voices
-    Text("Otto's voice", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+    if (Gemini.enabled) {
+        Toggle("Natural voice for Otto's replies", "An online voice that sounds more human. Needs a connection and adds a short pause; directions and warnings always use the built-in voice", Prefs.cloudVoice) { Prefs.cloudVoice = it; Prefs.save() }
+        if (Prefs.cloudVoice) {
+            Row(Modifier.padding(top = 2.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                CloudVoice.VOICES.forEach { (name, style) ->
+                    val on = name == Prefs.cloudVoiceName
+                    OutlinedButton({ CloudVoice.choose(name) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                        Text((if (on) "✓ " else "") + style, fontSize = 14.sp, color = if (on) Good else androidx.compose.ui.graphics.Color.Unspecified, maxLines = 1)
+                    }
+                }
+            }
+            CloudVoice.status?.let { Text(it, fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 4.dp)) }
+        }
+    }
+    Text(if (Gemini.enabled) "Built-in voice" else "Otto's voice", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
     Text(
         if (voices.isEmpty()) "No English voices were found on this tablet." else "Tap one to hear it and keep it. Women's voices are listed first.",
         fontSize = 14.sp, color = Dim,

@@ -196,14 +196,16 @@ object Otto {
                 LocalBrain.reply(text)
             }
             reply = answer
+            // the natural online voice when it can be had quickly; otherwise the built-in one, straight away
+            val sound = if (CloudVoice.usable(answer)) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CloudVoice.fetch(answer, Prefs.cloudVoiceName) } else null
             state = State.SPEAKING
             duck()
-            Tts.speak(answer) {
+            val after: () -> Unit = {
                 scope.launch {
-                    if (state != State.SPEAKING) return@launch
-                    if (answer.trimEnd().endsWith("?")) listen() else finish()
+                    if (state == State.SPEAKING) { if (answer.trimEnd().endsWith("?")) listen() else finish() }
                 }
             }
+            if (sound != null) CloudVoice.play(sound, after) else Tts.speak(answer, after)
         }
     }
 }
@@ -527,6 +529,115 @@ object LocalBrain {
         if (has("thank")) return "Any time."
         return if (Gemini.enabled) "I couldn't reach my online brain just now, and I don't have a built-in answer for that."
         else "I can handle navigation, places, music, apps, dashboard styles and vehicle checks. Open questions need a Gemini key added to the app."
+    }
+}
+
+/**
+ * Otto's replies in one of Google's natural online voices. Only the reply text is sent. Turn directions and
+ * warnings never come through here: they use the built-in voice, which needs no connection.
+ */
+object CloudVoice {
+    private const val MODEL = "gemini-3.8-flash-lite-tts"
+    /** Voice names with Google's own one-word description. These are the ones understood to be women's voices. */
+    val VOICES = listOf("Sulafat" to "Warm", "Vindemiatrix" to "Gentle", "Achernar" to "Soft", "Aoede" to "Breezy", "Kore" to "Firm", "Leda" to "Youthful")
+    class Sound(val pcm: ByteArray, val rate: Int)
+
+    var status by mutableStateOf<String?>(null)
+    private var benchedUntil = 0L
+    private var track: android.media.AudioTrack? = null
+    private var gen = 0
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main)
+
+    /** Worth trying: switched on, a key present, a reply short enough to come back quickly, and no failure in the last minute. */
+    fun usable(text: String) = Prefs.cloudVoice && Gemini.enabled && text.length in 1..400 && SystemClock.elapsedRealtime() >= benchedUntil
+
+    /** Asks for the speech and returns it, or null when it cannot be had within a few seconds. Blocking: call off the main thread. */
+    fun fetch(text: String, voice: String): Sound? {
+        val t0 = SystemClock.elapsedRealtime()
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"; c.doOutput = true
+            c.connectTimeout = 4000; c.readTimeout = 8000
+            c.setRequestProperty("Content-Type", "application/json")
+            c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY)
+            val body = JSONObject()
+                .put("model", MODEL)
+                .put("input", JSONArray().put(JSONObject().put("type", "user_input").put("content", JSONArray().put(
+                    JSONObject().put("type", "text").put("text", text)
+                        .put("annotations", JSONArray().put(JSONObject().put("type", "speech_metadata").put("style", "warm, calm and natural, like a friendly co-pilot")))
+                ))))
+                .put("response_format", JSONObject().put("type", "audio"))
+                .put("generation_config", JSONObject().put("speech_config", JSONArray().put(JSONObject().put("voice", voice))))
+            c.outputStream.use { it.write(body.toString().toByteArray()) }
+            val code = c.responseCode
+            if (code != 200) throw IOException("HTTP $code " + (c.errorStream?.bufferedReader()?.use { it.readText() }?.take(200) ?: ""))
+            val steps = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONArray("steps")
+            var data: String? = null
+            for (i in 0 until steps.length()) {
+                val s = steps.getJSONObject(i)
+                if (s.optString("type") != "model_output") continue
+                val parts = s.optJSONArray("content") ?: continue
+                for (k in 0 until parts.length()) parts.getJSONObject(k).let { if (it.optString("type") == "audio") data = it.optString("data") }
+            }
+            val raw = android.util.Base64.decode(data ?: throw IOException("no audio in the answer"), android.util.Base64.DEFAULT)
+            // a WAV file: the sample rate is in its header, the sound follows the "data" marker; anything else is taken as bare 24 kHz samples
+            var rate = 24000; var from = 0
+            if (raw.size > 44 && raw[0] == 'R'.code.toByte() && raw[1] == 'I'.code.toByte()) {
+                rate = (raw[24].toInt() and 0xFF) or ((raw[25].toInt() and 0xFF) shl 8) or ((raw[26].toInt() and 0xFF) shl 16)
+                var i = 12
+                while (i + 8 <= raw.size) {
+                    val size = (raw[i + 4].toInt() and 0xFF) or ((raw[i + 5].toInt() and 0xFF) shl 8) or ((raw[i + 6].toInt() and 0xFF) shl 16) or ((raw[i + 7].toInt() and 0xFF) shl 24)
+                    if (raw[i] == 'd'.code.toByte() && raw[i + 1] == 'a'.code.toByte() && raw[i + 2] == 't'.code.toByte() && raw[i + 3] == 'a'.code.toByte()) { from = i + 8; break }
+                    i += 8 + size.coerceAtLeast(0)
+                }
+                if (from == 0) throw IOException("sound not found in the file")
+            }
+            if (rate !in 8000..48000 || raw.size - from < 2000) throw IOException("unusable sound")
+            android.util.Log.i("Otto", "online voice: ${SystemClock.elapsedRealtime() - t0} ms for ${text.length} characters")
+            status = null
+            return Sound(raw.copyOfRange(from, raw.size), rate)
+        } catch (e: Exception) {
+            android.util.Log.w("Otto", "online voice failed: ${e.message}")
+            status = "The online voice was not available just now, so the built-in one was used."
+            benchedUntil = SystemClock.elapsedRealtime() + 60_000 // no waiting on it again for a minute
+            return null
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun play(s: Sound, onDone: () -> Unit) {
+        stop()
+        val my = ++gen
+        val t = runCatching {
+            android.media.AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(android.media.AudioFormat.Builder().setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setSampleRate(s.rate).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(s.pcm.size).build()
+                .also { it.write(s.pcm, 0, s.pcm.size); it.play() }
+        }.getOrNull()
+        if (t == null) { onDone(); return }
+        track = t
+        scope.launch {
+            delay(s.pcm.size * 1000L / (s.rate * 2) + 250)
+            if (gen == my) { stop(); onDone() }
+        }
+    }
+
+    fun stop() {
+        gen++
+        track?.let { runCatching { it.pause(); it.flush(); it.release() } }
+        track = null
+    }
+
+    /** Settings: keep this voice and say a line with it. */
+    fun choose(name: String) {
+        Prefs.cloudVoiceName = name; Prefs.save()
+        benchedUntil = 0; status = "Fetching a sample…"
+        scope.launch {
+            val s = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fetch("Hi, I'm Otto. Where would you like to go today?", name) }
+            if (s != null) play(s) {}
+        }
     }
 }
 
