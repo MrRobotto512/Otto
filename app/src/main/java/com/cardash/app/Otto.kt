@@ -293,7 +293,16 @@ object OttoActions {
         while (Nav.busy && waited < 10000) { delay(150); waited += 150 }
         val r = Nav.route
         if (r == null || r === old) return "A new route couldn't be planned just now; the earlier route is still showing."
-        return "Route planned again ${if (avoid) "avoiding" else "allowing"} toll roads, for this trip: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}. ${tollText(r)}".trim()
+        return "Route planned again ${if (avoid) "avoiding" else "allowing"} toll roads, for this trip. ${tripText(r)} ${tollText(r)}".trim()
+    }
+
+    /** Distance and time written out in full with their labels, so the two numbers cannot be swapped when read back. */
+    private fun tripText(r: Route): String {
+        val d = if (Prefs.imperial) (r.distM / 1609.344).let { if (it < 10) String.format(Locale.US, "%.1f miles", it) else "${it.roundToInt()} miles" }
+        else (r.distM / 1000).let { if (it < 10) String.format(Locale.US, "%.1f kilometres", it) else "${it.roundToInt()} kilometres" }
+        val min = (r.durS / 60).roundToInt().coerceAtLeast(1)
+        val t = if (min < 60) "$min minutes" else "${min / 60} hours ${min % 60} minutes"
+        return "DISTANCE = $d. DRIVING TIME = $t. (When telling the driver, keep each number with its own unit: $d is the distance, $t is the time.)"
     }
 
     private fun tollText(r: Route) = when {
@@ -316,9 +325,9 @@ object OttoActions {
         var waited = 0
         while (Nav.busy && waited < 10000) { delay(150); waited += 150 }
         val r = Nav.route ?: return Nav.error ?: "A route couldn't be planned."
-        val delayTxt = if (r.delayS >= 120) ", including ${Fmt.duration(r.delayS)} of traffic delay" else ""
+        val delayTxt = if (r.delayS >= 120) " The driving time includes ${(r.delayS / 60).roundToInt()} minutes of traffic delay." else ""
         val tolls = tollText(r)
-        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}$delayTxt. $tolls".trim()
+        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}. ${tripText(r)}$delayTxt $tolls".trim()
     }
 
     private suspend fun findNearby(q: String): String {

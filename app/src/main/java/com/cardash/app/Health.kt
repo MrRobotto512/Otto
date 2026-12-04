@@ -101,6 +101,23 @@ class Event(val at: Long, val car: String, val kind: String, val title: String, 
     companion object { fun from(o: JSONObject) = Event(o.optLong("at"), o.optString("car"), o.optString("kind"), o.optString("title"), o.optString("detail")) }
 }
 
+/** One stretch of time during which the health check kept reporting the same thing: when it was first and last reported,
+ *  on how many start-ups, what it said at first and what it said last, and when it stopped being reported. */
+class Warned(val car: String, val title: String, val first: Long, val firstDetail: String) {
+    var level = 0
+    var last = first
+    var count = 1
+    var detail = firstDetail
+    /** When it stopped being reported; 0 while it still is. */
+    var cleared = 0L
+    fun json() = JSONObject().apply { put("car", car); put("title", title); put("first", first); put("firstDetail", firstDetail); put("level", level); put("last", last); put("count", count); put("detail", detail); put("cleared", cleared) }
+    companion object {
+        fun from(o: JSONObject) = Warned(o.optString("car"), o.optString("title"), o.optLong("first"), o.optString("firstDetail")).apply {
+            level = o.optInt("level"); last = o.optLong("last"); count = o.optInt("count", 1); detail = o.optString("detail"); cleared = o.optLong("cleared")
+        }
+    }
+}
+
 /** A service or repair the owner logged, with the tablet's distance and engine-hours counters at that moment. */
 class LogEntry(
     val at: Long, val car: String, val key: String, val km: Double, val engineS: Long,
@@ -142,7 +159,7 @@ object Health {
             // the first version of the file was just the list of drives
             val o = if (text.trimStart().startsWith("[")) JSONObject().put("trips", JSONArray(text)) else JSONObject(text)
             fun <T> list(k: String, f: (JSONObject) -> T): List<T> = o.optJSONArray(k)?.let { a -> List(a.length()) { f(a.getJSONObject(it)) } } ?: emptyList()
-            trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }
+            trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }; warned = list("warned") { Warned.from(it) }
             totalKm = o.optDouble("km", 0.0); engineS = o.optLong("engineS"); idleS = o.optLong("idleS")
             if (o.has("lastFuel")) lastFuel = o.optDouble("lastFuel").toFloat()
         }
@@ -156,6 +173,7 @@ object Health {
                 put("fills", JSONArray().apply { fills.forEach { put(it.json()) } })
                 put("log", JSONArray().apply { log.forEach { put(it.json()) } })
                 put("events", JSONArray().apply { events.forEach { put(it.json()) } })
+                put("warned", JSONArray().apply { warned.forEach { put(it.json()) } })
                 put("km", totalKm); put("engineS", engineS); put("idleS", idleS)
                 lastFuel?.let { put("lastFuel", it.toDouble()) }
             }.toString())
@@ -309,6 +327,32 @@ object Health {
         save()
     }
 
+    /** Everything the health check has reported, one entry per stretch, so it can be looked back on long after the banner has gone. */
+    var warned by mutableStateOf(listOf<Warned>())
+        private set
+
+    /** Called once per start-up with everything the health check is reporting now. Never from demo data. */
+    @Synchronized
+    private fun keep(notes: List<HealthNote>) {
+        if (Prefs.demo || Obd.status == ObdStatus.DEMO) return
+        val now = System.currentTimeMillis(); val car = Cars.current.id
+        val list = ArrayList(warned)
+        notes.forEach { n ->
+            val open = list.lastOrNull { it.car == car && it.title == n.title && it.cleared == 0L }
+            if (open != null) { open.last = now; open.count++; open.detail = n.detail; open.level = maxOf(open.level, n.level) }
+            else list += Warned(car, n.title, now, n.detail).apply { level = n.level }
+        }
+        list.forEach { w -> if (w.car == car && w.cleared == 0L && notes.none { it.title == w.title }) w.cleared = now }
+        warned = list.takeLast(400)
+        save()
+    }
+
+    fun shownWarned(): List<Warned> = if (Prefs.demo) demoWarned else warned.filter { it.car == Cars.current.id }
+    private val demoWarned by lazy { listOf(
+        Warned("demo", "Fuel trim on bank 1 is high", System.currentTimeMillis() - 40 * 86_400_000L, "Adding 14% fuel on recent drives.").apply { level = 1; last = first + 33 * 86_400_000L; count = 41; detail = "Adding 17% fuel on recent drives."; cleared = System.currentTimeMillis() - 5 * 86_400_000L },
+        Warned("demo", "Charging is weak", System.currentTimeMillis() - 3 * 86_400_000L, "Usually 13.2 V with the engine running and never above 13.4 V on recent drives.").apply { level = 1; last = System.currentTimeMillis() - 3_600_000L; count = 6; detail = "Usually 13.1 V with the engine running and never above 13.3 V on recent drives." },
+    ) }
+
     fun shownEvents(): List<Event> = if (Prefs.demo) demoEvents else events.filter { it.car == Cars.current.id }
     private val demoEvents = listOf(
         Event(System.currentTimeMillis() - 9 * 86_400_000L, "demo", "warn", "The check-engine light just came on", "1 fault code stored · coolant 196°F · 14.1 V · 38 mph"),
@@ -454,9 +498,11 @@ object Health {
     /** The start-up check: the most serious thing the recent drives show, or that all is well. */
     private fun brief(d: VehicleData) {
         val list = shown()
-        val notes = ArrayList(findings(list).filter { it.level >= 1 })
+        val all = ArrayList(findings(list))
+        val notes = ArrayList(all.filter { it.level >= 1 })
         if (d.milOn || d.dtcCount > 0) notes += HealthNote(1, "The check-engine light is on", "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored. Fault finder can read ${if (d.dtcCount > 1) "them" else "it"} when parked.")
         notes.sortByDescending { it.level }
+        keep(all.filter { it.level == 0 } + notes) // everything reported at this start-up goes into the history
         val worst = notes.firstOrNull()
         if (worst != null) {
             val more = notes.size - 1
@@ -502,9 +548,10 @@ object Health {
             // figure is only a fault when the alternator also never reaches full voltage during the drive
             val peak = recent(list) { it.peakV }
             when {
-                peak != null && peak >= 13.8f && c <= 15.1f -> {}
+                c < 13.3f && peak != null && peak >= 13.8f -> out += HealthNote(0, "Charging runs low, and the alternator is working", "Usually ${v(c)} with the engine running, reaching ${v(peak)} on recent drives. This truck lowers its charging voltage on purpose when little power is needed. Nothing to do; noted here for whoever looks after the truck.")
                 c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
                 c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested.")
+                c < 13.3f -> out += HealthNote(0, "Charging voltage is low; the alternator is not judged yet", "Usually ${v(c)} with the engine running on recent drives. This truck lowers its charging voltage on purpose when little power is needed, so this can be normal. The highest voltage on each drive is now recorded: a working alternator reaches about 14 V. After a few more drives this note becomes either all clear or a warning. Until then, slow cranking or dimming lights mean have it tested.")
                 c > 15.1f -> out += HealthNote(1, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
@@ -732,6 +779,24 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
             Text("The truck cannot sense a fluid change, so each one is logged here with two taps, for today or an earlier date. The intervals are general ones, not Nissan's published schedule. Distance and engine hours are only counted while this tablet is connected.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
         }
         Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ---- what the health check has reported over time
+            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val ws = Health.shownWarned()
+                Text("WARNING HISTORY  ·  everything the health check has reported, kept after it stops", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                if (ws.isEmpty()) Text("Nothing yet. Each thing the health check reports at start-up is written here: when it was first and last reported, on how many start-ups, what it read at first and what it reads now, and when it stopped.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                ws.sortedByDescending { it.last }.take(12).forEach { w ->
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(w.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = LEVEL_COLOR[w.level.coerceIn(0, 2)], modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (w.cleared == 0L) "STILL REPORTED" else "STOPPED ${day.format(java.util.Date(w.cleared))}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (w.cleared == 0L) Warn else Dim)
+                        }
+                        Text("First ${day.format(java.util.Date(w.first))}  ·  last ${day.format(java.util.Date(w.last))}  ·  on ${w.count} start-up${if (w.count == 1) "" else "s"}", fontSize = 13.sp, color = Dim)
+                        if (w.firstDetail != w.detail) Text("At first: ${w.firstDetail}", fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
+                        Text((if (w.firstDetail != w.detail) "Latest: " else "") + w.detail, fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
+                    }
+                }
+            }
             // ---- one-off events
             Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val ev = Health.shownEvents()
