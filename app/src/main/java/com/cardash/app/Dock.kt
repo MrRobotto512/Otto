@@ -278,6 +278,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.OTTO -> {
                         Toggle("Hey Otto wake word", if (Prefs.wake || WakeWord.downloading) WakeWord.status else "Hands-free trigger. Turning it on downloads a 40 MB offline speech model once", Prefs.wake) { WakeWord.setEnabled(it) }
                         Toggle("Voice guidance", "Spoken turn-by-turn directions", Prefs.voice) { Prefs.voice = it; Prefs.save() }
+                        OttoVoice()
                         Text(
                             if (Gemini.enabled) "Otto is using Gemini for conversation, with built-in commands as a fallback."
                             else "Otto is using built-in commands only. Add a Gemini key to the app for conversation.",
@@ -498,6 +499,37 @@ private fun ColumnScope.BusPage(ctx: Context) {
             androidx.compose.material3.TextButton({ Can.capture(s) }, enabled = Can.phase == Can.Phase.READY) { Text("Record again", fontSize = 14.sp) }
             if (found.size > 1) androidx.compose.material3.TextButton({ Can.next(s) }, enabled = !capturing) { Text("Next of ${found.size}", fontSize = 14.sp) }
             if (b.id == Body.REQUEST_ID.toInt(16) && Body.supported(Cars.current)) androidx.compose.material3.TextButton({ Can.toggleUse(s) }) { Text(if (s in Can.used) "Stop using" else "Use on dashboard", fontSize = 14.sp) }
+        }
+    }
+}
+
+/** Choosing the voice Otto and the directions speak with: tap to hear and keep. */
+@Composable
+private fun OttoVoice() {
+    androidx.compose.runtime.LaunchedEffect(Unit) { Tts.applyVoice() }
+    val voices = Tts.voices
+    Text("Otto's voice", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+    Text(
+        if (voices.isEmpty()) "No English voices were found on this tablet." else "Tap one to hear it and keep it. Women's voices are listed first.",
+        fontSize = 14.sp, color = Dim,
+    )
+    voices.take(24).chunked(4).forEach { line ->
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            line.forEach { v ->
+                val on = v.name == Tts.currentName
+                OutlinedButton({ Tts.choose(v) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text((if (on) "✓ " else "") + Tts.label(v), fontSize = 14.sp, color = if (on) Good else androidx.compose.ui.graphics.Color.Unspecified, maxLines = 1)
+                }
+            }
+        }
+    }
+    Row(Modifier.padding(top = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        Text("Speed", fontSize = 16.sp)
+        listOf("Slower" to 0.88f, "Normal" to 1f, "Faster" to 1.12f).forEach { (name, r) ->
+            val on = Prefs.voiceRate == r
+            OutlinedButton({ Tts.rate(r) }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                Text((if (on) "✓ " else "") + name, fontSize = 14.sp, color = if (on) Good else androidx.compose.ui.graphics.Color.Unspecified)
+            }
         }
     }
 }

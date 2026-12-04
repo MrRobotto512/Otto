@@ -144,8 +144,52 @@ object Tts {
     fun init(ctx: Context) {
         if (tts != null) return
         audio = ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
-        tts = TextToSpeech(ctx.applicationContext) {
+        open(ctx.applicationContext, "com.google.android.tts")
+    }
+
+    /** English voices installed on the tablet that work without a connection, women's voices first. */
+    var voices by mutableStateOf(listOf<android.speech.tts.Voice>())
+        private set
+    var currentName by mutableStateOf<String?>(null)
+        private set
+    private var labels = mapOf<String, String>()
+    // Google's voices are only known by a three-letter code; these are the ones known to be women's and men's voices
+    private val WOMEN = setOf("sfg", "iob", "iog", "tpc", "tpf", "gba", "gbc", "gbg", "fis", "aua", "auc", "ena", "enc", "ahp", "cxx")
+    private val MEN = setOf("iol", "iom", "tpd", "gbb", "gbd", "rjs", "aub", "aud", "end", "ene")
+    private fun kind(v: android.speech.tts.Voice) = when (Regex("-x-([a-z]{3})-").find(v.name)?.groupValues?.get(1)) { in WOMEN -> "Woman"; in MEN -> "Man"; else -> "Voice" }
+    fun label(v: android.speech.tts.Voice) = labels[v.name] ?: v.name
+    const val SAMPLE = "Hi, I'm Otto. In a quarter mile, turn right onto Main Street."
+
+    /** Reads the installed voices and switches to the chosen one; without a choice, a US woman's voice. */
+    fun applyVoice() {
+        val t = tts ?: return
+        if (!ready) return
+        val all = runCatching {
+            t.voices?.filter { it.locale.language == "en" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+        }.getOrNull().orEmpty()
+        val sorted = all.sortedWith(compareBy({ listOf("Woman", "Voice", "Man").indexOf(kind(it)) }, { it.locale.country != "US" }, { it.locale.country }, { it.name }))
+        val n = HashMap<String, Int>()
+        labels = sorted.associate { v -> val k = kind(v) + " · " + v.locale.country.ifBlank { "EN" }; val i = (n[k] ?: 0) + 1; n[k] = i; v.name to "$k $i" }
+        voices = sorted
+        val pick = sorted.firstOrNull { it.name == Prefs.voiceName }
+            ?: sorted.firstOrNull { kind(it) == "Woman" && it.locale.country == "US" && "-tpf-" in it.name }
+            ?: sorted.firstOrNull { kind(it) == "Woman" && it.locale.country == "US" }
+        if (pick != null) runCatching { t.voice = pick }
+        currentName = runCatching { t.voice?.name }.getOrNull()
+        t.setSpeechRate(Prefs.voiceRate)
+    }
+
+    /** Picks a voice, keeps it and says a sample line with it. */
+    fun choose(v: android.speech.tts.Voice) { Prefs.voiceName = v.name; Prefs.save(); applyVoice(); speak(SAMPLE) {} }
+    fun rate(r: Float) { Prefs.voiceRate = r; Prefs.save(); applyVoice(); speak(SAMPLE) {} }
+
+    /** Google's speech engine has the more natural voices; the tablet's own engine is the fallback. */
+    private fun open(ctx: Context, engine: String?) {
+        tts = TextToSpeech(ctx, {
+            if (it != TextToSpeech.SUCCESS && engine != null) { runCatching { tts?.shutdown() }; open(ctx, null) }
+            else {
             ready = it == TextToSpeech.SUCCESS
+            applyVoice()
             runCatching { tts?.setAudioAttributes(attrs) }
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
@@ -158,7 +202,8 @@ object Tts {
                 override fun onError(utteranceId: String?) { ended(utteranceId); utteranceId?.let { id -> callbacks.remove(id)?.invoke() } }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) { ended(utteranceId) }
             })
-        }
+            }
+        }, engine)
     }
 
     /** Navigation prompts: queued, and silenced by the Voice guidance setting. */

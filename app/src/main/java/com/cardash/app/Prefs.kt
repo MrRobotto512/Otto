@@ -38,6 +38,9 @@ object Prefs {
     var mapMode by mutableIntStateOf(0)
     /** Speak the start-up health check and non-urgent health notes. Urgent warnings are spoken regardless. */
     var healthVoice by mutableStateOf(true)
+    /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */
+    var voiceName by mutableStateOf<String?>(null)
+    var voiceRate by mutableStateOf(1f)
     /** "Hey Otto" hands-free trigger. */
     var wake by mutableStateOf(false)
     /** 0 = Default, 1 = Modern, 2 = Fancy */
@@ -72,6 +75,7 @@ object Prefs {
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)
         healthVoice = sp.getBoolean("healthVoice", true)
+        voiceName = sp.getString("voiceName", null); voiceRate = sp.getFloat("voiceRate", 1f)
         mapLayout = sp.getInt("mapLayout", 0).coerceIn(0, 1)
         mapMode = sp.getInt("mapMode", 0).coerceIn(0, 2)
         theme = sp.getInt("theme", 0).let { if (it in THEMES) it else 0 }
@@ -100,7 +104,7 @@ object Prefs {
         sp.edit()
             .putString("obdMac", obdMac).putString("obdName", obdName).putBoolean("obdBle", obdBle)
             .putBoolean("imperial", imperial).putBoolean("darkMap", darkMap)
-            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
+            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putString("voiceName", voiceName).putFloat("voiceRate", voiceRate).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
             .putString("pinned", pinned.joinToString(","))
             .putString("recents", a.toString())
             .apply()
