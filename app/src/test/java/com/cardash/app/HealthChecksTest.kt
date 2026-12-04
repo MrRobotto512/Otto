@@ -314,6 +314,21 @@ class HealthChecksTest {
         assertEquals(null, Alerts.answer(""))
     }
 
+    @Test fun `a demo drive stays on the route line and stops at its end`() {
+        // 100 m north, then 100 m east (near enough, at the equator)
+        val step = 100.0 / 110574.0
+        val lat = doubleArrayOf(0.0, step, step); val lon = doubleArrayOf(0.0, 0.0, 100.0 / 111320.0)
+        val cum = doubleArrayOf(0.0, 100.0, 200.0)
+        var p = DemoDrive.along(lat, lon, cum, 50.0)
+        assertEquals(step / 2, p[0], 1e-9); assertEquals(0.0, p[1], 1e-9); assertEquals(0.0, p[2], 0.5)      // half way up, heading north
+        p = DemoDrive.along(lat, lon, cum, 150.0)
+        assertEquals(step, p[0], 1e-9); assertEquals(lon[2] / 2, p[1], 1e-9); assertEquals(90.0, p[2], 0.5)  // half way along, heading east
+        p = DemoDrive.along(lat, lon, cum, 5000.0)
+        assertEquals(lat[2], p[0], 1e-9); assertEquals(lon[2], p[1], 1e-9)                                   // never past the end
+        p = DemoDrive.along(lat, lon, cum, -5.0)
+        assertEquals(0.0, p[0], 1e-9); assertEquals(0.0, p[1], 1e-9)                                         // never before the start
+    }
+
     @Test fun `chimes are short and quiet`() {
         for (kind in listOf(Chime.NOTE, Chime.URGENT, Chime.ARRIVE, Chime.WAKE)) {
             val s = Chime.samples(kind)

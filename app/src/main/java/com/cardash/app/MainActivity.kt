@@ -164,6 +164,12 @@ private fun Root() {
             Arrive(overlay == Overlay.SETTINGS) { SettingsOverlay { overlay = Overlay.NONE } }
             MomentLayer(Modifier.align(androidx.compose.ui.Alignment.Center))
             ResumeOffer(Modifier.align(androidx.compose.ui.Alignment.Center))
+            // a demo drive says so for as long as it lasts: the position on the map is made up
+            if (Gps.simulated) androidx.compose.material3.Text(
+                "DEMO DRIVE  ·  made-up position", color = androidx.compose.ui.graphics.Color.White, fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 104.dp)
+                    .background(androidx.compose.ui.graphics.Color(0xE6B25E00), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 6.dp),
+            )
             if (!Health.open) OttoWarning()
             if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
         }

@@ -581,7 +581,8 @@ private fun LimitPlate() {
 private fun Heading() {
     val l = Gps.loc
     // hold the last heading while stopped, like the marker on the map
-    var brg by remember { mutableStateOf<Float?>(null) }
+    // (forgotten when a demo drive starts or ends: a made-up heading is not kept, nor a real one shown as the demo's)
+    var brg by remember(Gps.simulated) { mutableStateOf<Float?>(null) }
     if (l != null && l.hasBearing() && l.hasSpeed() && l.speed > 0.9f) brg = l.bearing
     val dir = brg?.let { COMPASS[(((it % 360) + 360 + 22.5f) / 45f).toInt() % 8] } ?: "–"
     val alt = l?.takeIf { it.hasAltitude() }?.altitude

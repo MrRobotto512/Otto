@@ -71,6 +71,27 @@ object Gps {
     private var manager: LocationManager? = null
     private var listening: LocationListener? = null
 
+    /** True while a demo drive is supplying a made-up position. Real fixes are kept aside until it ends. */
+    var simulated by mutableStateOf(false)
+        private set
+    private var real: Location? = null
+
+    /** Demo drive only: use this made-up position. */
+    fun simulate(l: Location) {
+        if (!simulated) { real = loc; simulated = true }
+        loc = l
+        goodAt = SystemClock.elapsedRealtime()
+        Nav.onLocation(l)
+    }
+
+    /** The demo drive is over: back to the real position (or none), at once. */
+    fun endSimulation() {
+        if (!simulated) return
+        simulated = false
+        loc = real; real = null
+        goodAt = 0
+    }
+
     /** Stops position updates (the truck is off and the screen is dark); [start] brings them back. */
     fun pause() {
         val l = listening ?: return
@@ -106,6 +127,7 @@ object Gps {
             if (lastGpsFix != 0L && now - lastGpsFix < 30_000) return
             if ((loc?.speed ?: 0f) > 2f && now - lastGpsFix < 120_000) return
         }
+        if (simulated) { real = l; return } // a demo drive is on: remember where the tablet really is, and use it afterwards
         lastForTrip?.let { p ->
             if (l.hasSpeed() && l.speed > 1f && l.provider == LocationManager.GPS_PROVIDER) {
                 val d = haversine(p.latitude, p.longitude, l.latitude, l.longitude)
@@ -813,7 +835,7 @@ object Nav {
     fun watchdog() {
         if (dog) return
         dog = true
-        scope.launch { while (true) { kotlinx.coroutines.delay(1000); Gps.check() } }
+        scope.launch { while (true) { kotlinx.coroutines.delay(1000); DemoDrive.tick(); Gps.check() } }
     }
 
     /** The driver's wish for this trip only ("avoid tolls this time"); null means follow the setting. Forgotten when the trip ends. */
