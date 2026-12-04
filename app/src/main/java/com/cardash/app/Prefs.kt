@@ -46,6 +46,16 @@ object Prefs {
     var pinsInitialised = false
     var recents by mutableStateOf(listOf<Place>())
 
+    /** A trip that was under way when the app last stopped, offered for resuming. Null once answered. */
+    var pendingTrip by mutableStateOf<Place?>(null)
+
+    /** Remembers the destination while a trip is under way ([p] null once it ends), so a restart can offer it again. Kept on the tablet only. */
+    fun setTrip(p: Place?) {
+        if (!::sp.isInitialized) return
+        if (p == null) { pendingTrip = null; sp.edit().remove("trip").apply() }
+        else sp.edit().putString("trip", JSONObject().put("n", p.name).put("d", p.detail).put("la", p.lat).put("lo", p.lon).put("at", System.currentTimeMillis()).toString()).apply()
+    }
+
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("cardash", Context.MODE_PRIVATE)
@@ -67,6 +77,12 @@ object Prefs {
         theme = sp.getInt("theme", 0).let { if (it in THEMES) it else 0 }
         pinsInitialised = sp.contains("pinned")
         pinned = (sp.getString("pinned", "") ?: "").split(',').filter { it.isNotBlank() }
+        runCatching {
+            val o = JSONObject(sp.getString("trip", null) ?: return@runCatching)
+            // an unfinished trip is only worth offering the same day
+            if (System.currentTimeMillis() - o.getLong("at") < 8 * 3_600_000L) pendingTrip = Place(o.getString("n"), o.getString("d"), o.getDouble("la"), o.getDouble("lo"))
+            else sp.edit().remove("trip").apply()
+        }
         recents = try {
             val a = JSONArray(sp.getString("recents", "[]"))
             List(a.length()) {

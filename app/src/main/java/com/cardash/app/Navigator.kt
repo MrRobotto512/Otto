@@ -262,6 +262,38 @@ private fun Figure(text: String, size: Int, color: Color = Color.Unspecified) {
     }
 }
 
+/** After a restart in the middle of a trip: asks before starting the route again, never by itself. */
+@Composable
+fun ResumeOffer(modifier: Modifier) {
+    val p = Prefs.pendingTrip ?: return
+    if (Nav.route != null || Nav.busy) return
+    // already there, near enough
+    Gps.loc?.let { if (haversine(it.latitude, it.longitude, p.lat, p.lon) < 300) return }
+    // left unanswered it steps aside; the trip is still remembered for the next start
+    androidx.compose.runtime.LaunchedEffect(p) { kotlinx.coroutines.delay(60_000); if (Prefs.pendingTrip === p) Prefs.pendingTrip = null }
+    Surface(
+        modifier.widthIn(max = 640.dp), shape = RoundedCornerShape(22.dp), color = Color(0xF5101319), contentColor = Color.White,
+        border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF3F8F2F)), shadowElevation = 16.dp,
+    ) {
+        Column(Modifier.padding(22.dp)) {
+            Text("RESUME YOUR ROUTE?", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9BD08A))
+            Text(p.name, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.detail.isNotBlank()) Text(p.detail, fontSize = 17.sp, lineHeight = 22.sp, color = Color(0xFFCDD3DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                androidx.compose.material3.Button(
+                    { if (Gps.loc != null) Prefs.pendingTrip = null; Nav.navigateTo(p) }, Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 18.dp),
+                ) { Text("Resume", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                androidx.compose.material3.OutlinedButton(
+                    { Prefs.setTrip(null) }, Modifier.weight(1f),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 18.dp),
+                ) { Text("No thanks", fontSize = 22.sp) }
+            }
+        }
+    }
+}
+
 /** Shown in place of the turn bar when the directions cannot be trusted: no position, or off the route. */
 @Composable
 private fun NoticeBar(title: String, sub: String) {

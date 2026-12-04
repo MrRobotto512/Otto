@@ -710,6 +710,7 @@ object Nav {
                 offRoute = false; rerouteFailed = false
                 if (reroute) Tts.say("New route.")
                 else if (!quiet) {
+                    Prefs.setTrip(p); Prefs.pendingTrip = null
                     clearResults()
                     Prefs.addRecent(p)
                     val delay = if (r.delayS >= 120) " Including ${Fmt.duration(r.delayS).replace("min", "minutes")} of traffic." else ""
@@ -727,6 +728,7 @@ object Nav {
 
     fun stop() {
         route = null; nextStep = null; error = null; offRoute = false; rerouteFailed = false
+        Prefs.setTrip(null) // arrived or ended by the driver: nothing to resume
         thenStep = null; lanes = emptyList(); ahead = emptyList(); aheadFromM = -1.0; aheadRoute = null
     }
 

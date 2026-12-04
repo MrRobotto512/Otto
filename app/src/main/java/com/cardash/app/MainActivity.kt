@@ -164,6 +164,7 @@ private fun Root() {
                 Overlay.NONE -> {}
             }
             MomentLayer(Modifier.align(androidx.compose.ui.Alignment.Center))
+            ResumeOffer(Modifier.align(androidx.compose.ui.Alignment.Center))
             if (!Health.open) HealthBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
             if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
         }
