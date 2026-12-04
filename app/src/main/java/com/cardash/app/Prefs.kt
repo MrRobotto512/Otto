@@ -42,6 +42,8 @@ object Prefs {
     var avoidTolls by mutableStateOf(false)
     /** What a gallon of gas costs, in dollars, as the driver set it. 0 = not set: no cost figures are given. */
     var gasPrice by mutableStateOf(0f)
+    /** The same for premium, used for vehicles that take it. */
+    var gasPremium by mutableStateOf(0f)
     /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */
     var voiceName by mutableStateOf<String?>(null)
     var voiceRate by mutableStateOf(1f)
@@ -83,7 +85,7 @@ object Prefs {
         wake = sp.getBoolean("wake", false)
         healthVoice = sp.getBoolean("healthVoice", true)
         avoidTolls = sp.getBoolean("avoidTolls", false)
-        gasPrice = sp.getFloat("gasPrice", 0f)
+        gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f)
         voiceName = sp.getString("voiceName", null); voiceRate = sp.getFloat("voiceRate", 1f)
         cloudVoice = sp.getBoolean("onlineVoice", false); cloudVoiceName = sp.getString("cloudVoiceName", null) ?: "Sulafat"
         mapLayout = sp.getInt("mapLayout", 0).coerceIn(0, 1)
@@ -114,7 +116,7 @@ object Prefs {
         sp.edit()
             .putString("obdMac", obdMac).putString("obdName", obdName).putBoolean("obdBle", obdBle)
             .putBoolean("imperial", imperial).putBoolean("darkMap", darkMap)
-            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putBoolean("avoidTolls", avoidTolls).putFloat("gasPrice", gasPrice).putString("voiceName", voiceName).putFloat("voiceRate", voiceRate).putBoolean("onlineVoice", cloudVoice).putString("cloudVoiceName", cloudVoiceName).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
+            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putBoolean("avoidTolls", avoidTolls).putFloat("gasPrice", gasPrice).putFloat("gasPremium", gasPremium).putString("voiceName", voiceName).putFloat("voiceRate", voiceRate).putBoolean("onlineVoice", cloudVoice).putString("cloudVoiceName", cloudVoiceName).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
             .putString("pinned", pinned.joinToString(","))
             .putString("recents", a.toString())
             .apply()

@@ -234,7 +234,7 @@ object OttoActions {
             put(fn("route_tolls", "Plan the route that is under way again, avoiding or allowing toll roads for this trip only. Does not change the saved setting.", Triple("avoid", "boolean", "true to stay off toll roads, false to allow them")))
             put(fn("stop_navigation", "End the current route."))
             put(fn("trip_cost", "Estimate of the fuel a drive will use and what it costs, from the car's fuel economy and the gas price the driver has set. With no miles given it is for the rest of the route under way. Repeat its figures as estimates. Toll charges are never known.", Triple("miles", "number", "Distance in miles; leave out to use the route under way"), required = emptyList()))
-            put(fn("set_gas_price", "Save what a gallon of gas costs, for trip cost estimates. Use when the driver says what gas costs, e.g. \"gas is 2.89\".", Triple("dollars", "number", "Price per gallon in dollars")))
+            put(fn("set_gas_price", "Save what a gallon of gas costs, for trip cost estimates. Use when the driver says what gas costs, e.g. \"gas is 2.89\".", Triple("dollars", "number", "Price per gallon in dollars"), Triple("grade", "string", "regular or premium, when the driver said which; otherwise leave out and the grade this vehicle takes is set"), required = listOf("dollars")))
             put(fn("fuel_stop", "Find the nearest gas station and start a route to it. Use for \"take me to gas\" or \"I need gas, go\". Station prices are not known, so never say one is cheaper."))
             put(fn("route_status", "Remaining distance, time, arrival time, traffic delay and the next turn for the current route."))
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
@@ -278,7 +278,7 @@ object OttoActions {
             else -> { Ui.overlay = Overlay.NONE; "Showing the map." }
         }
         "trip_cost" -> tripCost(a.optDouble("miles", 0.0))
-        "set_gas_price" -> setGasPrice(a.optDouble("dollars", 0.0))
+        "set_gas_price" -> setGasPrice(a.optDouble("dollars", 0.0), a.optString("grade"))
         "fuel_stop" -> fuelStop()
         "vehicle_status" -> vehicleStatus()
         "scan_trouble_codes" -> scanCodes()
@@ -337,7 +337,7 @@ object OttoActions {
         val r = Nav.route ?: return Nav.error ?: "A route couldn't be planned."
         val delayTxt = if (r.delayS >= 120) " The driving time includes ${(r.delayS / 60).roundToInt()} minutes of traffic delay." else ""
         val tolls = tollText(r)
-        val fuel = Fuel.cost(r.distM, Fuel.mpgNow().first, Prefs.gasPrice)?.let { " Gas for it is about ${Fuel.money(it)} (an estimate)." } ?: ""
+        val fuel = Fuel.cost(r.distM, Fuel.mpgNow().first, Fuel.price())?.let { " Gas for it is about ${Fuel.money(it)} (an estimate)." } ?: ""
         val short = Cars.rangeKm()?.takeIf { Obd.live && it < r.distM / 1000 * 1.1 }?.let { " WARNING: the fuel left is estimated at about ${Fmt.dist(it * 1000)} of range, which may not cover this trip. Tell the driver." } ?: ""
         return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}. ${tripText(r)}$delayTxt $tolls$fuel$short".trim()
     }
@@ -348,10 +348,15 @@ object OttoActions {
         return "For the ${Fmt.dist(Nav.remainingM)} left to ${r.dest.name}: " + Fuel.costText(Nav.remainingM, r.tollM)
     }
 
-    private fun setGasPrice(d: Double): String {
+    private fun setGasPrice(d: Double, grade: String): String {
         if (d < 0.5 || d > 15) return "That does not sound like a price for a gallon of gas, so nothing was changed."
-        Prefs.gasPrice = (Math.round(d * 100) / 100.0).toFloat(); Prefs.save()
-        return "Gas price set to ${Fuel.money(Prefs.gasPrice.toDouble())} a gallon." + (Nav.route?.let { " " + Fuel.costText(Nav.remainingM, it.tollM) } ?: "")
+        val g = grade.lowercase().trim()
+        val premium = if (g.startsWith("prem")) true else if (g.startsWith("reg") || g.startsWith("unlead")) false else Cars.current.premium
+        val v = (Math.round(d * 100) / 100.0).toFloat()
+        if (premium) Prefs.gasPremium = v else Prefs.gasPrice = v
+        Prefs.save()
+        val used = if (premium == Cars.current.premium) "" else " The ${Cars.current.name} takes ${Fuel.grade()}, so its trip costs do not use this price."
+        return "${if (premium) "Premium" else "Regular"} gas set to ${Fuel.money(v.toDouble())} a gallon.$used" + (Nav.route?.takeIf { used.isEmpty() }?.let { " " + Fuel.costText(Nav.remainingM, it.tollM) } ?: "")
     }
 
     private suspend fun fuelStop(): String {
@@ -545,7 +550,7 @@ object LocalBrain {
         fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
 
         // fuel
-        Fuel.saidPrice(t)?.let { return OttoActions.run("set_gas_price", arg("dollars", it.toDouble())) }
+        Fuel.saidPrice(t)?.let { return OttoActions.run("set_gas_price", JSONObject().put("dollars", it.toDouble()).put("grade", if (Fuel.saidPremium(t)) "premium" else if (has("regular", "unleaded")) "regular" else "")) }
         if (has("take me to gas", "take me to a gas", "take me to the nearest gas", "take me to the closest gas", "go to the nearest gas", "go to the closest gas", "navigate to gas", "navigate to the nearest gas", "navigate to a gas")) return OttoActions.run("fuel_stop", NONE)
         if (has("trip cost", "cost of this trip", "cost of the trip", "this trip cost", "the trip cost", "cost to get there", "fuel cost", "gas cost", "how much gas will", "how much fuel will")) return OttoActions.run("trip_cost", NONE)
 

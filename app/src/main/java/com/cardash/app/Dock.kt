@@ -255,16 +255,17 @@ fun SettingsOverlay(onClose: () -> Unit) {
                             Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
                             Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
                         }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (prem in listOf(false, true)) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val now = if (prem) Prefs.gasPremium else Prefs.gasPrice
                             Column(Modifier.weight(1f)) {
-                                Text("Gas price", fontSize = 18.sp)
-                                Text("Per gallon, as you set it. Used for the trip cost estimate; station prices are not known", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(if (prem) "Premium gas price" else "Regular gas price", fontSize = 18.sp)
+                                Text((if (Cars.current.premium == prem) "Used for the ${Cars.current.name}'s trip cost estimate. " else "Not used for the ${Cars.current.name}. ") + "Per gallon, as you set it; station prices are not known", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
-                            fun step(by: Float) { Prefs.gasPrice = (Math.round(((if (Prefs.gasPrice <= 0f) 3f else Prefs.gasPrice) + by) * 100f) / 100f).coerceIn(0.5f, 15f); Prefs.save() }
+                            fun step(by: Float) { val v = (Math.round(((if (now <= 0f) 3f else now) + by) * 100f) / 100f).coerceIn(0.5f, 15f); if (prem) Prefs.gasPremium = v else Prefs.gasPrice = v; Prefs.save() }
                             OutlinedButton({ step(-0.10f) }) { Text("−10¢", fontSize = 15.sp) }
                             Spacer(Modifier.width(6.dp))
                             OutlinedButton({ step(-0.01f) }) { Text("−1¢", fontSize = 15.sp) }
-                            Text(if (Prefs.gasPrice > 0f) String.format(java.util.Locale.US, "$%.2f", Prefs.gasPrice) else "Not set", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp))
+                            Text(if (now > 0f) String.format(java.util.Locale.US, "$%.2f", now) else "Not set", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp))
                             OutlinedButton({ step(0.01f) }) { Text("+1¢", fontSize = 15.sp) }
                             Spacer(Modifier.width(6.dp))
                             OutlinedButton({ step(0.10f) }) { Text("+10¢", fontSize = 15.sp) }

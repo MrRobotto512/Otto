@@ -39,18 +39,25 @@ object Fuel {
 
     /** A gas price out of what was said: "gas is 2.89", "set the gas price to $3", "gas is 289". Null when there is none or it is not believable. */
     fun saidPrice(text: String): Float? {
-        val m = Regex("""(?:gas|fuel)(?: price)?(?: is(?: at)?| costs| to)\s*\$?\s*(\d+(?:\.\d{1,3})?)""").find(text.lowercase()) ?: return null
+        val m = Regex("""(?:gas|fuel|premium|regular|unleaded)(?: price)?(?: is(?: at)?| costs| to)\s*\$?\s*(\d+(?:\.\d{1,3})?)""").find(text.lowercase()) ?: return null
         var v = m.groupValues[1].toFloatOrNull() ?: return null
         if (v >= 100f && !m.groupValues[1].contains('.')) v /= 100f // "289" for 2.89
         return v.takeIf { it in 0.5f..15f }
     }
 
+    /** Whether what was said is about premium. */
+    fun saidPremium(text: String) = text.lowercase().contains("premium")
+
     // ---- with the live readings ----
+
+    /** The price of the grade the selected vehicle takes; 0 when that one has not been set. */
+    fun price(): Float = if (Cars.current.premium) Prefs.gasPremium else Prefs.gasPrice
+    fun grade() = if (Cars.current.premium) "premium" else "regular"
 
     fun mpgNow() = mpg(Obd.tripKm, Obd.tripFuelL, Cars.current.mpg)
 
     /** Cost of the rest of the route under way, or null with no route or no price. */
-    fun routeCost(): Double? = if (Nav.route == null) null else cost(Nav.remainingM, mpgNow().first, Prefs.gasPrice)
+    fun routeCost(): Double? = if (Nav.route == null) null else cost(Nav.remainingM, mpgNow().first, price())
 
     private fun basis(): String {
         val (m, own) = mpgNow()
@@ -62,9 +69,9 @@ object Fuel {
         val m = mpgNow().first
         val gal = String.format(Locale.US, "%.1f gallons", gallons(distM, m))
         val toll = if ((tollM ?: 0.0) > 50) " The route uses a toll road; what the toll costs is not known and is not included." else ""
-        val c = cost(distM, m, Prefs.gasPrice)
-            ?: return "FUEL NEEDED (estimate) = about $gal, using ${basis()}. No gas price is set, so there is no cost figure; the driver can say \"gas is 2.89\" or set it in Settings, Map.$toll"
-        return "FUEL COST (estimate) = about ${money(c)}: $gal at ${money(Prefs.gasPrice.toDouble())} a gallon, using ${basis()}.$toll"
+        val c = cost(distM, m, price())
+            ?: return "FUEL NEEDED (estimate) = about $gal, using ${basis()}. No price is set for ${grade()} gas, which this vehicle takes, so there is no cost figure; the driver can say \"${grade()} gas is 2.89\" or set it in Settings, Map.$toll"
+        return "FUEL COST (estimate) = about ${money(c)}: $gal of ${grade()} at ${money(price().toDouble())} a gallon, using ${basis()}.$toll"
     }
 
     /** The nearest gas stations with their straight-line distance in metres, closest first. Empty with no fix or no connection. */

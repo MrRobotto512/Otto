@@ -198,6 +198,11 @@ class HealthChecksTest {
         assertEquals(null, Fuel.saidPrice("navigate to gas at 5th street"))
         assertEquals(null, Fuel.saidPrice("gas is 45"))
         assertEquals(null, Fuel.saidPrice("how much gas is left"))
+        assertEquals(3.29f, Fuel.saidPrice("premium gas is $3.29")); assertTrue(Fuel.saidPremium("Premium gas is $3.29"))
+        assertEquals(2.65f, Fuel.saidPrice("regular is 2.65")); assertTrue(!Fuel.saidPremium("regular is 2.65"))
+        // each vehicle is costed at the grade it takes
+        assertEquals(false, Cars.list.first { it.id == "armada" }.premium)
+        assertEquals(true, Cars.list.first { it.id == "qx56" }.premium)
     }
 
     @Test fun `the demo drive recorded on the tablet replays`() {

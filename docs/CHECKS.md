@@ -76,8 +76,9 @@ How the figures are worked out:
   that, the vehicle's usual figure from its profile (Armada 15 mpg, QX56 16 mpg). Held between 5 and 40 mpg.
 - **Range estimate**: gauge % × tank size × economy used.
 - **Trip fuel**: route distance ÷ economy used.
-- **Trip cost**: trip fuel × the gas price **the driver has set** (Settings → Map, or "gas is 2.89" to Otto). With
-  no price set, only the gallons are given.
+- **Trip cost**: trip fuel × the gas price **the driver has set** (Settings → Map, or "regular gas is 2.65" to
+  Otto). There is one price for regular and one for premium, and each vehicle is costed at the grade in its profile
+  (Armada regular, QX56 premium). With no price set for that grade, only the gallons are given.
 - **Tolls**: the route says whether it uses a toll road. What the toll costs is not known and is never included in
   the cost.
 
