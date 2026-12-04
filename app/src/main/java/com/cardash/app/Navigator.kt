@@ -262,9 +262,22 @@ private fun Figure(text: String, size: Int, color: Color = Color.Unspecified) {
     }
 }
 
+/** Shown in place of the turn bar when the directions cannot be trusted: no position, or off the route. */
+@Composable
+private fun NoticeBar(title: String, sub: String) {
+    Surface(Modifier.fillMaxWidth(), shape = Corner, color = Color(0xFFB25E00), contentColor = Color.White, shadowElevation = 8.dp) {
+        Column(Modifier.height(80.dp).padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
+            Text(title, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 36.sp, maxLines = 1)
+            Text(sub, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /** The road-sign bar across the top: distance and arrow in the darker box, then the road to take. */
 @Composable
 private fun TurnBar() {
+    if (Gps.lost) { NoticeBar("No GPS signal", "Directions are paused until the position comes back"); return }
+    if (Nav.offRoute) { NoticeBar("Off route", if (Nav.rerouteFailed) "No connection for a new route. Trying again…" else "Finding a new way…"); return }
     val step = Nav.nextStep
     val d = Nav.nextDistM
     Surface(Modifier.fillMaxWidth(), shape = Corner, color = pal.bar, contentColor = Color.White, shadowElevation = 8.dp) {

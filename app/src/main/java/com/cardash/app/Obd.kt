@@ -552,7 +552,11 @@ object Obd {
             if (cmd("ATFI", 9000).contains("OK")) { up = true; break }
             delay(1500)
         }
-        if (!up) { Trans.directError = "The transmission computer did not answer."; return }
+        if (!up) {
+            Trans.directError = "The transmission computer did not answer."
+            Health.note("link", "Transmission direct readings would not start", "The transmission computer did not answer when direct readings were switched on.")
+            return
+        }
         Trans.directError = null
         val log = runCatching {
             Can.logDir?.let { File(it, "armada-trans-${android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis())}.csv").bufferedWriter() }
@@ -572,7 +576,13 @@ object Obd {
                     val h = "%02X".format(id)
                     parse(cmd("2211${h}0401", 1500), "6211$h")?.let { raw[id] = it[0]; got++ }
                 }
-                if (got == 0) { if (++fails > 4) { Trans.directError = "The transmission computer stopped answering."; break } } else fails = 0
+                if (got == 0) {
+                    if (++fails > 4) {
+                        Trans.directError = "The transmission computer stopped answering."
+                        Health.note("link", "Transmission direct readings stopped", "The transmission computer stopped answering after ${(SystemClock.elapsedRealtime() - t0) / 1000} s of readings. This is the link to it, not a fault it reported.")
+                        break
+                    }
+                } else fails = 0
                 round++
                 if (got > 0) {
                     val t = Trans.Tcm(System.currentTimeMillis(), HashMap(raw))

@@ -47,6 +47,27 @@ object Gps {
     private var started = false
     private var lastGpsFix = 0L
     private var lastForTrip: Location? = null
+    /** True when there has been no satellite fix good enough to steer by for a few seconds. Guidance stops rather than guess. */
+    var lost by mutableStateOf(false)
+        private set
+    private var goodAt = 0L
+    private var lostAt = 0L
+    private var lostTold = false
+
+    /** Called once a second. */
+    fun check() {
+        val now = SystemClock.elapsedRealtime()
+        val was = lost
+        lost = started && now - goodAt > 6000
+        if (!lost) { lostTold = false; return }
+        if (!was) lostAt = now
+        // a speed limit and road name for where the truck was are not ones to keep showing
+        SpeedLimit.kmh = null; SpeedLimit.street = null
+        if (Nav.route != null) {
+            Nav.pause()
+            if (!lostTold && now - lostAt > 8000) { lostTold = true; Tts.say("GPS signal lost. Directions are paused.") }
+        }
+    }
     private var manager: LocationManager? = null
     private var listening: LocationListener? = null
 
@@ -71,6 +92,7 @@ object Gps {
             }
         }
         started = true
+        Nav.watchdog()
     }
 
     private fun onFix(l: Location) {
@@ -92,6 +114,7 @@ object Gps {
         }
         lastForTrip = l
         loc = l
+        if (Nav.steerable(l)) goodAt = now
         Weather.maybeRefresh(l)
         SpeedLimit.maybeUpdate(l)
         Nav.onLocation(l)
@@ -103,16 +126,37 @@ object Tts {
     private var ready = false
     private val callbacks = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
     private var counter = 0
+    private var audio: android.media.AudioManager? = null
+    private val attrs = android.media.AudioAttributes.Builder()
+        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+    /** Asks other sound (music) to drop its volume while a prompt is spoken. */
+    private val duck = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    @Volatile private var speaking: String? = null
+    /** Health announcements not yet finished, so one cut short by an urgent turn prompt is said again after it. */
+    private val health = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun ended(id: String?) {
+        if (id == null) return
+        health.remove(id)
+        if (id == speaking) { speaking = null; runCatching { audio?.abandonAudioFocusRequest(duck) } }
+    }
 
     fun init(ctx: Context) {
         if (tts != null) return
+        audio = ctx.applicationContext.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
         tts = TextToSpeech(ctx.applicationContext) {
             ready = it == TextToSpeech.SUCCESS
+            runCatching { tts?.setAudioAttributes(attrs) }
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) { utteranceId?.let { id -> callbacks.remove(id)?.invoke() } }
+                override fun onStart(utteranceId: String?) {
+                    speaking = utteranceId
+                    // Otto handles the sound for its own replies
+                    if (utteranceId != null && !utteranceId.startsWith("otto")) runCatching { audio?.requestAudioFocus(duck) }
+                }
+                override fun onDone(utteranceId: String?) { ended(utteranceId); utteranceId?.let { id -> callbacks.remove(id)?.invoke() } }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { utteranceId?.let { id -> callbacks.remove(id)?.invoke() } }
+                override fun onError(utteranceId: String?) { ended(utteranceId); utteranceId?.let { id -> callbacks.remove(id)?.invoke() } }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { ended(utteranceId) }
             })
         }
     }
@@ -122,9 +166,25 @@ object Tts {
         if (ready && Prefs.voice) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav")
     }
 
+    /**
+     * The prompt at the turn itself: it cannot wait behind other speech, so it replaces what is being said.
+     * A health announcement it cuts off is said again afterwards; Otto mid-reply is left to finish.
+     */
+    fun sayNow(text: String) {
+        if (!ready || !Prefs.voice) return
+        if (speaking?.startsWith("otto") == true) { tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav"); return }
+        val pending = health.values.toList()
+        health.clear()
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav")
+        pending.forEach { announce(it) }
+    }
+
     /** Health announcements: queued behind whatever is being said, and not silenced by the navigation voice setting. */
     fun announce(text: String) {
-        if (ready) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "health")
+        if (!ready) return
+        val id = "health-${counter++}"
+        health[id] = text
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, id)
     }
 
     /** Otto's replies: always spoken, replacing anything in progress; [onDone] runs when speech ends (or can't start). */
@@ -441,14 +501,18 @@ object Nav {
     }
 
     /** Traffic-aware route from TomTom: live delays are baked into the path choice and the ETA. */
-    private fun fetchRouteTomTom(fromLat: Double, fromLon: Double, dest: Place): Route {
+    private fun fetchRouteTomTom(fromLat: Double, fromLon: Double, dest: Place, heading: Int? = null): Route {
         val url = String.format(
             Locale.US,
             "https://api.tomtom.com/routing/1/calculateRoute/%.6f,%.6f:%.6f,%.6f/json?traffic=true&routeType=fastest&instructionsType=text&language=en-US&travelMode=car&key=%s",
             fromLat, fromLon, dest.lat, dest.lon, key,
         )
         // ask for lane sections as well; if the service objects to that, the plain request still gives a route
-        val body = try { httpGet("$url&sectionType=lanes&sectionType=travelMode") } catch (e: IOException) { httpGet(url) }
+        // the direction of travel keeps a moving truck from being routed back the way it came
+        val head = heading?.let { "&vehicleHeading=${it.coerceIn(0, 359)}" } ?: ""
+        val body = try { httpGet("$url$head&sectionType=lanes&sectionType=travelMode") } catch (e: IOException) {
+            try { httpGet(url + head) } catch (e2: IOException) { httpGet(url) }
+        }
         val r = JSONObject(body).getJSONArray("routes").getJSONObject(0)
         val lat = ArrayList<Double>()
         val lon = ArrayList<Double>()
@@ -541,8 +605,8 @@ object Nav {
         return out
     }
 
-    private fun fetchRoute(fromLat: Double, fromLon: Double, dest: Place): Route {
-        if (key.isNotEmpty()) try { return fetchRouteTomTom(fromLat, fromLon, dest) } catch (e: Exception) { /* fall back to OSRM */ }
+    private fun fetchRoute(fromLat: Double, fromLon: Double, dest: Place, heading: Int? = null): Route {
+        if (key.isNotEmpty()) try { return fetchRouteTomTom(fromLat, fromLon, dest, heading) } catch (e: Exception) { /* fall back to OSRM */ }
         val url = String.format(
             Locale.US,
             "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
@@ -606,7 +670,28 @@ object Nav {
     }
 
     /** [quiet] = background refresh for fresher traffic: no spinner, no spoken intro, keep the old route on failure. */
-    fun navigateTo(p: Place, quiet: Boolean = false) {
+    /** The truck has left the route and no new one is in hand yet: the old turn is taken off the screen. */
+    var offRoute by mutableStateOf(false)
+        private set
+    var rerouteFailed by mutableStateOf(false)
+        private set
+    private var rerouteAt = 0L
+    private var dog = false
+
+    /** A fix is good enough to steer by when it is from the satellites and within 50 m. */
+    fun steerable(l: Location) = l.provider == LocationManager.GPS_PROVIDER && (!l.hasAccuracy() || l.accuracy <= 50f)
+
+    /** Once a second, whether or not fixes are arriving: this is what notices that they have stopped. */
+    fun watchdog() {
+        if (dog) return
+        dog = true
+        scope.launch { while (true) { kotlinx.coroutines.delay(1000); Gps.check() } }
+    }
+
+    /** Position lost: lane and follow-on guidance come off the screen until it is back. */
+    fun pause() { thenStep = null; lanes = emptyList() }
+
+    fun navigateTo(p: Place, quiet: Boolean = false, reroute: Boolean = false) {
         val l = Gps.loc
         if (l == null) { if (!quiet) error = "Waiting for a GPS fix"; return }
         if (!quiet) { busy = true; error = null }
@@ -614,13 +699,17 @@ object Nav {
         scope.launch {
             try {
                 val old = route
-                val r = withContext(Dispatchers.IO) { fetchRoute(l.latitude, l.longitude, p) }
+                val head = if (l.hasBearing() && l.hasSpeed() && l.speed > 4f) l.bearing.toInt() else null
+                val r = withContext(Dispatchers.IO) { fetchRoute(l.latitude, l.longitude, p, head) }
                 if (quiet && route !== old) return@launch // user ended or changed the trip meanwhile
+                if (reroute && route !== old) { busy = false; return@launch }
                 segIdx = 0; offCount = 0; progressM = 0.0
                 said.clear()
-                if (quiet) said.add("1-far") // don't repeat the heads-up for the turn we're already approaching
+                if (quiet) { said.add("1-far"); said.add("1-early") } // don't repeat the heads-up for the turn we're already approaching
                 route = r
-                if (!quiet) {
+                offRoute = false; rerouteFailed = false
+                if (reroute) Tts.say("New route.")
+                else if (!quiet) {
                     clearResults()
                     Prefs.addRecent(p)
                     val delay = if (r.delayS >= 120) " Including ${Fmt.duration(r.delayS).replace("min", "minutes")} of traffic." else ""
@@ -628,39 +717,55 @@ object Nav {
                 }
                 Gps.loc?.let { onLocation(it) }
             } catch (e: Exception) {
-                if (!quiet) error = "Couldn't get a route — check the internet connection"
+                if (reroute) {
+                    if (!rerouteFailed) { rerouteFailed = true; Tts.say("I can't get a new route. I will keep trying.") }
+                } else if (!quiet) error = "Couldn't get a route — check the internet connection"
             }
             if (!quiet) busy = false
         }
     }
 
     fun stop() {
-        route = null; nextStep = null; error = null
+        route = null; nextStep = null; error = null; offRoute = false; rerouteFailed = false
         thenStep = null; lanes = emptyList(); ahead = emptyList(); aheadFromM = -1.0; aheadRoute = null
     }
 
     fun onLocation(l: Location) {
         val r = route ?: return
         if (r.lat.size < 2) return
+        // a coarse or WiFi position can be hundreds of metres out: never steer, reroute or announce arrival from one
+        if (!steerable(l)) return
         var best = scan(r, l, max(0, segIdx - 3), min(r.lat.size - 2, segIdx + 150))
         if (best.third > 80) best = scan(r, l, 0, r.lat.size - 2)
         val (i, t, dist) = best
         segIdx = i
         progressM = r.cum[i] + t * (r.cum[i + 1] - r.cum[i])
 
-        // Off route → fetch a new one from where we are.
-        if (dist > 50 && (!l.hasAccuracy() || l.accuracy < 40)) {
-            if (++offCount >= 4 && !busy) { offCount = 0; Tts.say("Rerouting"); navigateTo(r.dest) }
-            return
-        } else offCount = 0
+        // Off route: away from the line, or on it but driving against it. The old turn comes off the screen
+        // and a new route is asked for from where the truck is, again every 12 s until one arrives.
+        val far = dist > 50 && (!l.hasAccuracy() || l.accuracy < 40)
+        val wrongWay = against(r, i, l)
+        if (far || wrongWay) {
+            offCount += if (far) 2 else 1
+            if (offCount >= 8) {
+                if (!offRoute) { offRoute = true; rerouteFailed = false; rerouteAt = 0; nextStep = null; thenStep = null; lanes = emptyList(); Tts.say("Rerouting") }
+                val now = SystemClock.elapsedRealtime()
+                if (!busy && now - rerouteAt > 12_000) { rerouteAt = now; navigateTo(r.dest, reroute = true) }
+            }
+            if (far || offRoute) return
+        } else {
+            offCount = 0
+            if (offRoute) { offRoute = false; rerouteFailed = false } // back on the line by itself
+        }
 
-        if (r.distM - progressM < 35) {
+        if (r.cum.last() - progressM < 35) {
             Tts.say("You have arrived at ${r.dest.name}")
             stop(); return
         }
 
         // Re-plan every 5 minutes so the route and ETA track changing traffic.
-        if (r.liveTraffic && !busy && SystemClock.elapsedRealtime() - lastFetch > 300_000) navigateTo(r.dest, quiet = true)
+        // (not in the run-up to a turn, where swapping the instructions would be a distraction)
+        if (r.liveTraffic && !busy && SystemClock.elapsedRealtime() - lastFetch > 300_000 && (nextStep == null || nextDistM > 800)) navigateTo(r.dest, quiet = true)
 
         val nIdx = r.steps.indexOfFirst { it.type != "depart" && r.cum[it.idx] > progressM + 5 }
         val ns = r.steps.getOrNull(nIdx)
@@ -674,19 +779,38 @@ object Nav {
             nextDistM = d
             nextSpanM = r.cum[ns.idx] - (r.steps.getOrNull(nIdx - 1)?.let { r.cum[it.idx] } ?: 0.0)
             val v = if (l.hasSpeed()) l.speed.toDouble() else 0.0
-            if (d < max(300.0, v * 22) && d > max(120.0, v * 8) && said.add("$nIdx-far"))
+            // at road speed: a first call about a minute out, so there is time to change lanes
+            if (v > 18 && d < v * 60 && d > v * 35 && said.add("$nIdx-early"))
                 Tts.say("In ${Fmt.spokenDist(d)}, ${ns.text.replaceFirstChar { it.lowercase() }}")
-            else if (d < max(45.0, v * 4.5) && said.add("$nIdx-near")) {
-                said.add("$nIdx-far"); Tts.say(ns.text)
+            else if (d < max(300.0, v * 22) && d > max(120.0, v * 8) && said.add("$nIdx-far")) {
+                said.add("$nIdx-early"); Tts.say("In ${Fmt.spokenDist(d)}, ${ns.text.replaceFirstChar { it.lowercase() }}")
+            }
+            // at the turn: seven seconds out, ahead of anything else being said, with the next one when it follows closely
+            else if (d < max(45.0, v * 7) && said.add("$nIdx-near")) {
+                said.add("$nIdx-far"); said.add("$nIdx-early")
+                Tts.sayNow(ns.text.trimEnd('.') + (thenStep?.let { ", then ${it.text.replaceFirstChar { c -> c.lowercase() }}" } ?: ""))
             }
         }
+    }
+
+    /** Degrees between two compass directions, 0..180. */
+    private fun turn(a: Double, b: Double) = kotlin.math.abs(((a - b + 720) % 360) - 180).let { 180 - it }
+
+    /** Moving at road speed in roughly the opposite direction to this piece of the route. */
+    private fun against(r: Route, i: Int, l: Location): Boolean {
+        if (!l.hasBearing() || !l.hasSpeed() || l.speed <= 6f) return false
+        val dx = (r.lon[i + 1] - r.lon[i]) * 111320.0 * cos(Math.toRadians(l.latitude)); val dy = (r.lat[i + 1] - r.lat[i]) * 110540.0
+        if (dx * dx + dy * dy < 1.0) return false
+        return turn(l.bearing.toDouble(), Math.toDegrees(kotlin.math.atan2(dx, dy))) > 120
     }
 
     /** Nearest point on the route between segments [a]..[b]: (segment, fraction, metres away). */
     private fun scan(r: Route, l: Location, a: Int, b: Int): Triple<Int, Double, Double> {
         val kx = 111320.0 * cos(Math.toRadians(l.latitude))
         val ky = 110540.0
-        var bi = a; var bt = 0.0; var bd = Double.MAX_VALUE
+        var bi = a; var bt = 0.0; var bd = Double.MAX_VALUE; var bp = Double.MAX_VALUE
+        // where the route passes the same spot twice (out and back, a U-turn), the leg running the truck's way wins
+        val brg = if (l.hasBearing() && l.hasSpeed() && l.speed > 6f) l.bearing.toDouble() else null
         for (i in a..b) {
             val ax = (r.lon[i] - l.longitude) * kx; val ay = (r.lat[i] - l.latitude) * ky
             val bx = (r.lon[i + 1] - l.longitude) * kx; val by = (r.lat[i + 1] - l.latitude) * ky
@@ -695,7 +819,8 @@ object Nav {
             val t = if (len2 < 1e-9) 0.0 else ((-ax * dx - ay * dy) / len2).coerceIn(0.0, 1.0)
             val px = ax + t * dx; val py = ay + t * dy
             val d = sqrt(px * px + py * py)
-            if (d < bd) { bd = d; bi = i; bt = t }
+            val p = if (brg != null && len2 > 1.0 && turn(brg, Math.toDegrees(kotlin.math.atan2(dx, dy))) > 100) d + 40 else d
+            if (p < bp) { bp = p; bd = d; bi = i; bt = t }
         }
         return Triple(bi, bt, bd)
     }
