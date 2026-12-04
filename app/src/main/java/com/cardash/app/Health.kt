@@ -98,9 +98,13 @@ class Event(val at: Long, val car: String, val kind: String, val title: String, 
 }
 
 /** A service or repair the owner logged, with the tablet's distance and engine-hours counters at that moment. */
-class LogEntry(val at: Long, val car: String, val key: String, val km: Double, val engineS: Long) {
-    fun json() = JSONObject().apply { put("at", at); put("car", car); put("key", key); put("km", km); put("engineS", engineS) }
-    companion object { fun from(o: JSONObject) = LogEntry(o.optLong("at"), o.optString("car"), o.optString("key"), o.optDouble("km"), o.optLong("engineS")) }
+class LogEntry(
+    val at: Long, val car: String, val key: String, val km: Double, val engineS: Long,
+    /** Entered for an earlier date without saying how far the truck has gone since: distance only counts from the day it was entered. */
+    val partial: Boolean = false,
+) {
+    fun json() = JSONObject().apply { put("at", at); put("car", car); put("key", key); put("km", km); put("engineS", engineS); if (partial) put("partial", true) }
+    companion object { fun from(o: JSONObject) = LogEntry(o.optLong("at"), o.optString("car"), o.optString("key"), o.optDouble("km"), o.optLong("engineS"), o.optBoolean("partial")) }
 }
 
 /** A routine job and how long it is good for: miles, months and (where idling matters) engine hours, whichever runs out first. */
@@ -313,9 +317,18 @@ object Health {
     fun idleShare(): Float? = if (Prefs.demo) 0.31f else if (engineS > 3600) idleS.toFloat() / engineS else null
 
     /** The owner logging a job as done today. */
-    fun logDone(key: String) {
-        val e = LogEntry(System.currentTimeMillis(), if (Prefs.demo) "demo" else Cars.current.id, key, km(), (hours() * 3600).toLong())
-        if (Prefs.demo) demoLog = demoLog + e else { log = log + e; save() }
+    /**
+     * The owner logging a job: done today, or on an earlier date [at]. For an earlier date the distance since is what the
+     * owner gives ([kmSince]); engine hours since are taken from the drives recorded after that date.
+     */
+    fun logDone(key: String, at: Long = System.currentTimeMillis(), kmSince: Double? = null) {
+        val past = System.currentTimeMillis() - at > 43_200_000L
+        val ranSince = if (past) shown().filter { it.start >= at }.sumOf { it.runS }.toLong() else 0L
+        val e = LogEntry(
+            at, if (Prefs.demo) "demo" else Cars.current.id, key, km() - (if (past) kmSince ?: 0.0 else 0.0),
+            (hours() * 3600).toLong() - ranSince, past && kmSince == null,
+        )
+        if (Prefs.demo) demoLog = (demoLog + e).sortedBy { it.at } else { log = (log + e).sortedBy { it.at }; save() }
     }
 
     fun undo(e: LogEntry) { if (Prefs.demo) demoLog = demoLog - e else { log = log - e; save() } }
@@ -331,7 +344,7 @@ object Health {
         val since = (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", mi) else String.format(Locale.US, "%,.0f km", mi / 0.621371)) +
             (if (months >= 1) String.format(Locale.US, ", %.0f months", months) else "") + (if (item.hours > 0) String.format(Locale.US, ", %.0f engine hours", hrs) else "")
         val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(last.at))
-        return ServiceState(used, "Last done $day · $since ago · ${(used * 100).roundToInt()}% used, by $by", by)
+        return ServiceState(used, "Last done $day · $since ago · ${(used * 100).roundToInt()}% used, by $by" + (if (last.partial) " · distance counted only since it was entered" else ""), by)
     }
 
     /** What the health figures did across a repair: the three drives before it against the drives since. */
@@ -621,8 +634,56 @@ fun HealthPage(onClose: () -> Unit) {
 }
 
 /** Service due, fill-ups and repairs: the part of the history the owner acts on. */
+/** The calendar day picked (which the picker gives as midnight UTC) as noon of that day here. */
+private fun localNoon(utc: Long): Long {
+    val u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = utc }
+    return java.util.Calendar.getInstance().apply {
+        set(u.get(java.util.Calendar.YEAR), u.get(java.util.Calendar.MONTH), u.get(java.util.Calendar.DAY_OF_MONTH), 12, 0, 0)
+    }.timeInMillis
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.Logbook(trips: List<TripRec>) {
+    var pickFor by remember { mutableStateOf<String?>(null) }
+    var pickedAt by remember { mutableStateOf<Long?>(null) }
+    pickFor?.let { key ->
+        val at = pickedAt
+        if (at == null) {
+            val st = androidx.compose.material3.rememberDatePickerState()
+            // today or earlier only
+            val day = st.selectedDateMillis?.let { localNoon(it) }?.takeIf { it - 43_200_000L <= System.currentTimeMillis() }
+            androidx.compose.material3.DatePickerDialog(
+                onDismissRequest = { pickFor = null },
+                confirmButton = { androidx.compose.material3.TextButton({ pickedAt = minOf(day!!, System.currentTimeMillis()) }, enabled = day != null) { Text("Next", fontSize = 18.sp) } },
+                dismissButton = { androidx.compose.material3.TextButton({ pickFor = null }) { Text("Cancel", fontSize = 18.sp) } },
+            ) { androidx.compose.material3.DatePicker(st, title = { Text("When was it done?", Modifier.padding(start = 24.dp, top = 16.dp), fontSize = 18.sp) }) }
+        } else {
+            var dist by remember { mutableStateOf("") }
+            val unit = if (Prefs.imperial) "Miles" else "Kilometres"
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { pickFor = null; pickedAt = null },
+                title = { Text("$unit driven since then") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Leave it blank if you don't know. Without it, time still counts from that date, but distance only counts from today.", fontSize = 15.sp, lineHeight = 20.sp)
+                        androidx.compose.material3.OutlinedTextField(
+                            dist, { v -> dist = v.filter { it.isDigit() }.take(6) }, singleLine = true, label = { Text(unit) },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        )
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton({
+                        Health.logDone(key, at, dist.toDoubleOrNull()?.let { if (Prefs.imperial) it / 0.621371 else it })
+                        pickFor = null; pickedAt = null
+                    }) { Text("Save", fontSize = 18.sp) }
+                },
+                dismissButton = { androidx.compose.material3.TextButton({ pickFor = null; pickedAt = null }) { Text("Cancel", fontSize = 18.sp) } },
+            )
+        }
+    }
+
     val log = Health.shownLog()
     val fills = Health.shownFills()
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -648,11 +709,14 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                         }
                     }
                     Spacer(Modifier.width(12.dp))
-                    if (confirm == item.key) Button({ Health.logDone(item.key); confirm = null }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Confirm", fontSize = 15.sp) }
-                    else OutlinedButton({ confirm = item.key }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Done today", fontSize = 15.sp) }
+                    if (confirm == item.key) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button({ Health.logDone(item.key); confirm = null }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Done today", fontSize = 15.sp) }
+                        OutlinedButton({ pickFor = item.key; pickedAt = null; confirm = null }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Other date", fontSize = 15.sp) }
+                    }
+                    else OutlinedButton({ confirm = item.key }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) { Text("Log it", fontSize = 15.sp) }
                 }
             }
-            Text("The truck cannot sense a fluid change, so each one is logged here with two taps. The intervals are general ones, not Nissan's published schedule. Distance and engine hours are only counted while this tablet is connected.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
+            Text("The truck cannot sense a fluid change, so each one is logged here with two taps, for today or an earlier date. The intervals are general ones, not Nissan's published schedule. Distance and engine hours are only counted while this tablet is connected.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
         }
         Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // ---- one-off events
@@ -696,6 +760,9 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                             else OutlinedButton({ confirm = key }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text(name, fontSize = 14.sp, maxLines = 1) }
                         }
                     }
+                }
+                confirm?.takeIf { it.startsWith("fix-") }?.let { key ->
+                    OutlinedButton({ pickFor = key; pickedAt = null; confirm = null }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("It was on another date", fontSize = 14.sp) }
                 }
                 log.filter { it.key.startsWith("fix-") }.takeLast(4).reversed().forEach { e ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x12FFFFFF)).padding(10.dp)) {
