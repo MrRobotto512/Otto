@@ -53,6 +53,14 @@ drift against the vehicle's own normal, service intervals, the Fault finder.
 | Transmission slip at steady load | Engine speed against road speed | 12% above the locked speed for 3 s, steady speed and throttle, over 50 km/h, 3rd gear or higher | Event only | Event with readings | Generic. Depends on the gear table and measured top-gear ratio |
 | Upshift flare | Engine speed against road speed just before an upshift | Jump of more than 8% of locked speed with throttle steady | Event only | Event with readings | Half: one flare caught on the Armada; not yet compared with the transmission computer's own slip figure |
 
+**How a warning is shown.** Otto gives it: his card drops in at the top of the screen in the warning's colour, with
+the same title, the same advice and the same Details and Dismiss buttons as before. Level 0 beats once, level 1 five
+times, and level 2 keeps beating with the edges of the screen lit until it is dismissed (levels 0 and 1 take
+themselves away after 45 s, level 2 never does). With the card showing, saying only "details" or "dismiss" (or
+"okay", "got it") to Otto does what the buttons do; anything longer is treated as an ordinary request. Hiding the
+card clears nothing on the truck and does not stop the warning being saved. Which warnings are raised, when, and
+what is spoken are unchanged.
+
 ### 1a. Fuel: low-fuel stop and trip cost
 
 These are estimates and are always worded as estimates. They never hide or change a reading.

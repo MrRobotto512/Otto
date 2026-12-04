@@ -182,6 +182,16 @@ object Otto {
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
+    /** An answer to the warning Otto is showing: open its details or hide it. Null when there is none or this is not one. */
+    private fun alertAnswer(text: String): String? {
+        if (Health.alert == null || Health.open || (Health.alertDemo && !Prefs.demo)) return null
+        return when (Alerts.answer(text)) {
+            Alerts.DETAILS -> { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true; Health.open = true; "Here are the details." }
+            Alerts.DISMISS -> { Health.alert = null; "Okay, hidden." }
+            else -> null
+        }
+    }
+
     /** Entry point for a recognised (or typed / injected) request. */
     fun handle(text: String) {
         closeJob?.cancel()
@@ -189,7 +199,7 @@ object Otto {
         state = State.THINKING
         job?.cancel()
         job = scope.launch {
-            val answer = try {
+            val answer = alertAnswer(text) ?: try {
                 if (Gemini.enabled) Gemini.ask(text) else LocalBrain.reply(text)
             } catch (e: CancellationException) {
                 throw e

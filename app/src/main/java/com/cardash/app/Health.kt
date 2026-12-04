@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -902,28 +904,71 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
     }
 }
 
-/** The health note shown over the dashboard: what is wrong, what to do, and a way to the details. Urgent ones stay until dismissed. */
+/** 0 at rest, up to 1 and back. Once for a note, five times for a caution, and without end for an urgent warning. */
 @Composable
-fun HealthBanner(modifier: Modifier) {
+private fun warnBeat(key: Any?, level: Int): Float {
+    val a = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(key) {
+        a.snapTo(0f)
+        val half = if (level >= 2) 420 else 700
+        var left = when (level) { 2 -> Int.MAX_VALUE; 1 -> 5; else -> 1 }
+        while (left-- > 0) { a.animateTo(1f, androidx.compose.animation.core.tween(half)); a.animateTo(0f, androidx.compose.animation.core.tween(half)) }
+    }
+    return a.value
+}
+
+/**
+ * A warning, given by Otto: his card and orb in the warning's colour, what is wrong, what to do, and a way to the
+ * details. The more urgent it is the harder it shows: a note beats once, a caution five times, and an urgent warning
+ * keeps beating, with the edges of the screen lit, until it is dismissed. The driver can answer by touch or by voice.
+ */
+@Composable
+fun OttoWarning() {
     val n = Health.alert ?: return
     // a warning made from demo data must not outlive demo mode
     if (Health.alertDemo && !Prefs.demo) return
     val c = LEVEL_COLOR[n.level]
-    // an urgent warning lands hard and its edge beats for a few seconds; then it is still
-    val pulse = urgentPulse(n, n.level >= 2)
+    val urgent = n.level >= 2
+    val beat = warnBeat(n, n.level)
     // a note that can wait takes itself away after a while; an urgent one stays
     androidx.compose.runtime.LaunchedEffect(n) { if (n.level < 2) { kotlinx.coroutines.delay(45_000); if (Health.alert === n) Health.alert = null } }
-    Surface(
-        modifier.dropIn(n, n.level >= 2).padding(top = 10.dp).widthIn(max = 760.dp), shape = RoundedCornerShape(18.dp), color = Color(0xF5101319), contentColor = Color.White,
-        border = androidx.compose.foundation.BorderStroke(if (n.level >= 2) 3.dp else 2.dp, c.copy(alpha = pulse)), shadowElevation = 16.dp,
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, null, Modifier.size(44.dp).graphicsLayer { val s = 1f + (1f - pulse) * 0.3f; scaleX = s; scaleY = s }, tint = c)
+    val shape = RoundedCornerShape(26.dp)
+    Box(Modifier.fillMaxSize()) {
+        if (urgent) Canvas(Modifier.fillMaxSize()) {
+            val w = 70.dp.toPx()
+            val on = c.copy(alpha = 0.22f + 0.40f * beat)
+            val off = Color.Transparent
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(on, off), 0f, w), size = androidx.compose.ui.geometry.Size(size.width, w))
+            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(off, on), size.height - w, size.height), Offset(0f, size.height - w), androidx.compose.ui.geometry.Size(size.width, w))
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(on, off), 0f, w), size = androidx.compose.ui.geometry.Size(w, size.height))
+            drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(off, on), size.width - w, size.width), Offset(size.width - w, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+        }
+        Row(
+            Modifier.align(Alignment.TopCenter).dropIn(n, urgent).padding(top = 10.dp).widthIn(max = 800.dp)
+                .graphicsLayer { val s = 1f + (if (urgent) 0.012f else 0f) * beat; scaleX = s; scaleY = s }
+                .shadow(if (urgent) 30.dp else 18.dp, shape, ambientColor = c, spotColor = c)
+                .clip(shape)
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF71A1F2E), Color(0xF70D1019))))
+                .border(if (urgent) 4.dp else if (n.level == 1) 2.5.dp else 1.5.dp, c.copy(alpha = 0.55f + 0.45f * beat), shape)
+                .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(72.dp)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val r = size.minDimension / 2
+                    drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = 0.6f), Color.Transparent), center, r), r)
+                    drawCircle(c.copy(alpha = 0.8f * (1f - beat)), r * (0.55f + 0.45f * beat), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.09f))
+                    // Otto's own colours, with the warning's colour turned into them
+                    drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFF22E4FF), Color(0xFF4F8DFF), Color(0xFF9B5CFF), c, c, Color(0xFF22E4FF)), center), r * (0.50f + 0.06f * beat))
+                }
+                Icon(Icons.Filled.Warning, null, Modifier.align(Alignment.BottomEnd).size(30.dp).background(Color(0xFF0D1019), CircleShape).padding(4.dp), tint = c)
+            }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text((if (Prefs.demo) "DEMO  ·  " else "") + LEVEL_NAME[n.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
-                Text(n.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("OTTO  ·  " + (if (Prefs.demo) "DEMO  ·  " else "") + LEVEL_NAME[n.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
+                Text(n.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(n.detail, fontSize = 16.sp, lineHeight = 21.sp, color = Color(0xFFCDD3DB), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("Tell Otto “details” or “dismiss”", fontSize = 13.sp, color = Color(0xFF8B94A1), modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.width(10.dp))
             androidx.compose.material3.OutlinedButton(

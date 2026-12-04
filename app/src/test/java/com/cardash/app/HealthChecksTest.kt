@@ -300,6 +300,20 @@ class HealthChecksTest {
         assertEquals(2.0, k.step(false, 2.0, 0.2)!!.km, 1e-9)
     }
 
+    @Test fun `only a whole short answer is an answer to a warning`() {
+        assertEquals(Alerts.DETAILS, Alerts.answer("Details"))
+        assertEquals(Alerts.DETAILS, Alerts.answer("hey otto, show me the details."))
+        assertEquals(Alerts.DETAILS, Alerts.answer("what does that mean?"))
+        assertEquals(Alerts.DISMISS, Alerts.answer("dismiss"))
+        assertEquals(Alerts.DISMISS, Alerts.answer("Okay"))
+        assertEquals(Alerts.DISMISS, Alerts.answer("otto close that warning"))
+        assertEquals(null, Alerts.answer("show me the details of my last trip"))
+        assertEquals(null, Alerts.answer("take me to walmart"))
+        assertEquals(null, Alerts.answer("okay take me home"))
+        assertEquals(null, Alerts.answer("clear the codes"))
+        assertEquals(null, Alerts.answer(""))
+    }
+
     @Test fun `chimes are short and quiet`() {
         for (kind in listOf(Chime.NOTE, Chime.URGENT, Chime.ARRIVE, Chime.WAKE)) {
             val s = Chime.samples(kind)
