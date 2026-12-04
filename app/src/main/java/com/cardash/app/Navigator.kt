@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
@@ -186,6 +187,71 @@ private fun headline(s: Step?, exitBox: Boolean = false): String {
     }
 }
 
+/** The route numbers a manoeuvre leads onto ("I-35", "US-290", "FM-973"), as the routing service wrote them. */
+private fun roadRefs(s: Step?): List<String> =
+    s?.roads?.split('/', ';')?.map { it.trim() }?.filter { it.isNotEmpty() && it.length <= 9 }?.distinct() ?: emptyList()
+
+/** The words beside the shields in the turn bar: the street or signpost, without repeating a road the shields already show. */
+private fun barLabel(s: Step?, shields: Boolean): String {
+    if (s == null || !shields) return headline(s, exitBox = true)
+    if (s.type == "arrive") return Nav.route?.dest?.name ?: "Destination"
+    val words = if (s.exit.isNotBlank()) s.sign.ifBlank { s.street } else s.street
+    return if (words.isBlank() || roadRefs(s).any { plain(it) == plain(words) }) "" else words
+}
+
+private val INTERSTATE = Regex("^I[- ]?([0-9]{1,3})$")
+private val US_ROUTE = Regex("^US[- ]?([0-9]{1,3}[A-Z]?)$")
+
+/**
+ * A route marker. Interstates and US routes get their own shield shapes, recognised only from an exact "I-35" or
+ * "US-290" pattern; every other road keeps its full name on a plain white plate, so nothing is shown as a kind of
+ * road it might not be.
+ */
+@Composable
+private fun Shield(ref: String) {
+    val inter = INTERSTATE.find(ref.uppercase())?.groupValues?.get(1)
+    val us = if (inter == null) US_ROUTE.find(ref.uppercase())?.groupValues?.get(1) else null
+    val num = inter ?: us
+    if (num == null) {
+        Box(
+            Modifier.height(46.dp).clip(RoundedCornerShape(6.dp)).background(Color.White).border(2.5.dp, Color(0xFF111111), RoundedCornerShape(6.dp)).padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(ref, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 27.sp, color = Color(0xFF111111), maxLines = 1) }
+        return
+    }
+    Box(Modifier.size(width = if (num.length >= 3) 62.dp else 54.dp, height = 54.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            fun outline(inset: Float) = androidx.compose.ui.graphics.Path().apply {
+                fun x(v: Float) = w / 2 + (v - 0.5f) * (w - 2 * inset)
+                fun y(v: Float) = h / 2 + (v - 0.5f) * (h - 2 * inset)
+                if (inter != null) {
+                    moveTo(x(0.05f), y(0.10f)); quadraticBezierTo(x(0.28f), y(0.17f), x(0.5f), y(0.03f)); quadraticBezierTo(x(0.72f), y(0.17f), x(0.95f), y(0.10f))
+                    cubicTo(x(1.04f), y(0.48f), x(0.94f), y(0.82f), x(0.5f), y(0.99f)); cubicTo(x(0.06f), y(0.82f), x(-0.04f), y(0.48f), x(0.05f), y(0.10f))
+                } else {
+                    moveTo(x(0.12f), y(0.03f)); quadraticBezierTo(x(0.30f), y(0.11f), x(0.5f), y(0.03f)); quadraticBezierTo(x(0.70f), y(0.11f), x(0.88f), y(0.03f))
+                    quadraticBezierTo(x(0.86f), y(0.22f), x(0.98f), y(0.34f)); cubicTo(x(1.02f), y(0.64f), x(0.80f), y(0.86f), x(0.5f), y(0.99f))
+                    cubicTo(x(0.20f), y(0.86f), x(-0.02f), y(0.64f), x(0.02f), y(0.34f)); quadraticBezierTo(x(0.14f), y(0.22f), x(0.12f), y(0.03f))
+                }
+                close()
+            }
+            if (inter != null) {
+                drawPath(outline(0f), Color.White)
+                val inner = outline(2.5.dp.toPx())
+                drawPath(inner, Color(0xFF1F4FA0))
+                clipPath(inner) { drawRect(Color(0xFFC8202F), size = androidx.compose.ui.geometry.Size(w, h * 0.30f)) }
+            } else {
+                drawPath(outline(0f), Color(0xFF111111))
+                drawPath(outline(2.5.dp.toPx()), Color.White)
+            }
+        }
+        Text(
+            num, Modifier.padding(top = if (inter != null) 12.dp else 4.dp), fontFamily = Raj, fontWeight = FontWeight.Bold,
+            fontSize = if (num.length >= 3) 24.sp else 28.sp, lineHeight = 28.sp, color = if (inter != null) Color.White else Color(0xFF111111), maxLines = 1,
+        )
+    }
+}
+
 /** A figure with its unit set smaller beside it: "0.2" then "mi". */
 @Composable
 private fun Figure(text: String, size: Int, color: Color = Color.Unspecified) {
@@ -215,8 +281,10 @@ private fun TurnBar() {
                     }
                     Box(Modifier.padding(start = 12.dp).width(1.5.dp).height(52.dp).background(Color(0xB3FFFFFF)))
                 }
+                val refs = roadRefs(step)
+                if (refs.isNotEmpty()) Row(Modifier.padding(start = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { refs.take(2).forEach { Shield(it) } }
                 Text(
-                    headline(step, exitBox = true), Modifier.weight(1f).padding(horizontal = 16.dp), fontFamily = Raj, fontWeight = FontWeight.Bold,
+                    barLabel(step, refs.isNotEmpty()), Modifier.weight(1f).padding(horizontal = 14.dp), fontFamily = Raj, fontWeight = FontWeight.Bold,
                     fontSize = 38.sp, lineHeight = 40.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -250,7 +318,7 @@ private fun LaneStrip() {
                     Modifier.size(width = 42.dp, height = 50.dp).clip(RoundedCornerShape(6.dp)).background(if (l.go) pal.bar else pal.panel2),
                     contentAlignment = Alignment.Center,
                 ) {
-                    l.dirs.distinct().take(3).forEach { Icon(laneIcon(it), null, Modifier.size(36.dp), tint = if (l.go) Color.White else pal.soft.copy(alpha = 0.55f)) }
+                    l.arrows(Nav.nextStep?.modifier).distinct().take(3).forEach { Icon(laneIcon(it), null, Modifier.size(36.dp), tint = if (l.go) Color.White else pal.soft.copy(alpha = 0.55f)) }
                 }
             }
         }
@@ -292,22 +360,25 @@ private fun JunctionView() {
                         drawLine(Color.White, pt(f, t0), pt(f, t1), strokeWidth = (1.dp.toPx() + 3.dp.toPx() * t1))
                     }
                 }
-                // one arrow per lane, bending the way that lane goes
+                // arrows in each lane: the way the route goes for the lanes to use, the painted markings for the rest
+                val mod = step?.modifier
                 lanes.forEachIndexed { i, l ->
                     val f = (i + 0.5f) / n
-                    val dir = l.dirs.firstOrNull { it != "straight" }?.takeIf { l.go || l.dirs.size == 1 } ?: l.dirs.firstOrNull() ?: "straight"
-                    val bend = when (dir) { "left", "sharp left", "uturn" -> -1.1f; "slight left" -> -0.6f; "right", "sharp right" -> 1.1f; "slight right" -> 0.6f; else -> 0f } / n
-                    val a = pt(f, 0.97f); val b = pt(f, 0.62f); val c = pt(f + bend, 0.40f)
                     val color = if (l.go) Color(0xFFF04FD8) else Color(0x80FFFFFF)
                     val sw = (w * 0.9f / n) * (if (l.go) 0.26f else 0.16f)
-                    val shaft = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y) }
-                    drawPath(shaft, color, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Butt, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-                    val dx = c.x - b.x; val dy = c.y - b.y; val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                    val ux = dx / len; val uy = dy / len; val hw = sw * 1.25f; val hl = sw * 1.5f
-                    val head = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(c.x + ux * hl, c.y + uy * hl); lineTo(c.x - uy * hw, c.y + ux * hw); lineTo(c.x + uy * hw, c.y - ux * hw); close()
+                    val a = pt(f, 0.97f); val b = pt(f, 0.64f)
+                    l.arrows(mod).distinct().forEach { dir ->
+                        val bend = when (dir) { "left", "sharp left", "uturn" -> -1.0f; "slight left" -> -0.55f; "right", "sharp right" -> 1.0f; "slight right" -> 0.55f; else -> 0f } / n
+                        val c = pt(f + bend, 0.42f)
+                        val shaft = androidx.compose.ui.graphics.Path().apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y) }
+                        drawPath(shaft, color, style = androidx.compose.ui.graphics.drawscope.Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Butt, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                        val dx = c.x - b.x; val dy = c.y - b.y; val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                        val ux = dx / len; val uy = dy / len; val hw = sw * 1.25f; val hl = sw * 1.5f
+                        val head = androidx.compose.ui.graphics.Path().apply {
+                            moveTo(c.x + ux * hl, c.y + uy * hl); lineTo(c.x - uy * hw, c.y + ux * hw); lineTo(c.x + uy * hw, c.y - ux * hw); close()
+                        }
+                        drawPath(head, color)
                     }
-                    drawPath(head, color)
                 }
             }
             // the sign over the road

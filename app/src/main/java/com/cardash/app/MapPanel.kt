@@ -249,7 +249,7 @@ class MapCtl {
         this.dark = dark
         val pal = paletteFor(theme)
         m.setStyle(Style.Builder().fromUri(if (dark) STYLE_DARK else STYLE_LIGHT)) { s ->
-            if (dark) restyle(s, pal)
+            if (dark) restyle(s, pal) else if (nav) paleDay(s)
             s.addSource(GeoJsonSource("route-src"))
             if (nav) {
                 // one saturated colour no road uses, inside a dark casing, both widening as the map zooms in
@@ -292,11 +292,11 @@ class MapCtl {
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
             runCatching {
-                val color = when (theme) { 10 -> "#1E86A6"; 9 -> "#27375A"; 6 -> "#123847"; else -> if (dark) "#2B313C" else "#D9D4CC" }
+                val color = when (theme) { 10 -> "#1E86A6"; 9 -> "#27375A"; 6 -> "#123847"; else -> if (dark) "#2B313C" else if (nav) "#D3D6DB" else "#D9D4CC" }
                 s.addLayerBelow(
                     FillExtrusionLayer("bld3d", "openmaptiles").apply { sourceLayer = "building"; minZoom = 14.5f }.withProperties(
                         fillExtrusionColor(color), fillExtrusionHeight(Expression.get("render_height")),
-                        fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(if (theme == 10) 0.4f else 0.82f),
+                        fillExtrusionBase(Expression.get("render_min_height")), fillExtrusionOpacity(if (theme == 10) 0.4f else if (nav && !dark) 0.6f else 0.82f),
                         visibility(if (is3d || theme >= 9) Property.VISIBLE else Property.NONE),
                     ), "route-case",
                 )
@@ -333,6 +333,54 @@ class MapCtl {
             )
             style = s
             styleGen++
+        }
+    }
+
+    /**
+     * The Navigator's day map: pale grey land, white streets with grey edges, soft yellow main roads and highways,
+     * muted parks and water. Only colours change, so the map data, labels, shields and saved offline area stay the same.
+     * The yellows are kept pale on purpose so they are not mistaken for the saturated colours of live traffic.
+     */
+    private fun paleDay(s: Style) {
+        (s.getLayer("background") as? BackgroundLayer)?.setProperties(backgroundColor("#ECEDEF"))
+        s.getLayer("natural_earth")?.setProperties(visibility(Property.NONE))
+        for (l in s.layers) {
+            val id = l.id
+            when (l) {
+                is FillLayer -> when {
+                    id == "water" -> "#B9D4EA"
+                    id == "park" || id == "landcover_wood" -> "#D3E4CB"
+                    id == "landcover_grass" -> "#DCE9D5"
+                    id == "landcover_sand" -> "#EDEBE2"
+                    id == "landuse_residential" -> "#E7E8EB"
+                    id.startsWith("landuse_") -> "#E2E4E8"
+                    id == "aeroway_fill" -> "#DCDEE2"
+                    id == "building" -> "#D9DBDF"
+                    else -> null
+                }?.let { l.setProperties(fillColor(it)); if (id == "building" || id == "park") l.setProperties(fillOutlineColor(if (id == "park") "#C5D9BB" else "#C6C9CF")) }
+                is LineLayer -> {
+                    val casing = id.endsWith("_casing")
+                    when {
+                        id.startsWith("waterway") -> "#B9D4EA"
+                        id == "park_outline" -> "#C5D9BB"
+                        id.startsWith("aeroway") -> "#FFFFFF"
+                        id.contains("rail") -> "#BFC3C9"
+                        id.startsWith("boundary") -> null
+                        id.contains("motorway") -> if (casing) "#C9A24A" else "#F7DE94"
+                        id.contains("trunk_primary") || id.endsWith("_link") || id.endsWith("_link_casing") -> if (casing) "#CDB064" else "#FBEDBE"
+                        id.contains("secondary_tertiary") -> if (casing) "#A8AEB7" else "#FFFFFF"
+                        id.contains("path_pedestrian") -> if (casing) "#D0D3D8" else "#F7F8F9"
+                        id.contains("minor") || id.contains("street") || id.contains("service_track") -> if (casing) "#BDC2C9" else "#FFFFFF"
+                        else -> null
+                    }?.let { l.setProperties(lineColor(it)) }
+                }
+                is SymbolLayer -> when {
+                    id.startsWith("highway-name") -> l.setProperties(textColor("#30353C"), textHaloColor("#FFFFFF"), textHaloWidth(1.6f))
+                    id.startsWith("label_") -> l.setProperties(textColor("#1B1F25"), textHaloColor("#FFFFFF"), textHaloWidth(1.6f))
+                    id.startsWith("water") -> l.setProperties(textColor("#4E7396"), textHaloColor("#FFFFFF"))
+                }
+                else -> {}
+            }
         }
     }
 

@@ -151,7 +151,20 @@ class Step(val text: String, val type: String, val modifier: String, val lat: Do
 }
 
 /** One lane at a junction: the arrows painted on it, and whether the route uses it. */
-class Lane(val dirs: List<String>, val go: Boolean)
+/**
+ * One lane at a junction: the ways its road markings point, whether the route uses it, and (when the routing
+ * service says) which of those ways the route takes from it.
+ */
+class Lane(val dirs: List<String>, val go: Boolean, val follow: String = "") {
+    /** The arrows to draw for this lane: the route's own direction when known, otherwise every marked direction. */
+    fun arrows(stepModifier: String?): List<String> = when {
+        !go -> dirs
+        follow.isNotEmpty() -> listOf(follow)
+        dirs.size == 1 -> dirs
+        stepModifier != null && stepModifier in dirs -> listOf(stepModifier)
+        else -> dirs
+    }
+}
 
 /** A stretch of the route (vertex numbers) over which a set of lanes applies. */
 class LaneSec(val start: Int, val end: Int, val lanes: List<Lane>)
@@ -396,7 +409,7 @@ object Nav {
         "SLIGHT RIGHT" -> "slight right"; "RIGHT" -> "right"; "SHARP RIGHT" -> "sharp right"
         "SLIGHT LEFT" -> "slight left"; "LEFT" -> "left"; "SHARP LEFT" -> "sharp left"
         "RIGHT U TURN", "LEFT U TURN", "UTURN" -> "uturn"
-        else -> "straight"
+        else -> "?" // not a direction this app knows: the lane picture is dropped instead of guessed
     }
 
     /** Blocking; call from a background dispatcher. TomTom when a key is configured, else Photon. */
@@ -486,10 +499,14 @@ object Nav {
                 val lanes = List(ls.length()) { n ->
                     val l = ls.optJSONObject(n)
                     val dirs = l?.optJSONArray("directions")?.let { d -> List(d.length()) { laneDir(d.optString(it)) } } ?: emptyList()
-                    Lane(dirs.ifEmpty { listOf("straight") }, l?.has("follow") == true)
+                    val follow = if (l?.has("follow") == true) laneDir(l.optString("follow")) else ""
+                    // a lane that is missing, or whose route direction is not one of its own markings, makes the whole set untrustworthy
+                    if (l == null || (follow.isNotEmpty() && dirs.isNotEmpty() && follow !in dirs)) Lane(listOf("?"), false)
+                    else Lane(dirs.ifEmpty { listOf("straight") }, follow.isNotEmpty(), follow)
                 }
-                // a strip is only worth showing when it tells the driver something: some lanes to take, some not
-                if (lanes.size >= 2 && lanes.any { it.go } && lanes.any { !it.go }) secs += LaneSec(a, b, lanes)
+                // only shown when every lane was understood, and when it tells the driver something: some lanes to take, some not
+                val clean = lanes.none { "?" in it.dirs || it.follow == "?" }
+                if (clean && lanes.size >= 2 && lanes.any { it.go } && lanes.any { !it.go }) secs += LaneSec(a, b, lanes)
             }
         }
         val sum = r.getJSONObject("summary")
@@ -551,9 +568,9 @@ object Nav {
                         val all = List(ls.length()) { n ->
                             val l = ls.optJSONObject(n)
                             val dirs = l?.optJSONArray("indications")?.let { d -> List(d.length()) { laneDir(d.optString(it)) } } ?: emptyList()
-                            Lane(dirs.ifEmpty { listOf("straight") }, l?.optBoolean("valid") == true)
+                            if (l == null) Lane(listOf("?"), false) else Lane(dirs.ifEmpty { listOf("straight") }, l.optBoolean("valid"))
                         }
-                        if (all.any { it.go } && all.any { !it.go }) lanes = all
+                        if (all.none { "?" in it.dirs } && all.any { it.go } && all.any { !it.go }) lanes = all
                     }
                 }
             }
