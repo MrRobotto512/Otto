@@ -95,7 +95,7 @@ private fun CarOverview(onClose: () -> Unit) {
                     Glance(Icons.Filled.Lock, "Locks", null)
                     Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else if (Recorded.ignitionOn) Accent else null)
                     Glance(Icons.Filled.Warning, if (fault) "Fault" else "No faults", if (fault) Warn else if (live) Good else null)
-                    Glance(Icons.Filled.SensorDoor, if (body?.driverDoorOpen == true) "Door open" else "Doors", body?.let { if (it.driverDoorOpen) Warn else Good })
+                    Glance(Icons.Filled.SensorDoor, if (body?.open?.isNotEmpty() == true) "Door open" else "Doors", body?.let { if (it.open.isNotEmpty()) Warn else Good })
                 }
             }
             // ---- status rows
@@ -109,7 +109,8 @@ private fun CarOverview(onClose: () -> Unit) {
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     listOf(
-                        if (body.driverDoorOpen) "Driver door open" else "Driver door closed",
+                        when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Driver door closed" },
+                        if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
                         when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; else -> "Signals off" },
                     ).joinToString(" · "),
                 ) else StatusRow(

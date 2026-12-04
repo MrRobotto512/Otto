@@ -13,7 +13,13 @@ data class BodyData(
     val acOn: Boolean,
     /** Ambient light sensor, volts. */
     val lightV: Float,
-)
+    /** Signals found with the bus recorder and checked by the owner: label to on/open. */
+    val learned: Map<String, Boolean> = emptyMap(),
+) {
+    /** Everything known to be open right now. */
+    val open: List<String> get() = (if (driverDoorOpen) listOf("Driver door") else emptyList()) + Can.OPENABLE.filter { learned[it] == true }
+    val lit: List<String> get() = Can.LAMPS.filter { learned[it] == true }
+}
 
 /**
  * Body control module of the 2009 Armada, read through the OBD port. The module is asked for its
@@ -52,6 +58,7 @@ object Body {
             fanOn = b[44] and 0x40 != 0,
             acOn = b[44] and 0x20 != 0,
             lightV = b[35] * 5f / 255f,
+            learned = Can.learned(REQUEST_ID.toInt(16), b),
         )
     }
 }

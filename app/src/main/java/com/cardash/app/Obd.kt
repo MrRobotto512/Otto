@@ -159,14 +159,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext)
         if (job?.isActive != true) restart()
     }
 
@@ -361,7 +361,7 @@ object Obd {
         var last = SystemClock.elapsedRealtime()
         while (true) {
             coroutineContext.ensureActive()
-            if (Can.active) { sniff(); last = SystemClock.elapsedRealtime(); continue }
+            if (Can.active) { if (Can.asking && pn == '6') ask() else sniff(); last = SystemClock.elapsedRealtime(); continue }
             when (pending.poll()) {
                 "READ" -> { dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false }
                 "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
@@ -443,6 +443,34 @@ object Obd {
                 }
                 for (c in listOf("ATCAF1", "ATH0", "ATS0")) cmd(c)
             }
+            statusText = "Connected"
+        }
+    }
+
+    /**
+     * The bus recorder's other way of working: ask the truck's modules for their live-data blocks in turn
+     * (the body computer every other time, since most switches live there). Read requests only.
+     */
+    private suspend fun ask() {
+        statusText = "Recording modules"
+        val src = Can.sources(Cars.current)
+        val opened = HashSet<String>()
+        var n = 0
+        try {
+            while (Can.active && Can.asking && src.isNotEmpty()) {
+                coroutineContext.ensureActive()
+                val s = if (n % 2 == 0 || src.size == 1) src[0] else src[1 + (n / 2) % (src.size - 1)]
+                n++
+                cmd("ATSH${s.req}"); cmd("ATCRA${s.rep}")
+                // replies span several frames, so the adapter must answer the module's flow-control request
+                cmd("ATFCSH${s.req}"); cmd("ATFCSD300000"); cmd("ATFCSM1")
+                if (opened.add(s.req)) cmd(Body.SESSION)
+                var p = Can.block(cmd(s.live, 1500), s.live)
+                if (p == null && n <= src.size * 4) { cmd(Body.SESSION); p = Can.block(cmd(s.live, 1500), s.live) }
+                if (p != null) Can.onFrame(s.id, p)
+            }
+        } finally {
+            runCatching { cmd("ATFCSM0"); cmd("ATAR"); cmd("ATSH7DF") }
             statusText = "Connected"
         }
     }

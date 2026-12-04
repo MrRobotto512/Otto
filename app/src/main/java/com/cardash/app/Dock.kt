@@ -394,14 +394,18 @@ private fun Toggle(title: String, sub: String, value: Boolean, onChange: (Boolea
         Switch(value, onChange)
     }
 }
-/** Guided recorder for finding door / light / switch signals on the car's own network. One fixed page. */
+/** Guided recorder for finding door / light / switch signals in the truck's modules or on its network. One fixed page. */
 @Composable
 private fun ColumnScope.BusPage(ctx: Context) {
     LaunchedEffect(Prefs.car) { if (!Can.active) Can.load(ctx) }
     val recording = Can.phase != Can.Phase.IDLE
     val capturing = Can.phase == Can.Phase.CAPTURING
+    val canAsk = Can.sources(Cars.current).isNotEmpty()
+    var sel by remember { mutableStateOf<String?>(null) }
+    val tick = Can.frames // read so the live dots follow each new reading
     Text(
-        "Finds where doors, lights and switches report on ${Cars.current.name}. Listen-only: nothing is sent to the car. Ignition on, then Start.",
+        if (Can.asking) "Finds where doors, lights and switches report on ${Cars.current.name} by asking its body, engine-room and climate modules for live data. Read requests only."
+        else "Finds where doors, lights and switches report on ${Cars.current.name}. Listen-only: nothing is sent to the car. Ignition on, then Start.",
         fontSize = 14.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
     )
     Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -413,28 +417,36 @@ private fun ColumnScope.BusPage(ctx: Context) {
                 if (!Obd.live && !recording) "Connect the OBD adapter first (or turn on demo mode to try it)." else Can.status,
                 fontSize = 16.sp, color = if (capturing) Warn else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (recording) Text("${Can.frames} messages  ·  ${Can.ids} different ids" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
+            if (recording) Text("$tick readings  ·  ${Can.ids} sources" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
+        }
+        if (canAsk) OutlinedButton({ Can.listenOnly = !Can.listenOnly }, enabled = !recording, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+            Text(if (Can.listenOnly) "Mode: listen only" else "Mode: ask modules", fontSize = 14.sp)
         }
     }
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Can.ACTIONS.chunked(4).forEach { line ->
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 line.forEach { label ->
                     val found = Can.findings[label]
                     val mine = Can.current == label
+                    val on = if (recording) found?.firstOrNull()?.let { Can.isOn(it) } else null
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(if (mine) Color(0xFF3A2A12) else if (!found.isNullOrEmpty()) Color(0xFF13291C) else Card)
-                            .clickable(enabled = Can.phase == Can.Phase.READY) { Can.capture(label) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                            .background(when { mine -> Color(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() -> Color(0xFF13291C); else -> Card })
+                            .clickable(enabled = !capturing) { sel = label; if (Can.phase == Can.Phase.READY && found.isNullOrEmpty()) Can.capture(label) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (Can.phase == Can.Phase.READY || mine || found != null) Color.White else Dim)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null) Color.White else Dim)
+                            if (on != null) Box(Modifier.size(11.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Good else Color(0x33FFFFFF)))
+                        }
                         Text(
                             when {
-                                mine -> "Do it 3 times…"
+                                mine -> "Work it 3 times…"
                                 found == null -> "Not tried"
                                 found.isEmpty() -> "Nothing found"
-                                else -> found.first().toString()
+                                else -> found.first().toString() + if (label in Can.used) "  ✓" else ""
                             },
                             fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             color = if (mine) Warn else if (!found.isNullOrEmpty()) Good else Dim,
@@ -444,5 +456,20 @@ private fun ColumnScope.BusPage(ctx: Context) {
             }
         }
     }
-    Text("Recordings are kept on the tablet under Android/data/com.cardash.app/files/canlogs", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    Row(Modifier.padding(top = 4.dp).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+        val s = sel
+        val found = s?.let { Can.findings[it] }
+        if (s == null || found.isNullOrEmpty()) Text(
+            "Start with everything closed and off. Tap a switch, then work it three times. Logs: Android/data/com.cardash.app/files/canlogs",
+            fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        ) else {
+            val b = found.first()
+            val on = if (recording) Can.isOn(b) else null
+            Text("$s: $b", fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(when (on) { true -> "ON now"; false -> "off now"; null -> "" }, fontSize = 14.sp, color = if (on == true) Good else Dim, modifier = Modifier.padding(horizontal = 8.dp))
+            androidx.compose.material3.TextButton({ Can.capture(s) }, enabled = Can.phase == Can.Phase.READY) { Text("Record again", fontSize = 14.sp) }
+            if (found.size > 1) androidx.compose.material3.TextButton({ Can.next(s) }, enabled = !capturing) { Text("Next of ${found.size}", fontSize = 14.sp) }
+            if (b.id == Body.REQUEST_ID.toInt(16) && Body.supported(Cars.current)) androidx.compose.material3.TextButton({ Can.toggleUse(s) }) { Text(if (s in Can.used) "Stop using" else "Use on dashboard", fontSize = 14.sp) }
+        }
+    }
 }

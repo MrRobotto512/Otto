@@ -118,7 +118,7 @@ fun Warnings(d: VehicleData) {
         if ((d.coolantC ?: 0f) > 108f) add("Engine running hot")
         if ((d.voltage ?: 14f) < 11.9f) add("Low battery voltage")
         if ((d.fuelPct ?: 100f) < 12f) add("Low fuel")
-        if (Body.data?.driverDoorOpen == true) add("Driver door open")
+        Body.data?.open?.forEach { add("$it open") }
     }
     if (list.isEmpty()) return
     Row(
