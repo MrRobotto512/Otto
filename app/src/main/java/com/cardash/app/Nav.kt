@@ -372,7 +372,10 @@ object Nav {
             try {
                 val near = Gps.loc
                 val r = withContext(Dispatchers.IO) {
-                    if (key.isNotEmpty()) try { searchTomTom(q, near, 15, false) } catch (e: Exception) { searchPhoton(q, near) } else searchPhoton(q, near)
+                    val all = searchNear(q, near).let { l -> if (near == null) l else l.filter { haversine(near.latitude, near.longitude, it.lat, it.lon) < 50_000 }.sortedBy { haversine(near.latitude, near.longitude, it.lat, it.lon) } }
+                // the two sources often both list a place: one pin for each spot
+                val kept = ArrayList<Place>(); for (x in all) if (kept.none { haversine(it.lat, it.lon, x.lat, x.lon) < 120 }) kept += x
+                kept.take(15)
                 }
                 if (r.isEmpty()) error = "Nothing found nearby for “$q”"
                 selected = null; resultsQuery = q; results = r
@@ -391,7 +394,10 @@ object Nav {
         try {
             val near = Gps.loc
             val r = withContext(Dispatchers.IO) {
-                if (key.isNotEmpty()) try { searchTomTom(q, near, 15, false) } catch (e: Exception) { searchPhoton(q, near) } else searchPhoton(q, near)
+                val all = searchNear(q, near).let { l -> if (near == null) l else l.filter { haversine(near.latitude, near.longitude, it.lat, it.lon) < 50_000 }.sortedBy { haversine(near.latitude, near.longitude, it.lat, it.lon) } }
+                // the two sources often both list a place: one pin for each spot
+                val kept = ArrayList<Place>(); for (x in all) if (kept.none { haversine(it.lat, it.lon, x.lat, x.lon) < 120 }) kept += x
+                kept.take(15)
             }
             selected = null; resultsQuery = q; results = r
             return r
@@ -546,6 +552,27 @@ object Nav {
         return searchPhoton(q, near)
     }
 
+    /** Blocking. Places around [near] from both place sources, for picking the closest one of a name. */
+    fun searchNear(q: String, near: Location?): List<Place> {
+        // both place sources are asked: each one is missing businesses the other has
+        val a = if (key.isNotEmpty()) runCatching { searchTomTom(q, near, 30, false) }.getOrDefault(emptyList()) else emptyList()
+        val b = runCatching { searchPhoton(q, near) }.getOrDefault(emptyList())
+        return a + b
+    }
+
+    private val FILLER = setOf("the", "a", "an", "nearest", "closest", "local", "nearby", "near", "me", "my", "in", "town", "to")
+
+    /**
+     * The closest place whose name holds the words asked for, in that order. A driver who names a business means the one nearby,
+     * and the search service's own first answer is its best text match, which can be a branch in another town.
+     * Null when nothing matches by name, or the request is an address (it has a number in it).
+     */
+    fun nearestNamed(q: String, found: List<Place>, lat: Double, lon: Double): Place? {
+        fun words(s: String) = s.lowercase().replace("'", "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        val want = words(q).filter { it !in FILLER }
+        if (want.isEmpty() || want.any { w -> w.any { it.isDigit() } }) return null
+        return found.filter { p -> (" " + words(p.name).joinToString(" ") + " ").contains(" " + want.joinToString(" ") + " ") }.minByOrNull { haversine(lat, lon, it.lat, it.lon) }
+    }
     private fun searchTomTom(q: String, near: Location?, limit: Int, typeahead: Boolean): List<Place> {
         var url = "https://api.tomtom.com/search/2/search/" + URLEncoder.encode(q, "UTF-8").replace("+", "%20") +
             ".json?limit=$limit&typeahead=$typeahead&language=en-US&key=$key"

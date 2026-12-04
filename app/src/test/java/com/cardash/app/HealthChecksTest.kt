@@ -122,6 +122,17 @@ class HealthChecksTest {
         assertEquals(true, b.learned["Brake pedal"]); assertEquals(true, b.learned["Lock button"]); assertEquals(false, b.learned["Unlock button"])
     }
 
+    @Test fun `a business asked for by name is the closest one of that name`() {
+        val far = Place("Dairy Queen", "another town", 30.5, -97.0)
+        val close = Place("Dairy Queen Grill & Chill", "this town", 30.01, -97.01)
+        val other = Place("Queen Street Dairy", "", 30.001, -97.001)
+        val burger = Place("Burger King", "", 30.0, -97.0)
+        assertEquals(close, Nav.nearestNamed("the local dairy queen", listOf(far, burger, close), 30.0, -97.0))
+        assertEquals(close, Nav.nearestNamed("Dairy Queen", listOf(far, other, close), 30.0, -97.0))
+        assertEquals(null, Nav.nearestNamed("dairy queen", listOf(burger), 30.0, -97.0))
+        // an address is left to the search service
+        assertEquals(null, Nav.nearestNamed("100 Queen Street", listOf(other), 30.0, -97.0))
+    }
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

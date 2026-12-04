@@ -196,6 +196,8 @@ object Otto {
                 LocalBrain.reply(text)
             }
             reply = answer
+            // kept in the tablet's own log only, so an odd answer can be looked at afterwards
+            android.util.Log.i("Otto", "heard \"$text\" (${if (Gemini.enabled) "online" else "built-in"} brain); said \"${answer.take(300)}\"")
             // the natural online voice when it can be had quickly; otherwise the built-in one, straight away
             val after: () -> Unit = {
                 scope.launch {
@@ -314,7 +316,9 @@ object OttoActions {
     private suspend fun navigateTo(dest: String, tolls: Boolean? = null): String {
         if (dest.isBlank()) return "No destination given."
         if (Gps.loc == null) return "There is no GPS fix yet, so a route can't be planned."
-        val p = try { withContext(Dispatchers.IO) { Nav.search(dest, Gps.loc).firstOrNull() } } catch (e: Exception) { return "The place search failed; there may be no connection." }
+        val me = Gps.loc
+        // a named business means the closest one of that name; anything else is the search's best match
+        val p = try { withContext(Dispatchers.IO) { (me?.let { l -> runCatching { Nav.nearestNamed(dest, Nav.searchNear(dest, l), l.latitude, l.longitude) }.getOrNull() }) ?: Nav.search(dest, me).firstOrNull() } } catch (e: Exception) { return "The place search failed; there may be no connection." }
             ?: return "No place found for \"$dest\"."
         return startRoute(p, tolls)
     }
