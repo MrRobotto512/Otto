@@ -127,14 +127,15 @@ private fun TeslaStat(label: String, value: String?, unit: String, c: TeslaColor
     }
 }
 
-/** Top-down SUV in the selected vehicle's colour, on its lane; the lane dashes scroll while moving. */
+/** The selected vehicle from above in its own colour, on its lane; the lane dashes scroll while moving. */
 @Composable
 fun CarOnRoad(kmh: Float, c: TeslaColors, modifier: Modifier) {
     val phase by rememberInfiniteTransition(label = "lane").animateFloat(
         0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)), label = "dash",
     )
     val car = Cars.current
-    Canvas(modifier.padding(vertical = 6.dp)) {
+    androidx.compose.foundation.layout.Box(modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+    Canvas(Modifier.matchParentSize()) {
         val w = size.width
         val h = size.height
         val carH = (h * 0.80f).coerceAtMost(w * 1.2f)
@@ -158,46 +159,9 @@ fun CarOnRoad(kmh: Float, c: TeslaColors, modifier: Modifier) {
             Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent), Offset(cx, top + carH / 2), carH * 0.62f),
             Offset(cx - carW * 0.75f, top - carH * 0.05f), Size(carW * 1.5f, carH * 1.1f),
         )
-        // body: a big, square-shouldered SUV — short rounded nose, long cabin, upright tail
-        val l = cx - carW / 2
-        val r = cx + carW / 2
-        val body = Path().apply {
-            moveTo(cx - carW * 0.34f, top)
-            quadraticBezierTo(l, top + carH * 0.01f, l + carW * 0.01f, top + carH * 0.13f)
-            lineTo(l, top + carH * 0.90f)
-            quadraticBezierTo(l + carW * 0.01f, top + carH * 0.995f, cx - carW * 0.38f, top + carH)
-            lineTo(cx + carW * 0.38f, top + carH)
-            quadraticBezierTo(r - carW * 0.01f, top + carH * 0.995f, r, top + carH * 0.90f)
-            lineTo(r - carW * 0.01f, top + carH * 0.13f)
-            quadraticBezierTo(r, top + carH * 0.01f, cx + carW * 0.34f, top)
-            close()
-        }
-        drawPath(body, Brush.horizontalGradient(listOf(car.shade, car.body, car.body, car.shade), l, r))
-        drawPath(body, Color.Black.copy(alpha = 0.35f), style = Stroke(2f))
-        // hood crease
-        drawLine(car.shade.copy(alpha = 0.7f), Offset(cx - carW * 0.30f, top + carH * 0.19f), Offset(cx + carW * 0.30f, top + carH * 0.19f), 2f)
-        for (side in listOf(-1f, 1f)) drawRoundRect(
-            car.shade, Offset(cx + side * carW * 0.5f - (if (side < 0) carW * 0.10f else 0f), top + carH * 0.25f),
-            Size(carW * 0.10f, carH * 0.035f), CornerRadius(4f, 4f),
-        )
-        fun glass(y0: Float, y1: Float, w0: Float, w1: Float) = drawPath(
-            Path().apply {
-                moveTo(cx - carW * w0, top + carH * y0); lineTo(cx + carW * w0, top + carH * y0)
-                lineTo(cx + carW * w1, top + carH * y1); lineTo(cx - carW * w1, top + carH * y1); close()
-            }, c.glass,
-        )
-        glass(0.215f, 0.305f, 0.38f, 0.33f)   // windscreen
-        glass(0.32f, 0.86f, 0.32f, 0.32f)     // long roof / side glass block
-        glass(0.875f, 0.93f, 0.32f, 0.36f)    // tailgate glass
-        // roof panel and rails
-        drawRoundRect(car.body.copy(alpha = 0.96f), Offset(cx - carW * 0.25f, top + carH * 0.335f), Size(carW * 0.50f, carH * 0.51f), CornerRadius(8f, 8f))
-        for (side in listOf(-1f, 1f)) drawLine(
-            Color(0xFF2A2D33), Offset(cx + side * carW * 0.285f, top + carH * 0.36f), Offset(cx + side * carW * 0.285f, top + carH * 0.82f), 4f, cap = StrokeCap.Round,
-        )
-        drawRoundRect(Color(0xFFFFF4C2), Offset(cx - carW * 0.44f, top + carH * 0.03f), Size(carW * 0.22f, carH * 0.016f), CornerRadius(6f, 6f))
-        drawRoundRect(Color(0xFFFFF4C2), Offset(cx + carW * 0.22f, top + carH * 0.03f), Size(carW * 0.22f, carH * 0.016f), CornerRadius(6f, 6f))
-        drawRoundRect(Color(0xFFE03131), Offset(cx - carW * 0.45f, top + carH * 0.965f), Size(carW * 0.20f, carH * 0.014f), CornerRadius(6f, 6f))
-        drawRoundRect(Color(0xFFE03131), Offset(cx + carW * 0.25f, top + carH * 0.965f), Size(carW * 0.20f, carH * 0.014f), CornerRadius(6f, 6f))
+    }
+    // the same drawing of the selected vehicle that the Vehicle page uses, in its paint colour
+    TruckFromAbove(car, Body.data, Modifier.fillMaxWidth().fillMaxHeight(0.80f), line = c.text.copy(alpha = 0.85f), paint = car.body.copy(alpha = 0.92f))
     }
 }
 @Composable

@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,8 +47,9 @@ import kotlin.math.sin
 
 /**
  * One vehicle's line drawings and where its parts are on them, as fractions of each picture's width and height.
- * Both views have the front to the left: the side view is the driver's side, and in the view from above
- * the driver's side is the lower edge.
+ * Both pictures are stored with the front to the left: the side view is the driver's side, and in the view from
+ * above the driver's side is the lower edge. On screen the view from above is turned to point up ([TruckFromAbove]),
+ * which puts the driver on the left; its marks are still worked out on the stored picture and turn with it.
  */
 private class Art(
     val lines: Int, val fill: Int, val ratio: Float,
@@ -107,11 +110,35 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     val top = byHand ?: auto
     Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Crossfade(top, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = !top }, label = "view") { fromAbove ->
-            if (fromAbove) Picture(art.topLines, art.topFill, art.topRatio, car, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { if (body != null) Canvas(Modifier.matchParentSize()) { topMarks(art, body) } }
+            if (fromAbove) TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
             else Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, body) } }
         }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (i in listOf(false, true)) Box(Modifier.size(if (i == top) 9.dp else 7.dp).clip(CircleShape).background(if (i == top) Color.White else Color(0xFF3A4150)))
+        }
+    }
+}
+
+/**
+ * The selected vehicle from above, pointing up, at the largest size that fits. Every style uses this one drawing.
+ * Doors, lamps and signals are marked from [body]; with nothing read it stays plain. [psi] colours the four tires
+ * (front left, front right, rear left, rear right) when their pressures are known.
+ */
+@Composable
+fun TruckFromAbove(car: Car, body: BodyData?, modifier: Modifier, psi: List<Float>? = null, line: Color = LINE, paint: Color = car.body.copy(alpha = 0.30f)) {
+    val art = if (car.id == "qx56") QX56 else ARMADA
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val len = minOf(maxHeight, maxWidth * art.topRatio)
+        Box(Modifier.size(len / art.topRatio, len), contentAlignment = Alignment.Center) {
+            // the stored picture has its front to the left; a quarter turn puts the front up and the driver on the left
+            Box(Modifier.requiredSize(len, len / art.topRatio).rotate(90f)) {
+                Image(painterResource(art.topFill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(paint))
+                Image(painterResource(art.topLines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(line))
+                if (body != null || psi != null) Canvas(Modifier.matchParentSize()) {
+                    if (psi != null) tires(art, psi)
+                    if (body != null) topMarks(art, body)
+                }
+            }
         }
     }
 }
@@ -126,6 +153,18 @@ private fun Picture(lines: Int, fill: Int, ratio: Float, car: Car, modifier: Mod
             Image(painterResource(lines), car.name, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(LINE))
             marks()
         }
+    }
+}
+
+/** A coloured patch beside each wheel, on the stored (front to the left) picture. */
+private fun DrawScope.tires(art: Art, psi: List<Float>) {
+    val w = size.width; val h = size.height
+    val drv = art.topSides[1] * h; val pass = art.topSides[0] * h
+    val tl = w * 0.10f; val tt = h * 0.06f
+    val spots = listOf(0.19f to drv, 0.19f to pass - tt, 0.79f to drv, 0.79f to pass - tt)
+    spots.forEachIndexed { i, (x, y) ->
+        val p = psi.getOrNull(i) ?: return@forEachIndexed
+        drawRoundRect(if (p < 28f) Bad else if (p < 31f) Warn else Good, Offset(x * w - tl / 2, y), Size(tl, tt), CornerRadius(tt * 0.3f))
     }
 }
 

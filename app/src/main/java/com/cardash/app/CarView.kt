@@ -90,7 +90,7 @@ private fun CarOverview(onClose: () -> Unit) {
                 // every line here is a reading from the vehicle right now, or says that there is none
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
-                    listOf(
+                    listOfNotNull(
                         when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
                         if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
                         when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; else -> "Signals off" },
