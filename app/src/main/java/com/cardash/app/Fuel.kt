@@ -51,8 +51,18 @@ object Fuel {
     // ---- with the live readings ----
 
     /** The price of the grade the selected vehicle takes; 0 when that one has not been set. */
-    fun price(): Float = if (Cars.current.premium) Prefs.gasPremium else Prefs.gasPrice
-    fun grade() = if (Cars.current.premium) "premium" else "regular"
+    fun price(): Float = if (premiumNow()) Prefs.gasPremium else Prefs.gasPrice
+    fun grade() = if (premiumNow()) "premium" else "regular"
+
+    /** The grade in the selected vehicle's tank: its profile's, unless the driver has said it is running the other one. */
+    fun premiumNow() = premiumFor(Cars.current.premium, Cars.current.id in Prefs.otherGrade)
+    fun premiumFor(takesPremium: Boolean, other: Boolean) = takesPremium != other
+
+    fun setGrade(premium: Boolean) {
+        val id = Cars.current.id
+        Prefs.otherGrade = if (premium == Cars.current.premium) Prefs.otherGrade - id else Prefs.otherGrade + id
+        Prefs.save()
+    }
 
     fun mpgNow() = mpg(Obd.tripKm, Obd.tripFuelL, Cars.current.mpg)
 
@@ -70,7 +80,7 @@ object Fuel {
         val gal = String.format(Locale.US, "%.1f gallons", gallons(distM, m))
         val toll = if ((tollM ?: 0.0) > 50) " The route uses a toll road; what the toll costs is not known and is not included." else ""
         val c = cost(distM, m, price())
-            ?: return "FUEL NEEDED (estimate) = about $gal, using ${basis()}. No price is set for ${grade()} gas, which this vehicle takes, so there is no cost figure; the driver can say \"${grade()} gas is 2.89\" or set it in Settings, Map.$toll"
+            ?: return "FUEL NEEDED (estimate) = about $gal, using ${basis()}. No price is set for ${grade()} gas, which this vehicle is set to be running, so there is no cost figure; the driver can say \"${grade()} gas is 2.89\" or set it in Settings, Map.$toll"
         return "FUEL COST (estimate) = about ${money(c)}: $gal of ${grade()} at ${money(price().toDouble())} a gallon, using ${basis()}.$toll"
     }
 

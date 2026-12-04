@@ -255,11 +255,12 @@ fun SettingsOverlay(onClose: () -> Unit) {
                             Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
                             Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
                         }
+                        Toggle("Running regular in the ${Cars.current.name}", "It takes ${if (Cars.current.premium) "premium" else "regular"}. Turn on while regular is in the tank, so trip costs use the regular price", !Fuel.premiumNow()) { Fuel.setGrade(!it) }
                         for (prem in listOf(false, true)) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                             val now = if (prem) Prefs.gasPremium else Prefs.gasPrice
                             Column(Modifier.weight(1f)) {
                                 Text(if (prem) "Premium gas price" else "Regular gas price", fontSize = 18.sp)
-                                Text((if (Cars.current.premium == prem) "Used for the ${Cars.current.name}'s trip cost estimate. " else "Not used for the ${Cars.current.name}. ") + "Per gallon, as you set it; station prices are not known", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text((if (Fuel.premiumNow() == prem) "Used for the ${Cars.current.name}'s trip cost estimate. " else "Not used for the ${Cars.current.name}. ") + "Per gallon, as you set it; station prices are not known", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             fun step(by: Float) { val v = (Math.round(((if (now <= 0f) 3f else now) + by) * 100f) / 100f).coerceIn(0.5f, 15f); if (prem) Prefs.gasPremium = v else Prefs.gasPrice = v; Prefs.save() }
                             OutlinedButton({ step(-0.10f) }) { Text("−10¢", fontSize = 15.sp) }

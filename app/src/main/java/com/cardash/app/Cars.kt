@@ -40,8 +40,8 @@ class Car(
     /** Online service manual for this engine family: the folder holding one page per trouble code, and the codes it has. */
     val manualDtc: String? = null,
     val manualCodes: Set<String> = emptySet(),
-    /** Takes premium gas: trip costs use the premium price. */
-    val premium: Boolean = false,
+    /** Takes premium gas: trip costs use the premium price unless the driver says regular is in the tank. */
+    val premium: Boolean = true,
 ) {
     /** The manual's diagnosis page for [code], or null when it has none. */
     fun manualUrl(code: String): String? {
@@ -55,7 +55,7 @@ private const val ARMADA_MANUAL_CODES = "B1017 B1018 B1019 B1020 B1021 B1022 B10
 
 object Cars {
     val list = listOf(
-        Car("qx56", "2012 Infiniti QX56", "White", Color(0xFFF4F5F7), Color(0xFFBFC3CA), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, premium = true),
+        Car("qx56", "2012 Infiniti QX56", "White", Color(0xFFF4F5F7), Color(0xFFBFC3CA), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000),
         Car("armada", "2009 Nissan Armada", "Dark blue", Color(0xFF34416F), Color(0xFF1B2342), tankGal = 28f, mpg = 15f, redline = 6000, rpmMax = 7000,
             // factory manual for this truck: 2009 Armada 2WD, 5.6 L VK56DE
             manualDtc = "https://charm.li/Nissan-Datsun/2009/Armada%202WD%20V8-5.6L%20%28VK56DE%29%20Flex%20Fuel/Repair%20and%20Diagnosis/A%20L%20L%20%20Diagnostic%20Trouble%20Codes%20%28%20DTC%20%29/Testing%20and%20Inspection/",

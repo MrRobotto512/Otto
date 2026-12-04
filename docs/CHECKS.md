@@ -78,7 +78,8 @@ How the figures are worked out:
 - **Trip fuel**: route distance ÷ economy used.
 - **Trip cost**: trip fuel × the gas price **the driver has set** (Settings → Map, or "regular gas is 2.65" to
   Otto). There is one price for regular and one for premium, and each vehicle is costed at the grade in its profile
-  (Armada regular, QX56 premium). With no price set for that grade, only the gallons are given.
+  (both the Armada and the QX56 take premium) unless the driver has said regular is in the tank (Settings → Map, or
+  "we filled up with regular" to Otto), which stays until it is switched back. With no price set for that grade, only the gallons are given.
 - **Tolls**: the route says whether it uses a toll road. What the toll costs is not known and is never included in
   the cost.
 
