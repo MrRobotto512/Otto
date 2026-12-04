@@ -154,6 +154,7 @@ object Health {
     fun init(ctx: Context) {
         if (file != null) return
         file = File(ctx.filesDir, "health.json")
+        DriveLog.init(File(ctx.filesDir, "drives"))
         runCatching {
             val text = file!!.readText()
             // the first version of the file was just the list of drives
@@ -201,6 +202,8 @@ object Health {
     /** Called with every fresh set of readings from the real truck (never with demo data). */
     @Synchronized
     fun feed(d: VehicleData) {
+        // the full record of the drive, for replaying the checks later
+        DriveLog.write(Cars.current.id, d, Trans.tcm?.let { t -> floatArrayOf(t.slipRpm?.toFloat() ?: Float.NaN, t.ratio ?: Float.NaN, t.lockAmps ?: Float.NaN, t.fluidC ?: Float.NaN) })
         watch(d)
         d.fuelPct?.let { fuelSeen(it, d.speedKmh ?: 0f) }
         if (d.milOn || d.dtcCount > 0) lastCodes = d.dtcCount.coerceAtLeast(1) else lastCodes = 0
@@ -262,7 +265,7 @@ object Health {
     }
 
     @Synchronized
-    fun finish() { acc?.let { snapshot(it) }; acc = null }
+    fun finish() { acc?.let { snapshot(it) }; acc = null; DriveLog.close() }
 
     // ------------------------------------------------------------ fuel, service and repairs
 
@@ -321,6 +324,7 @@ object Health {
     /** Writes a one-off event to the history straight away, so it is still there after the key is off. Never from demo data. */
     @Synchronized
     fun note(kind: String, title: String, detail: String) {
+        DriveLog.mark("$kind | $title | $detail")
         if (Prefs.demo || Obd.status == ObdStatus.DEMO) return
         events = (events + Event(System.currentTimeMillis(), Cars.current.id, kind, title, detail)).takeLast(300)
         acc?.rec?.let { if (kind == "flare") it.flares++ else if (kind == "slip") it.slips++ }
@@ -780,6 +784,13 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
             Text("The truck cannot sense a fluid change, so each one is logged here with two taps, for today or an earlier date. The intervals are general ones, not Nissan's published schedule. Distance and engine hours are only counted while this tablet is connected.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
         }
         Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ---- full recordings
+            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val (n, bytes) = remember(trips.size) { DriveLog.stored(Cars.current.id) }
+                Text("DRIVES RECORDED IN FULL", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Text(if (n == 0) "None yet. From now on every reading is saved once a second for each drive, so a check can be tried against past driving." else String.format(Locale.US, "%d drive%s, %.1f MB. Every reading once a second; no positions are saved.", n, if (n == 1) "" else "s", bytes / 1048576.0),
+                    fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+            }
             // ---- what the health check has reported over time
             Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val ws = Health.shownWarned()

@@ -94,8 +94,9 @@ reported exactly as the computer gives them.
 | Events | Last 300 | Live warnings, flares, slips and link failures with the readings at that moment |
 | Fuel, service, repairs | All | Fill-ups, logged jobs, before/after comparison for repairs |
 
-**Not saved:** the second-by-second readings of a drive. This is the largest gap. Without it no rule can be re-run
-against past driving.
+| Full drive recordings | Up to 300 MB, oldest dropped | Every engine reading once a second, one text file per drive (`files/drives/<vehicle>-<date>-<time>.csv`), with a note at each event. No positions. Drives under two minutes are not kept |
+
+Full recording started on 2026-12-04. Earlier drives exist only as summaries.
 
 ## 7. Problems this list exposes
 

@@ -810,6 +810,7 @@ object Obd {
                 )
             } else Body.data = null
             record(d)
+            DriveLog.write("demo", d)
             if (Can.active) Can.demoTick()
             integrate(d, 0.2)
             t += 0.2
@@ -821,6 +822,7 @@ object Obd {
             hist.values.forEach { it.clear() }
             tripKm = keptKm; tripFuelL = keptFuel; tripStart = keptStart
             Trans.demoEnded()
+            DriveLog.close()
         }
     }
 }
