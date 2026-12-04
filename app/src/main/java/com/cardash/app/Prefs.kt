@@ -47,6 +47,8 @@ object Prefs {
     var gasPremium by mutableStateOf(0f)
     /** Otto asks whether to look up deals when he starts a route to a place to eat. */
     var dealsAsk by mutableStateOf(true)
+    /** Soft tones for warnings, arrival and Otto waking. */
+    var chimes by mutableStateOf(true)
     /** Vehicles (by id) the driver says are running the other grade from their profile just now. */
     var otherGrade by mutableStateOf(setOf<String>())
     /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */
@@ -90,7 +92,7 @@ object Prefs {
         wake = sp.getBoolean("wake", false)
         healthVoice = sp.getBoolean("healthVoice", true)
         avoidTolls = sp.getBoolean("avoidTolls", false)
-        gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true)
+        gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)
         otherGrade = (sp.getString("otherGrade", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
         voiceName = sp.getString("voiceName", null); voiceRate = sp.getFloat("voiceRate", 1f)
         cloudVoice = sp.getBoolean("onlineVoice", false); cloudVoiceName = sp.getString("cloudVoiceName", null) ?: "Sulafat"
@@ -122,7 +124,7 @@ object Prefs {
         sp.edit()
             .putString("obdMac", obdMac).putString("obdName", obdName).putBoolean("obdBle", obdBle)
             .putBoolean("imperial", imperial).putBoolean("darkMap", darkMap)
-            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putBoolean("avoidTolls", avoidTolls).putFloat("gasPrice", gasPrice).putFloat("gasPremium", gasPremium).putBoolean("dealsAsk", dealsAsk).putString("otherGrade", otherGrade.joinToString(",")).putString("voiceName", voiceName).putFloat("voiceRate", voiceRate).putBoolean("onlineVoice", cloudVoice).putString("cloudVoiceName", cloudVoiceName).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
+            .putBoolean("voice", voice).putBoolean("demo", demo).putBoolean("traffic", traffic).putString("car", car).putBoolean("turbo", turbo).putBoolean("nav3d", nav3d).putBoolean("wake", wake).putBoolean("healthVoice", healthVoice).putBoolean("avoidTolls", avoidTolls).putFloat("gasPrice", gasPrice).putFloat("gasPremium", gasPremium).putBoolean("dealsAsk", dealsAsk).putBoolean("chimes", chimes).putString("otherGrade", otherGrade.joinToString(",")).putString("voiceName", voiceName).putFloat("voiceRate", voiceRate).putBoolean("onlineVoice", cloudVoice).putString("cloudVoiceName", cloudVoiceName).putInt("theme", theme).putInt("mapLayout", mapLayout).putInt("mapMode", mapMode)
             .putString("pinned", pinned.joinToString(","))
             .putString("recents", a.toString())
             .apply()

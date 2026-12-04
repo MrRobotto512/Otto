@@ -284,6 +284,32 @@ class HealthChecksTest {
         assertEquals(listOf(far, near), Nav.merge("dairy queen", listOf(far), listOf(near), null, null))
     }
 
+    @Test fun `key off after a real drive gives the trip once`() {
+        var k = KeyOff()
+        var got: TripDone? = null
+        for (s in 0 until 600) assertEquals(null, k.step(true, 100.0 + s * 0.01, 10.0 + s * 0.001))
+        for (s in 0 until 5) assertEquals(null, k.step(false, 106.0, 10.6))   // could be a stall: wait
+        got = k.step(false, 0.0, 0.0)                                         // the counters cleared as the link dropped
+        assertEquals(5.99, got!!.km, 1e-9); assertEquals(0.599, got.fuelL, 1e-9); assertEquals(600, got.seconds)
+        assertEquals(null, k.step(false, 106.0, 10.6))                        // once only
+        // moving the truck in the driveway: nothing
+        k = KeyOff(); repeat(40) { k.step(true, 1.0, 1.0) }; repeat(10) { assertEquals(null, k.step(false, 1.0, 1.0)) }
+        // the trip computer zeroed mid-drive: counted from the zero
+        k = KeyOff(); repeat(100) { k.step(true, 50.0, 5.0) }; repeat(100) { k.step(true, 2.0, 0.2) }
+        repeat(5) { k.step(false, 2.0, 0.2) }
+        assertEquals(2.0, k.step(false, 2.0, 0.2)!!.km, 1e-9)
+    }
+
+    @Test fun `chimes are short and quiet`() {
+        for (kind in listOf(Chime.NOTE, Chime.URGENT, Chime.ARRIVE, Chime.WAKE)) {
+            val s = Chime.samples(kind)
+            assertTrue(s.size in 8000..66150)                                 // under a second and a half
+            val peak = s.maxOf { kotlin.math.abs(it.toInt()) }
+            assertTrue(peak in 5000..7300)                                    // about a fifth of full scale, never more
+            assertTrue(kotlin.math.abs(s.last().toInt()) < 400)               // died away by the end: no click
+        }
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

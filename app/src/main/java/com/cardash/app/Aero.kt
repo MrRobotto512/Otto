@@ -241,7 +241,7 @@ private fun CyberMedia(modifier: Modifier) {
     ) {
         val art = Media.art
         val artMod = Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).border(1.dp, CyMagenta.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-        if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
+        if (art != null) Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop)
         else Box(artMod.background(Brush.linearGradient(listOf(Color(0xFF3A1038), Color(0xFF120A1E)))), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.MusicNote, null, Modifier.size(38.dp), tint = CyMagenta)
         }

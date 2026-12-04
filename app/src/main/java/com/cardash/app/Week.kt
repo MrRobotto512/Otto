@@ -54,3 +54,36 @@ object Week {
         return WeekSum(l.size, l.sumOf { it.km }, l.sumOf { it.fuelL }, l.sumOf { it.runS }, l.sumOf { it.idleS })
     }
 }
+
+/** What a finished drive came to, for the card shown at key-off. */
+class TripDone(val km: Double, val fuelL: Double, val seconds: Int)
+
+/**
+ * Notices the end of a drive. Fed once a second with whether the engine is running and the trip computer's distance
+ * and fuel. Six seconds after an engine that ran for at least a minute and a half stops, it gives the trip once.
+ * A shorter run (moving the truck in the driveway) gives nothing. Pure, so it is tested on the PC.
+ */
+class KeyOff {
+    private var ran = 0
+    private var off = 0
+    private var km0 = 0.0
+    private var fuel0 = 0.0
+    private var km = 0.0
+    private var fuel = 0.0
+
+    fun step(running: Boolean, tripKm: Double, tripFuelL: Double): TripDone? {
+        if (running) {
+            if (ran == 0) { km0 = tripKm; fuel0 = tripFuelL }
+            // the trip computer was zeroed on the way: count from the zero
+            if (tripKm < km0 || tripFuelL < fuel0) { km0 = 0.0; fuel0 = 0.0 }
+            // the figures are taken while the engine runs: the counters can be cleared when the link to the truck drops
+            km = tripKm - km0; fuel = tripFuelL - fuel0
+            ran++; off = 0
+            return null
+        }
+        if (ran == 0 || ++off < 6) return null
+        val done = if (ran >= 90) TripDone(km, fuel, ran) else null
+        ran = 0; off = 0
+        return done
+    }
+}

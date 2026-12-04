@@ -216,7 +216,7 @@ fun MediaPanel(modifier: Modifier, accent: Color = Color.White, onAccent: Color 
         Column(Modifier.padding(14.dp)) {
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val artMod = Modifier.heightIn(max = 104.dp).fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(16.dp))
-                if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
+                if (art != null) Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop)
                 else Box(artMod.background(Brush.linearGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF)))), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.MusicNote, null, Modifier.size(34.dp), tint = Color(0xB3FFFFFF))
                 }
@@ -242,7 +242,7 @@ fun MediaPanel(modifier: Modifier, accent: Color = Color.White, onAccent: Color 
                 val frac = if (now > 0) (pos.toFloat() / Media.durationMs).coerceIn(0f, 1f) else 0f
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
+                    Box(Modifier.fillMaxWidth(glide(frac)).fillMaxHeight().background(accent))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {

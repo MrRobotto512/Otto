@@ -145,9 +145,10 @@ object WakeWord {
         if (words.length() != 2 || minConf < MIN_CONFIDENCE) return
         fired = true
         stop()
-        val tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70).also { it.startTone(ToneGenerator.TONE_PROP_BEEP, 120) } }.getOrNull()
+        // the soft chime when chimes are on; the plain beep otherwise, so there is always a sign he heard
+        val tone = if (Prefs.chimes) { Chime.play(Chime.WAKE); null } else runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 70).also { it.startTone(ToneGenerator.TONE_PROP_BEEP, 120) } }.getOrNull()
         scope.launch {
-            delay(250)
+            delay(if (Prefs.chimes) 420 else 250)
             runCatching { tone?.release() }
             Otto.listen()
         }

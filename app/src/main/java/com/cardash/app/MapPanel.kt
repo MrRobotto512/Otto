@@ -936,7 +936,7 @@ internal fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
 private fun NavBanner(narrow: Boolean = false) {
     val step = Nav.nextStep
     Surface(shape = RoundedCornerShape(22.dp), color = Chrome.strong, contentColor = Color.White, shadowElevation = 8.dp) {
-        Row(Modifier.fillMaxWidth().padding(if (narrow) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().stepIn(step).padding(if (narrow) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(maneuverIcon(step), null, Modifier.size(if (narrow) 40.dp else 56.dp))
             Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))
             Column {

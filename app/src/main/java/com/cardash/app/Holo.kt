@@ -236,7 +236,7 @@ private fun HoloMedia(modifier: Modifier) {
             // The cover is muted and washed with cyan so a bright photo does not fight the instruments.
             val artMod = Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(10.dp))
             if (art != null) {
-                Image(art, null, artMod, contentScale = ContentScale.Crop, colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.45f) }))
+                Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop, colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.45f) }))
                 Box(Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).background(Brush.verticalGradient(listOf(Color(0x1463E6FF), Color(0x5903080F)))))
             } else Box(artMod.background(Color(0x1463E6FF)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(34.dp), tint = HDim) }
         }
@@ -255,7 +255,7 @@ private fun HoloMedia(modifier: Modifier) {
             val pos = Media.posMs + if (Media.playing) ((SystemClock.elapsedRealtime() - Media.posAt) * Media.speed).toLong() else 0L
             val frac = if (now > 0) (pos.toFloat() / Media.durationMs).coerceIn(0f, 1f) else 0f
             Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(2.dp).background(Cyan.copy(alpha = 0.18f))) {
-                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Cyan))
+                Box(Modifier.fillMaxWidth(glide(frac)).fillMaxHeight().background(Cyan))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {

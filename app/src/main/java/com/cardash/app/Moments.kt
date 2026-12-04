@@ -32,7 +32,7 @@ import kotlin.math.sin
 
 /** Something that just happened on the truck. */
 /** [flourish]: a moment worth marking (arriving, a fill-up) gets rings spreading out behind the truck. */
-class Moment(val title: String, val sub: String, val color: Color, val flourish: Boolean = false)
+class Moment(val title: String, val sub: String, val color: Color, val flourish: Boolean = false, val holdMs: Long = 4500)
 
 /** Tire pressures, front-left, front-right, rear-left, rear-right, in psi. Not read from the truck yet: see the read test. */
 object Tires {
@@ -85,7 +85,17 @@ fun MomentLayer(modifier: Modifier) {
         }
     }
     LaunchedEffect(Moments.note) { Moments.note?.let { shown = it } }
-    LaunchedEffect(shown) { if (shown != null) { delay(4500); shown = null } }
+    LaunchedEffect(shown) { shown?.let { delay(it.holdMs); shown = null } }
+    // key off after a drive: what the trip came to
+    LaunchedEffect(Unit) {
+        val k = KeyOff()
+        while (true) {
+            delay(1000)
+            val t = k.step(Obd.live && (Obd.data.rpm ?: 0f) > 400f, Obd.tripKm, Obd.tripFuelL) ?: continue
+            val cost = if (Fuel.price() > 0f) " · about ${Fuel.money(t.fuelL / 3.78541 * Fuel.price())} of gas" else if (t.fuelL > 0.05) String.format(java.util.Locale.US, " · about %.1f gal", t.fuelL / 3.78541) else ""
+            Moments.note = Moment(if (Prefs.demo) "Demo trip complete" else "Trip complete", "${Fmt.tripDist(t.km)} · ${Fmt.duration(t.seconds.toDouble())}$cost", Good, holdMs = 12000)
+        }
+    }
     LaunchedEffect(Unit) { Fuel.watch() }
     // a door open on the move: three seconds above walking pace
     LaunchedEffect(Unit) {

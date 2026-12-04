@@ -21,6 +21,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -102,6 +104,50 @@ fun Rings(key: Any?, color: Color, modifier: Modifier) {
         for (i in 0..2) {
             val p = ((a.value - i * 0.16f) / 0.68f).coerceIn(0f, 1f)
             if (p > 0f && p < 1f) drawCircle(color.copy(alpha = 0.7f * (1f - p)), r * (0.15f + 0.85f * p), style = Stroke(5.dp.toPx() * (1f - p) + 1f))
+        }
+    }
+}
+
+/** A new instruction (the next turn) slides in from the right a short way and firms up, each time [key] changes. */
+@Composable
+fun Modifier.stepIn(key: Any?): Modifier {
+    val a = remember { Animatable(1f) }
+    LaunchedEffect(key) { a.snapTo(0f); a.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
+    return graphicsLayer { translationX = (1f - a.value) * 28.dp.toPx(); alpha = 0.35f + 0.65f * a.value }
+}
+
+/** A bar's length moving smoothly between once-a-second updates. A big change (a new song, a new turn) is taken at once. */
+@Composable
+fun glide(target: Float): Float {
+    val a = remember { Animatable(target) }
+    LaunchedEffect(target) {
+        if (kotlin.math.abs(target - a.value) > 0.08f) a.snapTo(target)
+        else a.animateTo(target, tween(1000, easing = androidx.compose.animation.core.LinearEasing))
+    }
+    return a.value
+}
+
+/**
+ * For album art: a new cover fades up instead of snapping in, and while music is playing three small bars move in
+ * the bottom corner. The bars are a pattern, not the real sound. Only this picture is redrawn for them.
+ */
+@Composable
+fun Modifier.nowPlaying(art: Any?): Modifier {
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(art) { fade.snapTo(0.25f); fade.animateTo(1f, tween(420)) }
+    val beat = if (Media.playing) androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
+        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "t") else null
+    return graphicsLayer { alpha = fade.value }.drawWithContent {
+        drawContent()
+        val t = beat?.value ?: return@drawWithContent
+        val w = size.minDimension
+        val bw = w * 0.05f
+        val x0 = w * 0.09f
+        val y0 = size.height - w * 0.09f
+        drawRoundRect(Color(0x99000000), androidx.compose.ui.geometry.Offset(x0 - bw * 0.8f, y0 - w * 0.24f), androidx.compose.ui.geometry.Size(bw * 6.6f, w * 0.24f + bw * 0.8f), androidx.compose.ui.geometry.CornerRadius(bw))
+        for (i in 0..2) {
+            val h = w * 0.20f * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin(t * 2f * Math.PI.toFloat() * (if (i == 1) 2 else 1) + i * 1.9f)))
+            drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(x0 + i * bw * 1.9f, y0 - h), androidx.compose.ui.geometry.Size(bw * 1.2f, h), androidx.compose.ui.geometry.CornerRadius(bw * 0.5f))
         }
     }
 }

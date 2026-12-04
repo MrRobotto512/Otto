@@ -903,6 +903,7 @@ object Nav {
         }
 
         if (r.cum.last() - progressM < 35) {
+            runCatching { Chime.play(Chime.ARRIVE) }
             Tts.say("You have arrived at ${r.dest.name}")
             Moments.note = Moment("You have arrived", r.dest.name, Good, flourish = true)
             stop(); return

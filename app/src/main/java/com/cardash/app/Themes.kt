@@ -126,7 +126,7 @@ fun MediaCard(modifier: Modifier, accent: Color = Color.White) {
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val art = Media.art
             val artMod = Modifier.fillMaxHeight().aspectRatio(1f).clip(RoundedCornerShape(14.dp))
-            if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
+            if (art != null) Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop)
             else Box(artMod.background(Color(0x33FFFFFF)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.MusicNote, null, Modifier.size(36.dp), tint = Color(0xAAFFFFFF))
             }

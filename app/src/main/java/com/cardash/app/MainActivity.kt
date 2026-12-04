@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
                     else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
                 ShownDriver()
+                androidx.compose.runtime.LaunchedEffect(Unit) { Health.chime = { Chime.play(if (it >= 2) Chime.URGENT else Chime.NOTE) } }
                 Root()
             }
         }

@@ -173,7 +173,7 @@ private fun TeslaMedia(c: TeslaColors) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         val art = Media.art
         val artMod = Modifier.size(46.dp).clip(RoundedCornerShape(8.dp))
-        if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
+        if (art != null) Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop)
         else Box(artMod.background(c.line), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, tint = c.dim) }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {

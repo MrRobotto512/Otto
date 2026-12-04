@@ -469,6 +469,9 @@ object Health {
     /** How a warning is spoken. A replay on a computer has no voice and sets this to collect the words instead. */
     var speak: (String) -> Unit = { Tts.announce(it) }
 
+    /** The tone that goes with a warning, given its level. Set by the app once it is up; a replay on a computer has none. */
+    var chime: (Int) -> Unit = {}
+
     /** For replays: told about every warning as it is raised. */
     var onRaise: ((HealthNote) -> Unit)? = null
 
@@ -493,6 +496,7 @@ object Health {
             ).joinToString(" · "))
         }
         if ((alert?.level ?: -1) <= n.level) { alert = n; alertDemo = Prefs.demo }
+        if (n.level >= 1) chime(n.level)
         if (n.level >= 2 || Prefs.healthVoice) speak(spoken)
     }
 

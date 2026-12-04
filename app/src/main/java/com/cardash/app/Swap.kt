@@ -130,7 +130,7 @@ fun NowPlayingBig(modifier: Modifier, inset: Boolean, mapButton: Boolean = true)
 
         val artBox: @Composable (Modifier) -> Unit = { m ->
             val am = m.aspectRatio(1f).clip(RoundedCornerShape(22.dp))
-            if (art != null) Image(art, null, am, contentScale = ContentScale.Crop)
+            if (art != null) Image(art, null, am.nowPlaying(art), contentScale = ContentScale.Crop)
             else Box(am.background(Brush.linearGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF)))), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.MusicNote, null, Modifier.size(64.dp), tint = Color(0xB3FFFFFF))
             }
@@ -159,7 +159,7 @@ fun NowPlayingBig(modifier: Modifier, inset: Boolean, mapButton: Boolean = true)
                 val pos = (Media.posMs + if (Media.playing) ((SystemClock.elapsedRealtime() - Media.posAt) * Media.speed).toLong() else 0L).coerceIn(0, Media.durationMs)
                 Spacer(Modifier.height(if (narrow) 10.dp else 16.dp))
                 Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(if (now > 0) pos.toFloat() / Media.durationMs else 0f).fillMaxHeight().background(Color.White))
+                    Box(Modifier.fillMaxWidth(glide(if (now > 0) pos.toFloat() / Media.durationMs else 0f)).fillMaxHeight().background(Color.White))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(clock(pos), fontSize = 12.sp, color = Color(0xFFAEB7C6))

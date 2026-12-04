@@ -314,7 +314,7 @@ private fun TurnBar() {
     val d = Nav.nextDistM
     Surface(Modifier.fillMaxWidth(), shape = Corner, color = pal.bar, contentColor = Color.White, shadowElevation = 8.dp) {
         Column {
-            Row(Modifier.height(74.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(74.dp).stepIn(step), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.fillMaxHeight().background(pal.barDeep).padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (step != null) { Figure(Fmt.dist(d), 44); Spacer(Modifier.width(8.dp)) }
                     Icon(maneuverIcon(step), null, Modifier.size(64.dp))
@@ -337,7 +337,7 @@ private fun TurnBar() {
             val span = minOf(Nav.nextSpanM, 1600.0)
             val f = if (step != null && span > 1) (d / span).coerceIn(0.0, 1.0).toFloat() else 0f
             Box(Modifier.fillMaxWidth().height(6.dp).background(Color(0x40000000))) {
-                Box(Modifier.fillMaxWidth(f).fillMaxHeight().background(if (d < 150) Amber else Color.White))
+                Box(Modifier.fillMaxWidth(glide(f)).fillMaxHeight().background(if (d < 150) Amber else Color.White))
             }
         }
     }

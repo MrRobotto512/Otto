@@ -97,7 +97,7 @@ private fun GlassMedia(modifier: Modifier) {
         // Cover beside the title rather than above it: the card stays short and the speed above it stays large.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val artMod = Modifier.size(58.dp).clip(RoundedCornerShape(10.dp))
-            if (art != null) Image(art, null, artMod, contentScale = ContentScale.Crop)
+            if (art != null) Image(art, null, artMod.nowPlaying(art), contentScale = ContentScale.Crop)
             else Box(artMod.background(Color(0x1FFFFFFF)), contentAlignment = Alignment.Center) { Icon(Icons.Filled.MusicNote, null, Modifier.size(28.dp), tint = GDim) }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -112,7 +112,7 @@ private fun GlassMedia(modifier: Modifier) {
             val pos = Media.posMs + if (Media.playing) ((SystemClock.elapsedRealtime() - Media.posAt) * Media.speed).toLong() else 0L
             val frac = if (now > 0) (pos.toFloat() / Media.durationMs).coerceIn(0f, 1f) else 0f
             Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x33FFFFFF))) {
-                Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Ice))
+                Box(Modifier.fillMaxWidth(glide(frac)).fillMaxHeight().background(Ice))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
