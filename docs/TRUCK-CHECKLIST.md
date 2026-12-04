@@ -33,7 +33,7 @@ Just drive, then put the tablet on Wi-Fi.
 |---|---|---|
 | C1 | Turn on headlights, rear defrost and the fan on high for a minute, then all off | The recording: a working charging system holds or raises its voltage under load |
 | C2 | Open a rear door and the tailgate with the tablet connected | The Vehicle page switches to the top view and shows the right one open |
-| C3 | Bus recorder, two separate recordings. First: headlights off, parking lights on and off three times. Second: parking lights left on, fog lights on and off three times | Bus recording. On 2026-12-04 both showed the same signal, so they could not be told apart |
+| C3 | Bus recorder, two separate recordings. Light switch at OFF to begin (not AUTO), so the headlights are off. First: parking lights on, hold five seconds, off, hold five seconds, three times. Second: parking lights left on, fog lights on and off the same way | Bus recording. On 2026-12-04 the headlights were reported on throughout, and parking then fog each gave the same one-second blip of a single signal, so neither could be decoded |
 | C6 | Bus recorder: engine running, foot on the brake, move the lever from Park to Reverse and back three times, holding each for five seconds | Bus recording. On 2026-12-04 only the brake pedal showed |
 | C7 | Bus recorder: hood only, all doors shut, open and close three times | Bus recording. On 2026-12-04 nothing but the light sensor moved; the truck may have no hood switch on this computer |
 | C4 | Bus recorder: record while pressing the A/C button on and off a few times, ten seconds apart | Bus recording, so the A/C card can follow the button and not the compressor |
