@@ -382,6 +382,9 @@ object Health {
 
     /** The note on the dashboard right now, if any. */
     var alert by mutableStateOf<HealthNote?>(null)
+    /** Whether that note came from demo data. */
+    var alertDemo = false
+        private set
     private var upAt = 0L
     private var briefed = false
     private val told = HashSet<String>()
@@ -408,7 +411,7 @@ object Health {
                 d.speedKmh?.let { if (Prefs.imperial) "${(it * 0.621371f).roundToInt()} mph" else "${it.roundToInt()} km/h" },
             ).joinToString(" · "))
         }
-        if ((alert?.level ?: -1) <= n.level) alert = n
+        if ((alert?.level ?: -1) <= n.level) { alert = n; alertDemo = Prefs.demo }
         if (n.level >= 2 || Prefs.healthVoice) Tts.announce(spoken)
     }
 
@@ -779,6 +782,8 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
 @Composable
 fun HealthBanner(modifier: Modifier) {
     val n = Health.alert ?: return
+    // a warning made from demo data must not outlive demo mode
+    if (Health.alertDemo && !Prefs.demo) return
     val c = LEVEL_COLOR[n.level]
     // a note that can wait takes itself away after a while; an urgent one stays
     androidx.compose.runtime.LaunchedEffect(n) { if (n.level < 2) { kotlinx.coroutines.delay(45_000); if (Health.alert === n) Health.alert = null } }
