@@ -53,6 +53,8 @@ object Otto {
 
     var state by mutableStateOf(State.IDLE)
     var open by mutableStateOf(false)
+    /** How loud the microphone hears the driver right now, 0 to 1. Only for the orb to move with the voice. */
+    var level by mutableStateOf(0f)
     var heard by mutableStateOf("")
     var reply by mutableStateOf("")
 
@@ -174,7 +176,7 @@ object Otto {
 
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onRmsChanged(rmsdB: Float) { level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onEvent(eventType: Int, params: Bundle?) {}

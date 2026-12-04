@@ -26,8 +26,62 @@ import kotlinx.coroutines.launch
 /** Exists only so Android lets us read the active media session (needs "notification access"). */
 class MediaListener : NotificationListenerService()
 
+/**
+ * Music that a ringing or answered call stopped is started again when the call is over. Some players (Pandora) do
+ * not come back by themselves after a call rings on the tablet. Fed once a second; pure, so it is tested on the PC.
+ *
+ * Only music that was playing within four seconds of the ring starting is owed a restart, and only if nothing is
+ * playing two seconds after the call ends. A call longer than half an hour restarts nothing.
+ */
+class RingResume {
+    private var lastPkg: String? = null
+    private var lastAt = -1L
+    private var ringAt = -1L
+    private var owed: String? = null
+    private var quietAt = -1L
+
+    /** [playing]: the package playing music right now, or null. Returns the package to start again, when it is time. */
+    fun step(now: Long, ringing: Boolean, playing: String?): String? {
+        if (ringing) {
+            if (ringAt < 0) { ringAt = now; owed = lastPkg?.takeIf { now - lastAt <= 4000 } }
+            quietAt = -1
+            return null
+        }
+        if (ringAt < 0) { if (playing != null) { lastPkg = playing; lastAt = now }; return null }
+        if (quietAt < 0) quietAt = now
+        if (playing == null && now - quietAt < 2000) return null
+        val back = owed.takeIf { playing == null && now - ringAt <= 30 * 60_000L }
+        ringAt = -1; owed = null; quietAt = -1
+        return back
+    }
+}
+
 /** Now-playing info and transport controls for whatever app is playing audio. */
 object Media {
+    private val ring = RingResume()
+    private var ringWas = false
+
+    /** A call is ringing or under way on the tablet: the phone mode says so, or something is playing as a ringtone or a call. */
+    private fun ringing(am: AudioManager): Boolean = am.mode != AudioManager.MODE_NORMAL || runCatching {
+        am.activePlaybackConfigurations.any { it.audioAttributes.usage == android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE || it.audioAttributes.usage == android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION }
+    }.getOrDefault(false)
+
+    private fun ringTick() {
+        runCatching {
+            val app = Otto.app
+            val am = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val msm = app.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+            val sessions = msm.getActiveSessions(ComponentName(app, MediaListener::class.java))
+            val r = ringing(am)
+            if (r != ringWas) { ringWas = r; android.util.Log.i("Otto", "music: a call ${if (r) "started ringing" else "is over"}") }
+            ring.step(android.os.SystemClock.elapsedRealtime(), r, sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }?.packageName)?.let { p ->
+                android.util.Log.i("Otto", "music: starting $p again after the call")
+                sessions.firstOrNull { it.packageName == p }?.transportControls?.play()
+            }
+        }
+        main.postDelayed({ ringTick() }, 1000)
+    }
+
     var hasAccess by mutableStateOf(false)
     var title by mutableStateOf<String?>(null)
     var artist by mutableStateOf<String?>(null)
@@ -129,6 +183,7 @@ object Media {
             if (!listening) {
                 msm.addOnActiveSessionsChangedListener({ pick(it) }, cn, main)
                 listening = true
+                main.postDelayed({ ringTick() }, 1000)
             }
             pick(list)
         } catch (e: SecurityException) {

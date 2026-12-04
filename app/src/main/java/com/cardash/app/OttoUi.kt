@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,8 +50,10 @@ private val OttoC = Color(0xFF22E4FF)
 @Composable
 fun OttoButton() {
     val active = Otto.state != Otto.State.IDLE
+    // while Otto is doing something the button breathes, so a glance at the dock shows he is awake
+    val beat = if (active) rememberInfiniteTransition(label = "mic").animateFloat(0f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "beat").value else 0f
     Box(
-        Modifier.padding(horizontal = 6.dp).size(54.dp).clip(CircleShape)
+        Modifier.padding(horizontal = 6.dp).size(54.dp).graphicsLayer { val s = 1f + 0.07f * beat; scaleX = s; scaleY = s }.clip(CircleShape)
             .background(Brush.linearGradient(if (active) listOf(OttoC, OttoB) else listOf(OttoA, OttoB)))
             .clickable { Otto.toggle() },
         contentAlignment = Alignment.Center,
@@ -71,7 +74,7 @@ fun OttoButton() {
 fun OttoPanel(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(28.dp)
     Row(
-        modifier.padding(bottom = 12.dp).widthIn(max = 760.dp).fillMaxWidth(0.8f)
+        modifier.popIn(Unit).padding(bottom = 12.dp).widthIn(max = 760.dp).fillMaxWidth(0.8f)
             .shadow(24.dp, shape).clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xF71A1F2E), Color(0xF70D1019))))
             .border(1.5.dp, Brush.linearGradient(listOf(OttoC.copy(alpha = 0.8f), OttoB.copy(alpha = 0.8f))), shape)
@@ -118,17 +121,29 @@ private fun Orb(modifier: Modifier) {
     val pulse by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "pulse")
     val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "spin")
     val state = Otto.state
+    // the orb swells with the driver's voice while listening
+    val loud by androidx.compose.animation.core.animateFloatAsState(if (state == Otto.State.LISTENING) Otto.level else 0f, tween(110), label = "loud")
     Canvas(modifier) {
         val r = size.minDimension / 2
         val core = when (state) {
-            Otto.State.LISTENING -> 0.50f + 0.22f * pulse
-            Otto.State.SPEAKING -> 0.58f + 0.14f * pulse
+            Otto.State.LISTENING -> 0.46f + 0.30f * loud + 0.05f * pulse
+            Otto.State.SPEAKING -> 0.50f + 0.04f * pulse
             Otto.State.THINKING -> 0.52f
             Otto.State.IDLE -> 0.56f
         }
         drawCircle(Brush.radialGradient(listOf(OttoB.copy(alpha = 0.55f), Color.Transparent), center, r), r)
         if (state != Otto.State.IDLE) drawCircle(OttoC.copy(alpha = 0.22f * (1f - pulse)), r * (0.7f + 0.3f * pulse))
         drawCircle(Brush.sweepGradient(listOf(OttoC, OttoA, OttoB, Color(0xFFFF5CC8), OttoC), center), r * core)
+        // speaking: a ring of bars rising and falling like a voice (a pattern, not the real sound)
+        if (state == Otto.State.SPEAKING) for (i in 0 until 20) {
+            val ang = Math.toRadians(i * 18.0)
+            val ph = Math.toRadians(spin.toDouble())
+            val up = (0.5 + 0.5 * sin(ph * 3 + i * 1.7) * cos(ph * 2 + i * 0.6)).toFloat().coerceIn(0.08f, 1f)
+            val a0 = r * (core + 0.10f); val a1 = a0 + r * 0.30f * up
+            drawLine(OttoC.copy(alpha = 0.85f), Offset(center.x + a0 * cos(ang).toFloat(), center.y + a0 * sin(ang).toFloat()), Offset(center.x + a1 * cos(ang).toFloat(), center.y + a1 * sin(ang).toFloat()), r * 0.07f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        // thinking: an arc chasing itself round the orb
+        if (state == Otto.State.THINKING) drawArc(OttoC, spin * 2, 110f, false, Offset(center.x - r * 0.8f, center.y - r * 0.8f), androidx.compose.ui.geometry.Size(r * 1.6f, r * 1.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.07f, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         // a highlight that orbits, faster while thinking
         val a = Math.toRadians((if (state == Otto.State.THINKING) spin * 2 else spin).toDouble())
         drawCircle(

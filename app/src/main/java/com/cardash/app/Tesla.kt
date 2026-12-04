@@ -130,9 +130,7 @@ private fun TeslaStat(label: String, value: String?, unit: String, c: TeslaColor
 /** The selected vehicle from above in its own colour, on its lane; the lane dashes scroll while moving. */
 @Composable
 fun CarOnRoad(kmh: Float, c: TeslaColors, modifier: Modifier) {
-    val phase by rememberInfiniteTransition(label = "lane").animateFloat(
-        0f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing)), label = "dash",
-    )
+    val phase by roadPhase(kmh)
     val car = Cars.current
     androidx.compose.foundation.layout.Box(modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
     Canvas(Modifier.matchParentSize()) {
@@ -145,7 +143,7 @@ fun CarOnRoad(kmh: Float, c: TeslaColors, modifier: Modifier) {
         val lane = carW * 1.0f
 
         val dash = h * 0.11f
-        val moving = if (kmh > 1f) phase * dash * 2 else 0f
+        val moving = phase * dash * 2
         for (side in listOf(-1f, 1f)) {
             val x = cx + side * lane
             drawLine(c.dim.copy(alpha = 0.55f), Offset(x, 0f), Offset(x, h), 3f, cap = StrokeCap.Round)

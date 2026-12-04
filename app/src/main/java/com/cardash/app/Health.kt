@@ -1,5 +1,6 @@
 package com.cardash.app
 
+import androidx.compose.ui.graphics.graphicsLayer
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.Canvas
@@ -319,7 +320,7 @@ object Health {
                 val perL = if (usedL != null && dist != null && usedL > 8f && dist > 50) (dist / usedL).toFloat() else null
                 val fill = Fill(Clock.wall(), car.id, was, f, totalKm, (f - was) / 100f * car.tankGal, perL)
                 fills = (fills + fill).takeLast(200)
-                Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good)
+                Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good, flourish = true)
             }
             lastFuel = f
             save()
@@ -904,14 +905,16 @@ fun HealthBanner(modifier: Modifier) {
     // a warning made from demo data must not outlive demo mode
     if (Health.alertDemo && !Prefs.demo) return
     val c = LEVEL_COLOR[n.level]
+    // an urgent warning lands hard and its edge beats for a few seconds; then it is still
+    val pulse = urgentPulse(n, n.level >= 2)
     // a note that can wait takes itself away after a while; an urgent one stays
     androidx.compose.runtime.LaunchedEffect(n) { if (n.level < 2) { kotlinx.coroutines.delay(45_000); if (Health.alert === n) Health.alert = null } }
     Surface(
-        modifier.padding(top = 10.dp).widthIn(max = 760.dp), shape = RoundedCornerShape(18.dp), color = Color(0xF5101319), contentColor = Color.White,
-        border = androidx.compose.foundation.BorderStroke(2.dp, c), shadowElevation = 16.dp,
+        modifier.dropIn(n, n.level >= 2).padding(top = 10.dp).widthIn(max = 760.dp), shape = RoundedCornerShape(18.dp), color = Color(0xF5101319), contentColor = Color.White,
+        border = androidx.compose.foundation.BorderStroke(if (n.level >= 2) 3.dp else 2.dp, c.copy(alpha = pulse)), shadowElevation = 16.dp,
     ) {
         Row(Modifier.padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, null, Modifier.size(44.dp), tint = c)
+            Icon(Icons.Filled.Warning, null, Modifier.size(44.dp).graphicsLayer { val s = 1f + (1f - pulse) * 0.3f; scaleX = s; scaleY = s }, tint = c)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text((if (Prefs.demo) "DEMO  ·  " else "") + LEVEL_NAME[n.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)

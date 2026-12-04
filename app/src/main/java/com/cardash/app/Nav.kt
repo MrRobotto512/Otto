@@ -890,6 +890,7 @@ object Nav {
 
         if (r.cum.last() - progressM < 35) {
             Tts.say("You have arrived at ${r.dest.name}")
+            Moments.note = Moment("You have arrived", r.dest.name, Good, flourish = true)
             stop(); return
         }
 

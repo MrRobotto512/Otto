@@ -158,12 +158,9 @@ private fun Root() {
                 }
             } }
             MapOverlay(origin)
-            when (overlay) {
-                Overlay.APPS -> AppsOverlay { overlay = Overlay.NONE }
-                Overlay.VEHICLE -> VehicleOverlay { overlay = Overlay.NONE }
-                Overlay.SETTINGS -> SettingsOverlay { overlay = Overlay.NONE }
-                Overlay.NONE -> {}
-            }
+            Arrive(overlay == Overlay.APPS) { AppsOverlay { overlay = Overlay.NONE } }
+            Arrive(overlay == Overlay.VEHICLE) { VehicleOverlay { overlay = Overlay.NONE } }
+            Arrive(overlay == Overlay.SETTINGS) { SettingsOverlay { overlay = Overlay.NONE } }
             MomentLayer(Modifier.align(androidx.compose.ui.Alignment.Center))
             ResumeOffer(Modifier.align(androidx.compose.ui.Alignment.Center))
             if (!Health.open) HealthBanner(Modifier.align(androidx.compose.ui.Alignment.TopCenter))

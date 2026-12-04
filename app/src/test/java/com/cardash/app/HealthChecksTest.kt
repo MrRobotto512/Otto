@@ -225,6 +225,27 @@ class HealthChecksTest {
         assertTrue(long.length <= 420 && long.endsWith("."))
     }
 
+    @Test fun `music a call stopped starts again when the call is over`() {
+        // playing, the call rings and the player stops, nobody answers: back two seconds after the ringing ends
+        var r = RingResume()
+        assertEquals(null, r.step(0, false, "pandora"))
+        assertEquals(null, r.step(1000, false, null))       // the player lost the sound a moment before the ring was seen
+        assertEquals(null, r.step(2000, true, null))
+        assertEquals(null, r.step(20000, true, null))
+        assertEquals(null, r.step(21000, false, null))
+        assertEquals("pandora", r.step(23000, false, null))
+        assertEquals(null, r.step(24000, false, null))      // once only
+        // the player came back by itself: left alone
+        r = RingResume(); r.step(0, false, "ytm"); r.step(1000, true, null); r.step(9000, false, null)
+        assertEquals(null, r.step(10000, false, "ytm")); assertEquals(null, r.step(13000, false, null))
+        // nothing was playing before the call: nothing is started
+        r = RingResume(); r.step(0, false, null); r.step(1000, true, null); r.step(5000, false, null)
+        assertEquals(null, r.step(8000, false, null))
+        // music paused a minute before the call stays paused
+        r = RingResume(); r.step(0, false, "pandora"); r.step(60000, false, null); r.step(61000, true, null); r.step(70000, false, null)
+        assertEquals(null, r.step(73000, false, null))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

@@ -31,7 +31,8 @@ import kotlin.math.sin
  */
 
 /** Something that just happened on the truck. */
-class Moment(val title: String, val sub: String, val color: Color)
+/** [flourish]: a moment worth marking (arriving, a fill-up) gets rings spreading out behind the truck. */
+class Moment(val title: String, val sub: String, val color: Color, val flourish: Boolean = false)
 
 /** Tire pressures, front-left, front-right, rear-left, rear-right, in psi. Not read from the truck yet: see the read test. */
 object Tires {
@@ -104,11 +105,14 @@ fun MomentLayer(modifier: Modifier) {
     }
     val m = shown ?: return
     Surface(
-        modifier.width(470.dp).height(250.dp), shape = RoundedCornerShape(22.dp), color = Color(0xF50E1116), contentColor = Color.White,
+        modifier.popIn(m).width(470.dp).height(250.dp), shape = RoundedCornerShape(22.dp), color = Color(0xF50E1116), contentColor = Color.White,
         border = BorderStroke(2.dp, m.color.copy(alpha = 0.8f)), shadowElevation = 18.dp,
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            TruckTop(Body.data, Modifier.width(170.dp).fillMaxHeight())
+            Box(Modifier.width(170.dp).fillMaxHeight()) {
+                if (m.flourish) Rings(m, m.color, Modifier.matchParentSize())
+                TruckTop(Body.data, Modifier.fillMaxSize())
+            }
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(m.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp, color = m.color)
