@@ -99,6 +99,57 @@ oxygen sensor signal 0.1–0.9 V; battery running 12.5 V or more (marginal below
 module answering. All Generic except the computer's own pass/fail test results (heater and leak tests), which are
 reported exactly as the computer gives them.
 
+### 5a. Misfire investigation (part of the Fault finder misfire test)
+
+The test cannot prove a cause. It ranks the likely groups from the evidence below, gives the reason for each, and
+names the next physical test. It always says what it cannot see: compression, plug condition, coil strength, fuel
+pressure. The rules are in `Misfire.kt`, which has no other job, and every row below is a replay test in
+`MisfireTest.kt`. All limits are Generic +Replay: the code is proven to follow this table; the table itself is
+workshop practice, not this vehicle's manual, and no real misfire has been seen on either vehicle yet.
+
+**Evidence used**
+
+| Evidence | From |
+|---|---|
+| Which cylinders have counted misfires (this drive, and the ten-drive average) | The engine computer's own counters. If it does not report them, the cylinder named by the code (P0301–P0308) |
+| Fuel mixture correction on each bank at idle, and at 2,500 rpm when idle is lean | Short plus long fuel trim, measured during the test. Lean = +8% or more; rich = -8% or more |
+| Conditions when the code set | Freeze frame: coolant, engine speed, load |
+| Lowest battery voltage during the test | Live reading |
+| Other codes stored with it | The last scan |
+| Idle steadiness | Engine speed swing over the idle sample |
+
+Odd cylinders are bank 1, even are bank 2 (true for both vehicles' V8).
+
+**Rules, most specific first.** Each adds weight to a cause; the heaviest is named first.
+
+| What is seen | Leads with | Next test it gives |
+|---|---|---|
+| A coil circuit code (P0351–P0358) for a missing cylinder | That coil or its wiring | Check the coil connector and wiring, then swap the coil |
+| An injector circuit code (P0201–P0208) for a missing cylinder | That injector or its wiring | Check the injector connector and resistance |
+| A crank or cam sensor code (P0335, P0340, P0345) | The sensor signal, before any cylinder part | Follow that code first |
+| One cylinder, its bank's mixture in range | Coil or plug on that cylinder | Swap the coil with a neighbour and see if the count moves |
+| One cylinder, its bank lean and the other bank not | Injector on that cylinder, or an intake leak at its runner | Injector balance or swap; smoke-test that runner |
+| Two neighbouring cylinders on one bank, mixture in range | Coil or plug still first, but compression is raised to second | Compression test on both: a gasket failed between neighbours shows this way |
+| Several cylinders, both banks lean at idle, much less lean (6 points or more) at 2,500 rpm | Vacuum leak | Smoke-test the intake, PCV and brake-booster hose |
+| Several cylinders, both banks lean at idle and still lean at 2,500 rpm | Fuel delivery or air metering | Fuel pressure under load, then the air-flow sensor |
+| Several cylinders, lean, no 2,500 rpm reading | A shared lean cause, not yet split | Run the Fuel trim test |
+| Several cylinders, one bank only, that bank lean | Intake leak or fuel supply on that bank | Smoke-test that bank's intake |
+| Several cylinders, mixture in range | Worn plugs or aged coils | Pull and inspect the plugs |
+| Any bank rich (-8% or more) with misfires | Too much fuel: leaking injector or purge valve | Fuel trim test |
+| Lowest voltage under 12.0 V with the engine running | Adds "low system voltage weakens the spark" as a cause to fix first when several cylinders miss with mixture in range; otherwise listed as contributing | Fix charging, then re-test |
+| Nothing counted now and no cylinder named | Not present now | Recreate the freeze-frame conditions, then re-run |
+
+**Conditions from the freeze frame** adjust the order and are always shown:
+
+| Set when | Effect |
+|---|---|
+| Cold (coolant under 50 °C) | Raises injector and plug; mentions an intake gasket that seals once warm |
+| High load (60% or more) or over 3,000 rpm | Raises coil (spark breaks down under load) and fuel delivery |
+| At idle (under 1,000 rpm) | Raises vacuum leak and injector |
+
+**Not built yet:** remembering a coil swap and judging afterwards whether the misfire followed the coil; using wet
+weather; watching the counters during every drive so a misfire building up is seen before a code sets.
+
 ## 6. What is saved, and where
 
 | Record | Kept | Holds |

@@ -347,42 +347,41 @@ object Diag {
 
     private fun temp(c: Float) = "${Fmt.temp(c)}${Fmt.tempUnit}"
 
+    /** Gathers the evidence, then leaves the reasoning to [Misfire.judge] (rules in docs/CHECKS.md, section 5a). */
     private suspend fun misfireTest(code: String): TestResult {
         val m = freshMode06().filter { it.cylinder != null }
         val idle = collect("Engine in Park, at idle. Hold still.", 24) { (it.rpm ?: 0f) in 450f..1100f }
         val rpms = idle.mapNotNull { it.rpm }
         val swing = rpms.max() - rpms.min()
         val t1 = idle.avg { total(it.stft1, it.ltft1) }; val t2 = idle.avg { total(it.stft2, it.ltft2) }
+        // only a lean idle needs the second reading: it separates a vacuum leak from fuel delivery
+        val revs = if (listOfNotNull(t1, t2).any { it >= Misfire.LEAN }) collect("Idle is lean. Now hold 2,500 rpm in Park.", 16) { (it.rpm ?: 0f) in 2200f..2900f } else emptyList()
+        val r1 = revs.avg { total(it.stft1, it.ltft1) }; val r2 = revs.avg { total(it.stft2, it.ltft2) }
         val now = m.filter { it.tid == 0x0C }.associate { it.cylinder!! to it.raw }
         val avg = m.filter { it.tid == 0x0B }.associate { it.cylinder!! to it.raw }
-        val bad = (now.keys + avg.keys).filter { (now[it] ?: 0) > 0 || (avg[it] ?: 0) > 0 }.sortedByDescending { (now[it] ?: 0) * 10 + (avg[it] ?: 0) }
+        val counts = if (m.isEmpty()) null else (now.keys + avg.keys).associateWith { (now[it] ?: 0) to (avg[it] ?: 0) }
+        val ff = scan?.freeze?.takeIf { it.code?.startsWith("P030") == true }
+        val low = (idle + revs).mapNotNull { it.voltage }.minOrNull()
+        val v = Misfire.judge(Misfire.Evidence(
+            counts = counts, named = code.takeIf { it.startsWith("P030") }?.last()?.digitToIntOrNull()?.takeIf { it in 1..8 },
+            idleTrim1 = t1, idleTrim2 = t2, revTrim1 = r1, revTrim2 = r2,
+            freezeCoolantC = ff?.coolantC, freezeRpm = ff?.rpm, freezeLoadPct = ff?.loadPct,
+            lowestVolts = low, otherCodes = scan?.faults.orEmpty().filter { it.engine && it.code != code }.map { it.code },
+        ))
         val f = ArrayList<Finding>()
+        val bad = counts?.filter { it.value.first > 0 || it.value.second > 0 }?.entries?.sortedByDescending { it.value.first * 10 + it.value.second }.orEmpty()
         when {
-            m.isEmpty() -> f += Finding("Misfire counters", "not reported", "", -1)
-            bad.isEmpty() -> f += Finding("Misfire counters", "0 on all ${(now.keys + avg.keys).size} cyl", "0", 0)
-            else -> bad.take(2).forEach { c -> f += Finding("Cyl $c", "${now[c] ?: 0} now / ${avg[c] ?: 0} avg", "0 misfires", 2) }
+            counts == null -> f += Finding("Misfire counters", "not reported", "", -1)
+            bad.isEmpty() -> f += Finding("Misfire counters", "0 on all ${counts.size} cyl", "0", 0)
+            else -> bad.take(2).forEach { (c, n) -> f += Finding("Cyl $c", "${n.first} now / ${n.second} avg", "0 misfires", 2) }
         }
         f += Finding("Idle speed swing", String.format("%.0f rpm", swing), "< 100 rpm", when { swing > 150f -> 2; swing > 100f -> 1; else -> 0 })
         f += Finding("B1 trim, idle", pct(t1), "±8%", trimLevel(t1))
         f += Finding("B2 trim, idle", pct(t2), "±8%", trimLevel(t2))
-        val named = code.takeIf { it.startsWith("P030") }?.last()?.digitToIntOrNull()?.takeIf { it in 1..8 }
-        // guide order: 0 coil / plug, 1 injector, 2 vacuum leak, 3 compression
-        return when {
-            bad.size == 1 || (bad.isEmpty() && named != null && m.isEmpty()) -> {
-                val c = bad.firstOrNull() ?: named!!
-                // this V8 numbers odd cylinders on bank 1
-                val bankTrim = if (c % 2 == 1) t1 else t2
-                val bankName = (if (c % 2 == 1) 1 else 2).let { "bank $it, ${bankSide(it)}" }
-                val lean = (bankTrim ?: 0f) > 8f
-                val lead = if (bad.isEmpty()) "The code names cylinder $c (the computer does not report its counters here)." else "The computer has counted misfires on cylinder $c only."
-                if (lean) TestResult(f, "$lead Its bank ($bankName) is also running lean, which points at fuel or air on that cylinder: a restricted injector or an intake leak at that runner. Then swap the coil to prove it is not ignition.", listOf(1, 2, 0, 3))
-                else TestResult(f, "$lead Swap coil $c with a neighbour and re-run: if the count moves with the coil, replace it. If it stays, check the plug, then the injector, then compression.", listOf(0, 1, 3, 2))
-            }
-            bad.size > 1 && listOfNotNull(t1, t2).any { it > 8f } -> TestResult(f, "Misfires on cylinders ${bad.sorted().joinToString(", ")} with lean fuel trim. A shared cause is more likely than several bad coils: vacuum leak or low fuel delivery. Fix the lean condition first.", listOf(2, 1, 0, 3))
-            bad.size > 1 -> TestResult(f, "Misfires on cylinders ${bad.sorted().joinToString(", ")} with fuel trim in range. Pull the plugs: worn or wrong-gap plugs and aged coils are the usual cause when several cylinders miss.", listOf(0, 1, 3, 2))
-            m.isEmpty() -> TestResult(f, "This engine computer does not report misfire counters on the standard request, so only idle quality can be judged from here" + (if (swing > 100f) ", and the idle is unsteady." else ", and the idle is steady right now."), listOf(0, 1, 2, 3))
-            else -> TestResult(f, "No misfires counted on any cylinder this drive or over the last ten. The miss is intermittent: use the freeze frame for the load and temperature it set at, and check the counters again after driving in those conditions.", listOf(0, 1, 2, 3))
-        }
+        if (revs.isNotEmpty()) f += Finding("Trims at 2,500", pct(r1) + " / " + pct(r2), "±8%", maxOf(trimLevel(r1), trimLevel(r2)))
+        if (low != null) f += Finding("Lowest voltage", String.format("%.1f V", low), "12.0 V or more", if (low < Misfire.LOW_VOLTS) 1 else 0)
+        v.setWhen?.let { f += Finding("Code set", it, "", -1) }
+        return TestResult(f, v.text, v.guideOrder)
     }
 
     private suspend fun warmupTest(code: String): TestResult {

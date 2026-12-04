@@ -3,7 +3,7 @@ package com.cardash.app
 enum class TestKind(val title: String, val blurb: String, /** can run for a code from any module, not just the engine */ val anyModule: Boolean = false) {
     FUEL_TRIM("Fuel trim test", "Compares total fuel trim on each bank at idle and at 2,500 rpm, and checks air flow against engine size. Separates a vacuum leak from a fuel-delivery or air-metering fault."),
     CATALYST("Converter test", "Watches both rear oxygen sensors at a steady 2,000–2,500 rpm. A working converter holds the rear sensor steady; a failed one lets it switch like the front sensor."),
-    MISFIRE("Misfire test", "Reads the computer's own misfire counters for each cylinder (this drive and the ten-drive average), then measures how steady the idle is and whether either bank is running lean."),
+    MISFIRE("Misfire test", "Reads the computer's misfire counters for each cylinder, the fuel mixture on each bank, battery voltage, the conditions the code set in and any other codes, then ranks the likely causes and names the next test."),
     WARMUP("Warm-up test", "Compares coolant temperature with how long the engine has been running. A good thermostat has the engine past 70 °C within about ten minutes."),
     EVAP("EVAP test", "Reads the computer's last leak-test and purge-flow results with their limits, and checks whether conditions allow the monitor to run again."),
     O2_HEATER("Sensor heater test", "Reads the computer's own heater test for the sensor this code names, with its limits, and compares it with the same sensor on the other bank."),

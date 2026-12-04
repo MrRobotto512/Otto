@@ -806,7 +806,7 @@ object Obd {
                 val blink = (t * 1.5).toInt() % 2 == 0
                 Body.data = BodyData(
                     driverDoorOpen = speed < 4f, leftTurn = blink && (t % 60) in 20.0..26.0, rightTurn = blink && (t % 60) in 44.0..50.0,
-                    fanOn = true, acOn = true, lightV = 2.9f, headlightsOn = (t % 60) >= 30.0, passengerDoorOpen = (t % 60) in 8.0..14.0,
+                    fanOn = true, acOn = true, lightV = 2.9f, headlightsOn = (t % 60) >= 30.0, passengerDoorOpen = speed < 4f && (t % 60) in 8.0..14.0,
                 )
             } else Body.data = null
             record(d)
