@@ -60,6 +60,10 @@ class TripRec(val start: Long, val car: String) {
     var flares = 0
     var slips = 0
     var chargeV: Float? = null
+    /** The highest voltage the alternator held for a while on this drive (95th percentile). Nissan lowers the charging
+     *  voltage on purpose when little power is needed, so the typical figure alone cannot tell a weak alternator from a
+     *  resting one; an alternator that reaches full voltage when asked is working. */
+    var peakV: Float? = null
     var restV: Float? = null
     var warmC: Float? = null
     var ltft1: Float? = null
@@ -71,14 +75,14 @@ class TripRec(val start: Long, val car: String) {
     fun json() = JSONObject().apply {
         put("start", start); put("car", car); put("runS", runS); put("codes", codes); put("flares", flares); put("slips", slips)
         fun p(k: String, v: Float?) { if (v != null) put(k, v.toDouble()) }
-        p("chargeV", chargeV); p("restV", restV); p("warmC", warmC); p("ltft1", ltft1); p("ltft2", ltft2); p("idleRpm", idleRpm); p("warmUpS", warmUpS); p("startC", startC)
+        p("chargeV", chargeV); p("peakV", peakV); p("restV", restV); p("warmC", warmC); p("ltft1", ltft1); p("ltft2", ltft2); p("idleRpm", idleRpm); p("warmUpS", warmUpS); p("startC", startC)
     }
 
     companion object {
         fun from(o: JSONObject) = TripRec(o.optLong("start"), o.optString("car")).apply {
             runS = o.optInt("runS"); codes = o.optInt("codes"); flares = o.optInt("flares"); slips = o.optInt("slips")
             fun g(k: String) = if (o.has(k)) o.optDouble(k).toFloat() else null
-            chargeV = g("chargeV"); restV = g("restV"); warmC = g("warmC"); ltft1 = g("ltft1"); ltft2 = g("ltft2"); idleRpm = g("idleRpm"); warmUpS = g("warmUpS"); startC = g("startC")
+            chargeV = g("chargeV"); peakV = g("peakV"); restV = g("restV"); warmC = g("warmC"); ltft1 = g("ltft1"); ltft2 = g("ltft2"); idleRpm = g("idleRpm"); warmUpS = g("warmUpS"); startC = g("startC")
         }
     }
 }
@@ -234,7 +238,7 @@ object Health {
         r.runS = (a.runMs / 1000).toInt()
         r.codes = lastCodes
         if (r.runS < 300) { save(); return } // too short to say anything about, but the counters are kept
-        r.chargeV = median(a.volts); r.warmC = median(a.cool); r.ltft1 = median(a.l1); r.ltft2 = median(a.l2); r.idleRpm = median(a.idle)
+        r.chargeV = median(a.volts); r.peakV = if (a.volts.size < 20) null else a.volts.sorted()[(a.volts.size * 95) / 100]; r.warmC = median(a.cool); r.ltft1 = median(a.l1); r.ltft2 = median(a.l2); r.idleRpm = median(a.idle)
         trips = (trips.filter { it.start != r.start } + r).takeLast(KEEP)
         save()
     }
@@ -427,10 +431,11 @@ object Health {
             HealthNote(2, "The engine is overheating", "Pull over when it is safe, switch the engine off and let it cool. Do not open the radiator cap while it is hot."),
             "Warning. The engine is overheating. Pull over when it is safe and switch the engine off.",
         )
-        // not charging: a full minute under 12.8 V with the engine running, after the first minute
+        // not charging: two full minutes under 12.5 V with the engine running, after the first minute. The limit sits below
+        // what the truck's own charging control settles at when it is resting the alternator (about 12.8 to 13.2 V).
         val v = d.voltage
-        if (running && v != null && v < 12.8f && (d.runtimeS ?: 0f) > 60f) { if (lowSince == 0L) lowSince = now } else lowSince = 0
-        if (lowSince != 0L && now - lowSince > 60_000) raise(
+        if (running && v != null && v < 12.5f && (d.runtimeS ?: 0f) > 60f) { if (lowSince == 0L) lowSince = now } else lowSince = 0
+        if (lowSince != 0L && now - lowSince > 120_000) raise(
             HealthNote(2, "The battery is not charging", "The truck is running off the battery and will stop when it is empty. Switch off what you do not need and head somewhere safe."),
             "Warning. The battery is not charging. The truck will only run until the battery is empty. Head somewhere safe.",
         )
@@ -463,7 +468,8 @@ object Health {
     // ------------------------------------------------------------ what it has learned
 
     val metrics = listOf(
-        Metric("Charging voltage", "What the alternator holds with the engine running", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging voltage", "Typical with the engine running. This truck lowers it on purpose when little power is needed", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging voltage, highest", "The most the alternator held on each drive; a working one reaches about 14 V", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Battery at rest", "Key on, engine not yet started", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Running temperature", "Coolant once fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
         Metric("Fuel trim, bank 1", "How much fuel the computer adds or removes to stay on target", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
@@ -492,9 +498,13 @@ object Health {
 
         // ---- limits that hold for any healthy engine
         recent(list) { it.chargeV }?.let { c ->
+            // this truck's computer lowers the charging voltage on purpose when little power is needed, so a low typical
+            // figure is only a fault when the alternator also never reaches full voltage during the drive
+            val peak = recent(list) { it.peakV }
             when {
-                c < 12.8f -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
-                c < 13.3f -> out += HealthNote(1, "Charging is weak", "${v(c)} with the engine running; a healthy system holds about 13.5 to 14.7 V. Have the alternator and battery connections tested.")
+                peak != null && peak >= 13.8f && c <= 15.1f -> {}
+                c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
+                c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested.")
                 c > 15.1f -> out += HealthNote(1, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
@@ -549,7 +559,7 @@ object Health {
             TripRec(System.currentTimeMillis() - (14 - i) * 86_400_000L, "demo").apply {
                 runS = 1500 + i * 40
                 val late = (i - 8).coerceAtLeast(0)
-                chargeV = 14.2f - late * 0.14f; restV = 12.6f - late * 0.03f; warmC = 90f + (i % 3) - 1
+                chargeV = 14.2f - late * 0.14f; peakV = 14.4f - late * 0.16f; restV = 12.6f - late * 0.03f; warmC = 90f + (i % 3) - 1
                 ltft1 = 2f + late * 2.1f; ltft2 = 2.5f - (i % 2); idleRpm = 655f + (i % 4) * 6; warmUpS = 420f + (i % 5) * 20; startC = 18f
             }
         }
