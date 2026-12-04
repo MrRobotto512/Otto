@@ -53,6 +53,34 @@ drift against the vehicle's own normal, service intervals, the Fault finder.
 | Transmission slip at steady load | Engine speed against road speed | 12% above the locked speed for 3 s, steady speed and throttle, over 50 km/h, 3rd gear or higher | Event only | Event with readings | Generic. Depends on the gear table and measured top-gear ratio |
 | Upshift flare | Engine speed against road speed just before an upshift | Jump of more than 8% of locked speed with throttle steady | Event only | Event with readings | Half: one flare caught on the Armada; not yet compared with the transmission computer's own slip figure |
 
+### 1a. Fuel: low-fuel stop and trip cost
+
+These are estimates and are always worded as estimates. They never hide or change a reading.
+
+| Check | Reads | Rule | Level | Saved | Proof |
+|---|---|---|---|---|---|
+| Low fuel | Fuel gauge from the engine computer | Under 12% for 20 s in a row (the gauge moves with the fuel sloshing) | 1 | Not saved | Generic. The rule is tested on the computer; the warning has not been seen on a truck |
+| Not enough fuel for this route | Range estimate, distance left on the route | A route is under way and the range estimate is less than 1.1 times the distance left, for 20 s | 1 | Not saved | Generic. The range is an estimate (below), so this can be early or late |
+
+What each warning does: it looks up gas stations around the truck's position (the map service and OpenStreetMap, the
+same search as "find gas station"), names the nearest ones with their straight-line distance, and offers "take me to
+gas". The position is sent to those two services to do this. With no connection or no GPS fix it gives the warning
+without stations. Once per key-on each.
+
+**Fuel prices at stations are not known.** The map service returned no prices for stations with this account
+(checked 2026-12-04), so stations are ranked by distance only and nothing is said about which is cheaper.
+
+How the figures are worked out:
+
+- **Economy used**: this trip's own average once the trip computer has more than 8 km and 0.3 L behind it; before
+  that, the vehicle's usual figure from its profile (Armada 15 mpg, QX56 16 mpg). Held between 5 and 40 mpg.
+- **Range estimate**: gauge % × tank size × economy used.
+- **Trip fuel**: route distance ÷ economy used.
+- **Trip cost**: trip fuel × the gas price **the driver has set** (Settings → Map, or "gas is 2.89" to Otto). With
+  no price set, only the gallons are given.
+- **Tolls**: the route says whether it uses a toll road. What the toll costs is not known and is never included in
+  the cost.
+
 ## 2. Start-up checks from recent drives (fixed limits)
 
 | Check | Reads | Rule | Level | Proof |

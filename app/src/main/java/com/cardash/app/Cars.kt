@@ -73,8 +73,7 @@ object Cars {
     fun rangeKm(): Double? {
         val pct = Obd.data.fuelPct ?: return null
         val c = current
-        val tripMpg = if (Obd.tripKm > 8 && Obd.tripFuelL > 0.3) (Obd.tripKm * 0.621371) / (Obd.tripFuelL / 3.78541) else null
-        val mpg = (tripMpg ?: c.mpg.toDouble()).coerceIn(5.0, 40.0)
+        val mpg = Fuel.mpgNow().first
         return pct / 100.0 * c.tankGal * mpg * 1.609344
     }
 }

@@ -462,6 +462,9 @@ object Health {
     /** Takes back a warning whose cause has gone (a door that has been closed), so it can be given again. */
     fun clear(title: String) { told.remove(title); if (alert?.title == title) alert = null }
 
+    /** Whether this warning has already been given since the key was turned. */
+    fun wasTold(title: String) = title in told
+
     /** How a warning is spoken. A replay on a computer has no voice and sets this to collect the words instead. */
     var speak: (String) -> Unit = { Tts.announce(it) }
 

@@ -85,6 +85,7 @@ fun MomentLayer(modifier: Modifier) {
     }
     LaunchedEffect(Moments.note) { Moments.note?.let { shown = it } }
     LaunchedEffect(shown) { if (shown != null) { delay(4500); shown = null } }
+    LaunchedEffect(Unit) { Fuel.watch() }
     // a door open on the move: three seconds above walking pace
     LaunchedEffect(Unit) {
         var secs = 0

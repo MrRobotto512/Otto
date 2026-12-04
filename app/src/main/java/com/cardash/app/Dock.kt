@@ -255,6 +255,20 @@ fun SettingsOverlay(onClose: () -> Unit) {
                             Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
                             Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
                         }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Gas price", fontSize = 18.sp)
+                                Text("Per gallon, as you set it. Used for the trip cost estimate; station prices are not known", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            fun step(by: Float) { Prefs.gasPrice = (Math.round(((if (Prefs.gasPrice <= 0f) 3f else Prefs.gasPrice) + by) * 100f) / 100f).coerceIn(0.5f, 15f); Prefs.save() }
+                            OutlinedButton({ step(-0.10f) }) { Text("−10¢", fontSize = 15.sp) }
+                            Spacer(Modifier.width(6.dp))
+                            OutlinedButton({ step(-0.01f) }) { Text("−1¢", fontSize = 15.sp) }
+                            Text(if (Prefs.gasPrice > 0f) String.format(java.util.Locale.US, "$%.2f", Prefs.gasPrice) else "Not set", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 14.dp))
+                            OutlinedButton({ step(0.01f) }) { Text("+1¢", fontSize = 15.sp) }
+                            Spacer(Modifier.width(6.dp))
+                            OutlinedButton({ step(0.10f) }) { Text("+10¢", fontSize = 15.sp) }
+                        }
                         Text("Map layout", fontSize = 16.sp, color = Dim, modifier = Modifier.padding(top = 8.dp))
                         Row(Modifier.padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf("Classic", "Navigator").forEachIndexed { i, n ->

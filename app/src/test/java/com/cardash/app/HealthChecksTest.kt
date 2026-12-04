@@ -162,6 +162,44 @@ class HealthChecksTest {
         assertEquals(null, Music.named(""))
     }
 
+    @Test fun `trip fuel and cost follow the economy and the price the driver set`() {
+        // too little of this trip behind us: the vehicle's usual figure
+        assertEquals(15.0 to false, Fuel.mpg(5.0, 2.0, 15f))
+        // 100 km on 20 L is 11.76 mpg, and it is the trip's own
+        val (m, own) = Fuel.mpg(100.0, 20.0, 15f)
+        assertEquals(11.76, m, 0.01); assertTrue(own)
+        // a wild trip figure is held in bounds
+        assertEquals(40.0, Fuel.mpg(100.0, 0.5, 15f).first, 0.0)
+        // 30 miles at 15 mpg is 2 gallons; at $3.00 that is $6.00
+        assertEquals(2.0, Fuel.gallons(30 * 1609.344, 15.0), 1e-9)
+        assertEquals(6.0, Fuel.cost(30 * 1609.344, 15.0, 3f)!!, 1e-6)
+        // no price set: no cost at all, rather than a guess
+        assertEquals(null, Fuel.cost(30 * 1609.344, 15.0, 0f))
+        assertEquals("$6.00", Fuel.money(6.0)); assertEquals("$42", Fuel.money(41.6))
+    }
+
+    @Test fun `low fuel is the gauge under 12 percent or a range short of the route`() {
+        assertEquals(Fuel.LOW, Fuel.low(11.9f, 80.0, 0.0))
+        assertEquals(null, Fuel.low(12f, 80.0, 0.0))
+        assertEquals(null, Fuel.low(null, null, 50.0))
+        // 100 km of range, 95 km to go: inside the 10% margin
+        assertEquals(Fuel.SHORT, Fuel.low(40f, 100.0, 95.0))
+        assertEquals(null, Fuel.low(40f, 100.0, 90.0))
+        // no route under way: range alone raises nothing
+        assertEquals(null, Fuel.low(40f, 30.0, 0.0))
+        // both true: the gauge is the one given
+        assertEquals(Fuel.LOW, Fuel.low(5f, 20.0, 95.0))
+    }
+
+    @Test fun `a gas price is taken only from words that give one`() {
+        assertEquals(2.89f, Fuel.saidPrice("gas is 2.89"))
+        assertEquals(3f, Fuel.saidPrice("set the gas price to $3"))
+        assertEquals(2.89f, Fuel.saidPrice("Gas is at 289"))
+        assertEquals(null, Fuel.saidPrice("navigate to gas at 5th street"))
+        assertEquals(null, Fuel.saidPrice("gas is 45"))
+        assertEquals(null, Fuel.saidPrice("how much gas is left"))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

@@ -539,7 +539,7 @@ private fun BottomBar(ctl: MapCtl, aheadOpen: Boolean, onAhead: () -> Unit) {
                 val ctx = LocalContext.current
                 Column(Modifier.padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Figure(DateFormat.getTimeFormat(ctx).format(Date(System.currentTimeMillis() + (Nav.remainingS * 1000).toLong())), 36)
-                    Text("Arrival · ${Fmt.dist(Nav.remainingM)} · ${Fmt.duration(Nav.remainingS)}", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 17.sp, color = pal.soft, maxLines = 1)
+                    Text("Arrival · ${Fmt.dist(Nav.remainingM)} · ${Fmt.duration(Nav.remainingS)}" + (Fuel.routeCost()?.let { " · ≈${Fuel.money(it)} gas" } ?: ""), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 16.sp, lineHeight = 17.sp, color = pal.soft, maxLines = 1)
                 }
                 Key(Icons.Filled.Close, "End route") { Nav.stop() }
             } else Heading()

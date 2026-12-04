@@ -710,7 +710,7 @@ fun MapPanel(modifier: Modifier = Modifier) {
                     Column(Modifier.weight(1f, fill = false)) {
                         Text(Fmt.duration(Nav.remainingS), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6FE08A), maxLines = 1)
                         val eta = DateFormat.getTimeFormat(ctx).format(Date(System.currentTimeMillis() + (Nav.remainingS * 1000).toLong()))
-                        Text("${Fmt.dist(Nav.remainingM)} · arrive $eta", fontSize = if (narrow) 13.sp else 15.sp, color = Color(0xFFB6BEC9), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${Fmt.dist(Nav.remainingM)} · arrive $eta" + (Fuel.routeCost()?.let { " · ≈${Fuel.money(it)} gas" } ?: ""), fontSize = if (narrow) 13.sp else 15.sp, color = Color(0xFFB6BEC9), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (route.liveTraffic) {
                             val delay = route.delayS
                             Text(
