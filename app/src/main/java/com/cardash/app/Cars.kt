@@ -35,6 +35,8 @@ class Car(
     val views: List<Int> = emptyList(),
     /** Engine displacement, litres: sets what a normal air-flow reading is. */
     val litres: Float = 5.6f,
+    /** Bank 1 (the cylinder 1 side) is on the passenger side of the engine bay; false = driver side. */
+    val bank1Passenger: Boolean = true,
     /** Online service manual for this engine family: the folder holding one page per trouble code, and the codes it has. */
     val manualDtc: String? = null,
     val manualCodes: Set<String> = emptySet(),

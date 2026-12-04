@@ -112,8 +112,16 @@ private val MAKER_TEXT = mapOf(
     "B2631" to "Sunload sensor circuit",
 )
 
+/** Which side of the engine bay a bank is on, for the selected truck. */
+fun bankSide(bank: Int): String = if ((bank == 1) == Cars.current.bank1Passenger) "passenger side" else "driver side"
+
+/** "bank 1" becomes "passenger-side bank 1", so nobody has to remember which is which. */
+private fun withSides(text: String) = text.replace(Regex("[Bb]ank ([12])")) { m -> "${bankSide(m.groupValues[1].toInt()).replace(' ', '-')} bank ${m.groupValues[1]}" }
+
 /** Meaning of a code from any module. */
-fun faultMeaning(f: Fault): String = MAKER_TEXT[f.code] ?: if (f.engine || f.code.startsWith("P")) dtcMeaning(f.code) else when (f.code[0]) {
+fun faultMeaning(f: Fault): String = withSides(rawMeaning(f))
+
+private fun rawMeaning(f: Fault): String = MAKER_TEXT[f.code] ?: if (f.engine || f.code.startsWith("P")) dtcMeaning(f.code) else when (f.code[0]) {
     'C' -> "Chassis code set by ${f.module}: look it up in the service manual"
     'B' -> "Body code set by ${f.module}: look it up in the service manual"
     else -> "Network code set by ${f.module}"

@@ -283,12 +283,13 @@ object Diag {
         val idleWorst = a.max(); val revWorst = b.maxOrNull() ?: idleWorst
         val oneBank = i1 != null && i2 != null && abs(i1 - i2) > 8f
         val word = if (rich) "rich" else "lean"
+        val ob = if (i1 != null && i2 != null) (if (i1 * sign > i2 * sign) 1 else 2).let { "Bank $it (${bankSide(it)})" } else "One bank"
         // causes are listed in the guide in this order: 0 vacuum leak, 1 MAF, 2 fuel delivery, 3 bank-specific, 4 exhaust leak / sensor
         return when {
             idleWorst < 8f && revWorst < 8f -> TestResult(f, "Trims are in range on both banks right now, so the $word condition is not present at this moment. Use the freeze frame to see the load and temperature it set at, and re-test under those conditions.", listOf(0, 2, 1, 3, 4))
             rich -> TestResult(f, "The computer is pulling fuel (${pct(-idleWorst)} at idle). Look for excess fuel or under-reported air: leaking injector, fuel pressure too high, purge valve stuck open, or a contaminated air-flow sensor.", listOf(2, 1, 3, 4, 0))
-            oneBank && idleWorst - revWorst > 6f -> TestResult(f, "One bank only, and the correction falls as engine speed rises: unmetered air on that bank. Smoke-test that bank's intake runners and gasket first.", listOf(0, 3, 4, 2, 1))
-            oneBank -> TestResult(f, "One bank only, so the cause is not shared: a restricted injector, an intake leak at that bank, or an exhaust leak ahead of its air-fuel sensor.", listOf(3, 4, 0, 2, 1))
+            oneBank && idleWorst - revWorst > 6f -> TestResult(f, "$ob only, and correction falls as revs rise: unmetered air on that bank. Smoke-test its intake runners and gasket.", listOf(0, 3, 4, 2, 1))
+            oneBank -> TestResult(f, "$ob only, so the cause is not shared: a restricted injector, an intake leak at that bank, or an exhaust leak ahead of its air-fuel sensor.", listOf(3, 4, 0, 2, 1))
             idleWorst - revWorst > 6f -> TestResult(f, "Both banks: correction is large at idle and falls as engine speed rises. That is unmetered air, a vacuum leak. Smoke-test the intake, PCV and brake-booster hose.", listOf(0, 3, 1, 2, 4))
             mafIdle != null && mafIdle < mafLo -> TestResult(f, "Both banks lean at idle and at speed, and air flow reads low for this engine. Suspect an under-reading air-flow sensor first; clean or substitute it and re-test.", listOf(1, 2, 0, 3, 4))
             else -> TestResult(f, "Both banks stay lean as engine speed rises, which points away from a vacuum leak. Check fuel pressure under load, then the air-flow sensor.", listOf(2, 1, 0, 3, 4))
@@ -313,7 +314,7 @@ object Diag {
         f += Finding("B2 total trim", pct(t2), "±8%", trimLevel(t2))
         val mine = if (bank2) b2 else b1; val other = if (bank2) b1 else b2
         val trim = if (bank2) t2 else t1
-        val bank = if (bank2) "bank 2" else "bank 1"
+        val bank = if (bank2) "bank 2 (${bankSide(2)})" else "bank 1 (${bankSide(1)})"
         // guide order: 0 converter worn, 1 fuelling fault upstream, 2 exhaust leak, 3 rear sensor, 4 misfire / oil damage
         return when {
             mine == null -> TestResult(f, "The rear oxygen sensor for $bank is not reported on the standard requests, so the converter cannot be judged from here. Compare front and rear sensor traces with a scope or the factory tool.", listOf(0, 1, 2, 3, 4))
@@ -371,9 +372,10 @@ object Diag {
                 val c = bad.firstOrNull() ?: named!!
                 // this V8 numbers odd cylinders on bank 1
                 val bankTrim = if (c % 2 == 1) t1 else t2
+                val bankName = (if (c % 2 == 1) 1 else 2).let { "bank $it, ${bankSide(it)}" }
                 val lean = (bankTrim ?: 0f) > 8f
                 val lead = if (bad.isEmpty()) "The code names cylinder $c (the computer does not report its counters here)." else "The computer has counted misfires on cylinder $c only."
-                if (lean) TestResult(f, "$lead Its bank is also running lean, which points at fuel or air on that cylinder: a restricted injector or an intake leak at that runner. Then swap the coil to prove it is not ignition.", listOf(1, 2, 0, 3))
+                if (lean) TestResult(f, "$lead Its bank ($bankName) is also running lean, which points at fuel or air on that cylinder: a restricted injector or an intake leak at that runner. Then swap the coil to prove it is not ignition.", listOf(1, 2, 0, 3))
                 else TestResult(f, "$lead Swap coil $c with a neighbour and re-run: if the count moves with the coil, replace it. If it stays, check the plug, then the injector, then compression.", listOf(0, 1, 3, 2))
             }
             bad.size > 1 && listOfNotNull(t1, t2).any { it > 8f } -> TestResult(f, "Misfires on cylinders ${bad.sorted().joinToString(", ")} with lean fuel trim. A shared cause is more likely than several bad coils: vacuum leak or low fuel delivery. Fix the lean condition first.", listOf(2, 1, 0, 3))
@@ -446,6 +448,7 @@ object Diag {
         val mid = 0x41 + (bank - 1) * 4 + (sensor - 1); val otherMid = 0x41 + (2 - bank) * 4 + (sensor - 1)
         val mine = all.filter { it.mid == mid }; val other = all.filter { it.mid == otherMid }
         val name = "B${bank} S${sensor}"
+        val where = "$name (${bankSide(bank)})"
         val f = ArrayList<Finding>()
         if (mine.isEmpty()) f += Finding("$name heater test", "not reported", "", -1)
         mine.sortedBy { it.pass }.take(2).forEach { f += Finding("$name heater", it.valueText, it.limitText, if (it.pass) 0 else 2) }
@@ -461,9 +464,9 @@ object Diag {
         val high = code in setOf("P0032", "P0038", "P0052", "P0058")
         // guide order: 0 heater open, 1 fuse / wiring, 2 computer driver
         return when {
-            failed != null -> TestResult(f, "The computer's own heater test for $name is out of limits (${failed.valueText}, limit ${failed.limitText})" + (if (other.isNotEmpty() && other.all { it.pass }) " while the other bank passes" else "") + ". Unplug the sensor and measure heater resistance across the two same-colour wires; an open reading means replace the sensor.", if (high) listOf(1, 0, 2) else listOf(0, 1, 2))
-            mine.isNotEmpty() -> TestResult(f, "The heater test for $name passes right now, so the fault comes and goes. That is usually the connector or harness near the exhaust rather than the sensor: wiggle-test the wiring with the engine running and check the heater fuse.", listOf(1, 0, 2))
-            else -> TestResult(f, "This engine computer does not report the heater test for $name on the standard request. " + (if (low) "A circuit-low code is most often an open heater or a blown fuse" else if (high) "A circuit-high code is most often a wire shorted to power" else "Start with heater resistance at the sensor connector") + ", then check supply voltage at the connector with the engine running.", if (low || !high) listOf(0, 1, 2) else listOf(1, 0, 2))
+            failed != null -> TestResult(f, "The computer's own heater test for $where is out of limits (${failed.valueText}, limit ${failed.limitText})" + (if (other.isNotEmpty() && other.all { it.pass }) " while the other bank passes" else "") + ". Unplug the sensor and measure heater resistance across the two same-colour wires; an open reading means replace the sensor.", if (high) listOf(1, 0, 2) else listOf(0, 1, 2))
+            mine.isNotEmpty() -> TestResult(f, "The heater test for $where passes right now, so the fault comes and goes. That is usually the connector or harness near the exhaust rather than the sensor: wiggle-test the wiring with the engine running and check the heater fuse.", listOf(1, 0, 2))
+            else -> TestResult(f, "This engine computer does not report the heater test for $where on the standard request. " + (if (low) "A circuit-low code is most often an open heater or a blown fuse" else if (high) "A circuit-high code is most often a wire shorted to power" else "Start with heater resistance at the sensor connector") + ", then check supply voltage at the connector with the engine running.", if (low || !high) listOf(0, 1, 2) else listOf(1, 0, 2))
         }
     }
 

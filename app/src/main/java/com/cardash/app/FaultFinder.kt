@@ -177,6 +177,7 @@ private fun LiveFuel(d: VehicleData) {
     KV("B2 ST / LT / total", "${pct(d.stft2)}  ${pct(d.ltft2)}  ${pct(t2)}", c(t2))
     KV("Rear O2 B1 / B2", "${volts(d.o2b1s2)}  ${volts(d.o2b2s2)}")
     KV("RPM / MAF / load", "${d.rpm?.toInt() ?: "—"}  ${d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—"}  ${d.loadPct?.toInt()?.let { "$it%" } ?: "—"}")
+    Text("B1 = ${bankSide(1)}  ·  B2 = ${bankSide(2)}", fontSize = 12.sp, color = Dim, maxLines = 1)
 }
 
 @Composable
@@ -320,7 +321,7 @@ private fun Mode06View(scanned: Boolean) {
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val bad = all.count { !it.pass }; val near = all.count { it.pass && nearLimit(it) }
-            Text("${all.size} results  ·  $bad failed  ·  $near within 20% of a limit", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+            Text("${all.size} results  ·  $bad failed  ·  $near within 20% of a limit  ·  B1 = ${bankSide(1)}", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
         }
         if (pages > 1) PagerBar(pg, pages) { page = it }
     }
@@ -446,6 +447,6 @@ private fun ottoPrompt(f: Fault, scan: ScanResult?, result: TestResult?): String
         if (Obd.live) append(" Live now: ${Diag.summary(d)}.")
         if (f.engine) Diag.mode06.filter { !it.pass }.takeIf { it.isNotEmpty() }?.let { bad -> append(" Failed on-board monitor tests: ${bad.take(4).joinToString("; ") { it.name + " " + it.valueText + " (limit " + it.limitText + ")" }}.") }
         if (result != null) append(" Test results: ${result.findings.joinToString("; ") { it.label + " " + it.value }}. Test conclusion: ${result.conclusion}")
-        append(" In under 80 words, say the most likely cause and the next two checks to confirm it.")
+        append(" Bank 1 is the ${bankSide(1)}. In under 80 words, say the most likely cause and the next two checks to confirm it.")
     }
 }
