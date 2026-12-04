@@ -1,0 +1,333 @@
+package com.cardash.app
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.max
+
+/**
+ * Transmission watch. Nothing here is read from the transmission computer: the gear, converter
+ * slip and shift quality are worked out from engine speed against road speed, using the gear
+ * ratios, axle ratio and tire size of the truck. It catches a converter that will not lock,
+ * rpm flaring between gears, and slip at steady load.
+ */
+object Trans {
+    /** [axles]: the standard axle ratio first, then the optional one. [tireMm]: tire diameter. */
+    class Box(val name: String, val ratios: List<Float>, val axles: List<Float>, val tireMm: Float) {
+        /** Engine rpm per km/h in gear [i] with the converter locked. */
+        fun perKmh(i: Int, axle: Float = axles[0]) = ratios[i] * axle * (1_000_000f / (Math.PI.toFloat() * tireMm)) / 60f
+        val top get() = ratios.lastIndex
+    }
+
+    class Now(val gear: Int, val locked: Boolean, val slipRpm: Int, val lockedRpm: Int, val state: String)
+    class Shift(val at: Long, val from: Int, val to: Int, val rpm: Int, val throttle: Int, val flareRpm: Int)
+    private class Sample(val t: Long, val rpm: Float, val v: Float, val thr: Float, val gear: Int)
+
+    fun box(car: Car): Box? = when (car.id) {
+        "armada" -> Box("5-speed automatic", listOf(3.827f, 2.368f, 1.520f, 1.000f, 0.834f), listOf(2.937f, 3.357f), 828f)
+        "qx56" -> Box("7-speed automatic", listOf(4.887f, 3.170f, 2.027f, 1.412f, 1.000f, 0.864f, 0.775f), listOf(2.937f, 3.357f), 838f)
+        else -> null
+    }
+
+    var open by mutableStateOf(false)
+    var now by mutableStateOf<Now?>(null)
+    var shifts by mutableStateOf(listOf<Shift>())
+    /** Measured top-gear cruise rpm relative to the standard axle and tire; null until a steady highway cruise has been seen. */
+    var scale by mutableStateOf<Float?>(null)
+    var cruise by mutableIntStateOf(0)
+    var cruiseLocked by mutableIntStateOf(0)
+    var upshifts by mutableIntStateOf(0)
+    var flares by mutableIntStateOf(0)
+    var steadySlip by mutableIntStateOf(0)
+    private var cruiseSlipSum = 0f
+    private var lockFlips = 0
+    private var wasLocked = false
+    private var slipRun = 0
+
+    private val ring = ArrayDeque<Sample>()
+    private var gear = -1
+    private var cand = -1
+    private var candN = 0
+    private var carId: String? = null
+    private var file: File? = null
+
+    fun init(ctx: Context) {
+        if (file != null) return
+        file = File(ctx.filesDir, "trans.json")
+        loadScale()
+    }
+
+    private fun loadScale() {
+        carId = Prefs.car
+        scale = runCatching { JSONObject(file!!.readText()).optDouble(Prefs.car).takeIf { !it.isNaN() }?.toFloat() }.getOrNull()
+    }
+
+    private fun saveScale() {
+        if (Obd.status == ObdStatus.DEMO) return
+        val f = file ?: return
+        runCatching {
+            val o = runCatching { JSONObject(f.readText()) }.getOrDefault(JSONObject())
+            scale?.let { o.put(Prefs.car, it.toDouble()) } ?: o.remove(Prefs.car)
+            f.writeText(o.toString())
+        }
+    }
+
+    /** Forgets everything, including the measured top-gear speed for this truck. */
+    fun reset() { clear(); scale = null; saveScale() }
+
+    private fun clear() {
+        shifts = emptyList(); cruise = 0; cruiseLocked = 0; upshifts = 0; flares = 0; steadySlip = 0
+        cruiseSlipSum = 0f; lockFlips = 0; slipRun = 0; ring.clear(); gear = -1; cand = -1
+    }
+
+    /** Called about twice a second with fresh data. */
+    fun watch(d: VehicleData) {
+        val box = box(Cars.current) ?: run { now = null; return }
+        if (carId != Prefs.car) { clear(); if (file != null) loadScale() else { carId = Prefs.car; scale = null } }
+        val rpm = d.rpm; val v = d.speedKmh
+        if (rpm == null || v == null) { now = null; return }
+        if (v < 8f || rpm < 450f) {
+            now = Now(-1, false, 0, 0, if (v < 1f) "Stopped" else "Too slow to tell")
+            ring.clear(); gear = -1; cand = -1; slipRun = 0
+            return
+        }
+        val k = scale ?: 1f
+        val r = rpm / v
+        val e = FloatArray(box.ratios.size) { box.perKmh(it) * k }
+        // an engine under power cannot turn slower than the locked speed of the gear it is in, so the gear is
+        // the lowest one whose locked speed is at or below what the engine is doing; the rest is converter slip
+        val g = e.indices.firstOrNull { e[it] <= r * 1.04f } ?: box.top
+        val t = SystemClock.elapsedRealtime()
+        val thr = d.throttlePct ?: 0f
+
+        if (gear < 0) gear = g
+        else if (g != gear) {
+            if (g == cand) candN++ else { cand = g; candN = 1 }
+            if (candN >= 2) { shifted(gear, g, e, t); gear = g; cand = -1 }
+        } else cand = -1
+
+        ring.addLast(Sample(t, rpm, v, thr, gear))
+        while (ring.size > 12) ring.removeFirst()
+
+        val x = r / e[gear]
+        val locked = x in 0.96f..1.04f
+        val slip = rpm - v * e[gear]
+        now = Now(gear, locked, slip.toInt(), (v * e[gear]).toInt(), when { x < 0.96f -> "coasting"; locked -> "converter locked"; else -> "converter open" })
+
+        // ---- steady driving: a few seconds at the same speed and throttle
+        val steady = ring.size >= 10 && ring.last().t - ring.first().t >= 4000 &&
+            ring.maxOf { it.v } - ring.minOf { it.v } < 2.5f && ring.maxOf { it.thr } - ring.minOf { it.thr } < 10f
+        if (steady && v >= 75f && thr in 4f..32f && gear >= box.top - 1 && (d.coolantC ?: 80f) >= 70f) {
+            cruise++
+            val lk = x <= 1.03f
+            if (lk) cruiseLocked++ else cruiseSlipSum += slip
+            if (cruise > 1 && lk != wasLocked) lockFlips++
+            wasLocked = lk
+            // the lowest steady rpm-per-speed ever seen at highway speed is top gear with the converter locked
+            if (v >= 85f) {
+                val rs = ring.map { it.rpm / it.v }
+                val mean = rs.average().toFloat()
+                val c = mean / box.perKmh(box.top)
+                if ((rs.max() - rs.min()) / mean < 0.02f && c in 0.85f..1.17f) {
+                    val s = scale
+                    val next = when { s == null || c < s * 0.985f -> c; abs(c - s) < s * 0.015f -> s * 0.9f + c * 0.1f; else -> s }
+                    if (next != s) { scale = next; saveScale() }
+                }
+            }
+        }
+        if (steady && v > 50f && gear >= 2 && x > 1.12f) { if (++slipRun == 6) steadySlip++ } else slipRun = 0
+    }
+
+    private fun shifted(from: Int, to: Int, e: FloatArray, t: Long) {
+        val before = ring.filter { it.gear == from && t - it.t < 3500 }
+        var flare = 0
+        if (to > from) {
+            upshifts++
+            // a clean upshift only ever lowers engine speed for the road speed. A jump upward just before it,
+            // with the throttle held steady, is the outgoing clutch letting go before the next one has hold
+            val xs = before.map { it.rpm / (it.v * e[from]) }
+            if (xs.size >= 2 && before.maxOf { it.thr } - before.minOf { it.thr } < 10f) {
+                val peak = xs.indices.maxBy { xs[it] }
+                val base = xs.take(peak + 1).min()
+                if (xs[peak] - base > 0.08f) { flare = ((xs[peak] - base) * e[from] * before[peak].v).toInt(); flares++ }
+            }
+        }
+        val last = before.lastOrNull()
+        shifts = (listOf(Shift(System.currentTimeMillis(), from, to, last?.rpm?.toInt() ?: 0, last?.thr?.toInt() ?: 0, flare)) + shifts).take(6)
+    }
+
+    /** The checks, each with what was measured. Levels as in the fault finder: 0 good, 1 marginal, 2 bad, -1 no verdict. */
+    fun findings(): List<Finding> {
+        val box = box(Cars.current) ?: return emptyList()
+        val out = ArrayList<Finding>()
+        val s = scale
+        val ref = if (Prefs.imperial) 96.56f else 100f
+        val at = if (Prefs.imperial) "60 mph" else "100 km/h"
+        if (s == null) out += Finding("Top gear at $at", "not measured yet", "highway cruise", -1)
+        else {
+            val axle = box.axles.firstOrNull { abs(s - it / box.axles[0]) < 0.03f }
+            out += Finding("Top gear at $at", "${(box.perKmh(box.top) * s * ref).toInt()} rpm", if (axle != null) "fits $axle axle" else "fits neither axle", if (axle != null) 0 else 1)
+        }
+        val frac = if (cruise > 0) cruiseLocked * 100 / cruise else 0
+        out += when {
+            cruise < 40 -> Finding("Lock-up at cruise", "not enough steady cruise", "", -1)
+            frac >= 70 && lockFlips > cruise / 15 -> Finding("Lock-up at cruise", "hunting in and out", "$frac% locked", 1)
+            frac >= 70 -> Finding("Lock-up at cruise", "locks", "$frac% of cruise", 0)
+            frac < 30 -> Finding("Lock-up at cruise", "not locking", "slip ${(cruiseSlipSum / max(1, cruise - cruiseLocked)).toInt()} rpm", 2)
+            else -> Finding("Lock-up at cruise", "in and out", "$frac% locked", 1)
+        }
+        out += when {
+            upshifts == 0 -> Finding("Flare on upshifts", "no upshifts seen yet", "", -1)
+            flares == 0 -> Finding("Flare on upshifts", "none", "in $upshifts upshift${if (upshifts > 1) "s" else ""}", 0)
+            else -> Finding("Flare on upshifts", "$flares flared", "of $upshifts upshift${if (upshifts > 1) "s" else ""}", if (flares >= 2) 2 else 1)
+        }
+        out += if (steadySlip == 0) Finding("Slip at steady load", if (upshifts == 0 && cruise == 0) "nothing seen yet" else "none", "", if (upshifts == 0 && cruise == 0) -1 else 0)
+        else Finding("Slip at steady load", "$steadySlip time${if (steadySlip > 1) "s" else ""}", "over 12%, 3 s", if (steadySlip >= 3) 2 else 1)
+        return out
+    }
+
+    fun conclusion(f: List<Finding>): String {
+        val worst = f.maxOfOrNull { it.level } ?: -1
+        val lock = f.firstOrNull { it.label == "Lock-up at cruise" }
+        val flare = f.firstOrNull { it.label.startsWith("Flare") }
+        return when {
+            lock?.level == 2 -> "At steady highway speed the engine is turning faster than a locked converter allows. Check for a converter clutch code, fluid level and condition, then the lock-up solenoid. Confirm with the transmission computer's slip reading."
+            flare?.level == 2 -> "Engine speed jumped up between gears more than once with the throttle held steady. That is a clutch releasing before the next one holds: check fluid level and condition first, then line pressure."
+            steadySlip >= 3 -> "Engine speed ran well above the locked speed at steady load several times. On a grade or towing that can be normal; on a flat road it points at converter or clutch slip. Check fluid level and condition."
+            worst == 1 -> "Something is marginal but not conclusive yet. Keep driving with this running: the counts firm up with more steady cruise and more shifts."
+            worst == 0 -> "Nothing abnormal seen so far in gear ratio, lock-up or shifts."
+            else -> "Drive normally. It needs a few upshifts and about thirty seconds of steady highway cruise before it can say anything."
+        }
+    }
+
+    // ---- demo mode: an engine speed that follows gears, with a flare on the 2nd-to-3rd shift
+    private var demoGear = 0
+    private var demoFlare = 0
+
+    fun demoRpm(v: Float, accel: Float): Float {
+        val b = box(Cars.current) ?: return 780f + v * 24
+        if (v < 6f) { demoGear = 0; return 760f }
+        val g = b.ratios.indices.firstOrNull { v * b.perKmh(it) <= 2500f } ?: b.top
+        if (g == 2 && demoGear == 1) demoFlare = 3
+        demoGear = g
+        if (demoFlare > 0 && g > 0) { demoFlare--; return v * b.perKmh(g - 1) * 1.15f }
+        val slip = if (g >= b.top - 1 && accel <= 0.5f) 0f else 0.05f + max(0f, accel) * 0.02f
+        return max(760f, v * b.perKmh(g) * (1 + slip))
+    }
+}
+
+private fun ordinal(i: Int) = when (i + 1) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${i + 1}th" }
+private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Color(0xFFD5DAE1) }
+
+@Composable
+private fun Line(label: String, value: String, color: Color = Color.White, spec: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.sp, color = Dim, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, color = color, maxLines = 1)
+        if (spec != null) Text(spec, fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 10.dp).width(128.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun TransPage(onClose: () -> Unit) {
+    val box = Trans.box(Cars.current)
+    val n = Trans.now
+    val d = Obd.data
+    Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Transmission", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${Cars.current.name}  ·  ${box?.name ?: "no gear data"}  ·  calculated from engine speed and road speed",
+                        fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton({ Trans.reset() }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Reset", fontSize = 16.sp) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(0.4f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("NOW", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (n == null) "—" else if (n.gear < 0) "–" else ordinal(n.gear), fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            when { !Obd.live -> "No vehicle data"; n == null -> "Waiting for speed"; else -> n.state },
+                            fontSize = 18.sp, color = if (n?.locked == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
+                        )
+                    }
+                    if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        box.ratios.indices.forEach { i ->
+                            val on = n?.gear == i
+                            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Accent) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+                                Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
+                            }
+                        }
+                    }
+                    Line("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
+                    Line("Road speed", d.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—")
+                    Line("Throttle", d.throttlePct?.let { "${it.toInt()}%" } ?: "—")
+                    Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
+                    Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
+                        fontSize = 12.sp, color = Dim, lineHeight = 16.sp,
+                    )
+                }
+                Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("CHECKS  ·  since the app started", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                        val f = Trans.findings()
+                        f.forEach { Line(it.label, it.value, tone(it.level), it.spec) }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            Trans.conclusion(f), fontSize = 13.5.sp, lineHeight = 18.sp, color = Color(0xFFFFE2B0),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A2A12)).padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("RECENT SHIFTS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                        if (Trans.shifts.isEmpty()) Text("None yet.", fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                        Trans.shifts.take(5).forEach { s ->
+                            Line(
+                                "${ordinal(s.from)} → ${ordinal(s.to)}   ${android.text.format.DateFormat.format("h:mm:ss", s.at)}",
+                                "${s.rpm} rpm  ${s.throttle}%",
+                                if (s.flareRpm > 0) Bad else Color.White,
+                                if (s.flareRpm > 0) "flare +${s.flareRpm} rpm" else if (s.to > s.from) "clean" else "downshift",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

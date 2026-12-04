@@ -109,7 +109,7 @@ object Obd {
         lastHist = now
         fun put(k: String, x: Float?) { if (x != null) hist[k]?.add(x) }
         put("rpm", d.rpm); put("speed", d.speedKmh?.let { if (Prefs.imperial) it * 0.621371f else it }); put("throttle", d.throttlePct); put("load", d.loadPct)
-        Diag.watch(d)
+        Diag.watch(d); Trans.watch(d)
         put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.voltage); put("intake", d.intakeC); put("oil", d.oilC)
         histTick++
     }
@@ -159,14 +159,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext)
         if (job?.isActive != true) restart()
     }
 
@@ -592,7 +592,7 @@ object Obd {
             val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; p.contains("rpm") -> 2300f; else -> null } }
             val speed = if (hold != null) 0f else max(0.0, 62 + 58 * sin(t / 14) + 7 * sin(t / 2.3)).toFloat()
             val accel = if (hold != null) 0f else (58 / 14.0 * kotlin.math.cos(t / 14)).toFloat()
-            val rpm = if (hold != null) hold + 25 * sin(t * 3).toFloat() else 780 + speed * 24 + 500 * abs(sin(t / 3.1)).toFloat() + max(0f, accel) * 220
+            val rpm = if (hold != null) hold + 25 * sin(t * 3).toFloat() else Trans.demoRpm(speed, accel)
             coolant = if (hold != null) max(coolant, 86f) else (coolant + 0.08f).coerceAtMost(91f)
             val d = VehicleData(
                 speedKmh = speed, rpm = rpm, coolantC = coolant,
