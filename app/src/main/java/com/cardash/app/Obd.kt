@@ -364,7 +364,7 @@ object Obd {
         while (true) {
             coroutineContext.ensureActive()
             if (Can.active) { if (Can.asking && pn == '6') ask() else sniff(); last = SystemClock.elapsedRealtime(); continue }
-            if (Trans.direct && Trans.open && Cars.current.id == "armada") {
+            if (Trans.direct && Cars.current.id == "armada") {
                 try { transLive() } finally { Trans.directStopped() }
                 // the adapter is set up for the other diagnostic line: start the link again from scratch
                 throw IOException("Reconnecting after reading the transmission")
@@ -460,8 +460,8 @@ object Obd {
     }
 
     /**
-     * Reads the Armada's transmission computer for as long as the transmission page is open with
-     * direct readings switched on. The computer sits on the single-wire diagnostic line, and the
+     * Reads the Armada's transmission computer for as long as direct readings are switched on
+     * on the transmission page. The computer sits on the single-wire diagnostic line, and the
      * adapter can only work one line at a time, so engine data stops until this returns. Every
      * request is a read of one value; the quick-changing ones are read each round and the slow
      * ones take turns. Each round is also written to a file in the recordings folder.
@@ -485,7 +485,7 @@ object Obd {
         var fails = 0
         val t0 = SystemClock.elapsedRealtime()
         try {
-            while (Trans.direct && Trans.open) {
+            while (Trans.direct) {
                 coroutineContext.ensureActive()
                 val ids = Trans.FAST + (if (round == 0) Trans.SLOW else listOf(Trans.SLOW[round % Trans.SLOW.size]))
                 var got = 0
@@ -496,7 +496,10 @@ object Obd {
                 if (got == 0) { if (++fails > 4) { Trans.directError = "The transmission computer stopped answering."; break } } else fails = 0
                 round++
                 if (got > 0) {
-                    Trans.tcm = Trans.Tcm(System.currentTimeMillis(), HashMap(raw))
+                    val t = Trans.Tcm(System.currentTimeMillis(), HashMap(raw))
+                    Trans.tcm = t
+                    // keep the dashboard's speed and rev gauges alive from the transmission's own figures
+                    data = VehicleData(speedKmh = t.roadKmh(Trans.box(Cars.current)), rpm = t.engineRpm?.toFloat())
                     runCatching { log?.write("${SystemClock.elapsedRealtime() - t0}," + all.joinToString(",") { raw[it]?.toString() ?: "" } + "\n") }
                 }
             }

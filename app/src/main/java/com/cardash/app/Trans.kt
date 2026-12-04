@@ -49,7 +49,8 @@ object Trans {
     private class Sample(val t: Long, val rpm: Float, val v: Float, val thr: Float, val gear: Int)
 
     fun box(car: Car): Box? = when (car.id) {
-        "armada" -> Box("5-speed automatic", listOf(3.827f, 2.368f, 1.520f, 1.000f, 0.834f), listOf(2.937f, 3.357f), 828f)
+        // this truck has the 3.357 axle: the transmission's own road speed and output shaft speed agree on it
+        "armada" -> Box("5-speed automatic", listOf(3.827f, 2.368f, 1.520f, 1.000f, 0.834f), listOf(3.357f, 2.937f), 828f)
         "qx56" -> Box("7-speed automatic", listOf(4.887f, 3.170f, 2.027f, 1.412f, 1.000f, 0.864f, 0.775f), listOf(2.937f, 3.357f), 838f)
         else -> null
     }
@@ -75,7 +76,15 @@ object Trans {
         val engineRpm get() = raw[0x07]?.let { it * 32 }
         val inputRpm get() = raw[0x04]?.let { it * 32 }
         val outputRpm get() = raw[0x03]?.let { it * 32 }
-        val slipRpm get() = raw[0x08]?.let { it * 2 }
+        /** Engine speed minus input shaft speed. A signed byte in 2 rpm steps, so it tops out at 254 either way. */
+        val slipRpm get() = raw[0x08]?.let { it.toByte() * 2 }
+        val slipText get() = slipRpm?.let { if (it >= 254) "over 250 rpm" else if (it <= -254) "under −250 rpm" else "$it rpm" }
+        /** Road speed worked out from the output shaft, which is read every round. */
+        fun roadKmh(box: Box?): Float? {
+            val o = outputRpm ?: return speedKmh
+            if (box == null) return speedKmh
+            return o / box.axles[0] * (Math.PI.toFloat() * box.tireMm / 1_000_000f) * 60f
+        }
         val ratio get() = raw[0x1C]?.let { it / 64f }
         val lockAmps get() = raw[0x10]?.let { it * 0.005f }
         val lineAmps get() = raw[0x11]?.let { it * 0.005f }
@@ -88,7 +97,9 @@ object Trans {
             if (box == null || r < 0.5f) return -1
             return box.ratios.indices.firstOrNull { kotlin.math.abs(r / box.ratios[it] - 1f) < 0.05f } ?: -1
         }
-        val lockOn get() = (lockAmps ?: 0f) >= 0.1f
+        /** Lock-up clutch: fully on from about 0.35 A, part-way between 0.1 and that (seen briefly after shifts). */
+        val lockOn get() = (lockAmps ?: 0f) >= 0.35f
+        val lockPart get() = !lockOn && (lockAmps ?: 0f) >= 0.1f
     }
 
     /** Direct readings: wanted by the user, what came back last, and why it stopped if it did. */
@@ -303,7 +314,7 @@ private fun ColumnScope.DirectNow(box: Trans.Box?) {
         Text(if (t == null) "—" else if (g < 0) "–" else ordinal(g), fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp)
         Spacer(Modifier.width(12.dp))
         Text(
-            when { t == null -> "Waking the transmission computer"; !moving -> "Stopped"; t.lockOn -> "Lock-up applied"; else -> "Converter open" },
+            when { t == null -> "Waking the transmission computer"; !moving -> "Stopped"; t.lockOn -> "Lock-up applied"; t.lockPart -> "Lock-up part on"; else -> "Converter open" },
             fontSize = 18.sp, color = if (t?.lockOn == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
         )
     }
@@ -318,14 +329,14 @@ private fun ColumnScope.DirectNow(box: Trans.Box?) {
     val c = t?.fluidC
     Line("Fluid temperature", c?.let { "${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "—", when { c == null -> Color.White; c >= 120f -> Bad; c >= 105f -> Warn; else -> Good })
     Line("Engine speed", t?.engineRpm?.let { "$it rpm" } ?: "—")
-    Line("Output shaft", t?.outputRpm?.let { "$it rpm" } ?: "—")
-    Line("Converter slip", t?.slipRpm?.let { "$it rpm" } ?: "—", if (t?.lockOn == true) Good else Color.White)
+    Line("Road speed", t?.roadKmh(box)?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—")
+    Line("Converter slip", t?.slipText ?: "—", if (t?.lockOn == true) Good else Color.White)
     Line("Gear ratio", t?.ratio?.let { if (it < 0.5f) "—" else "%.2f".format(it) } ?: "—")
     Line("Lock-up solenoid", t?.lockAmps?.let { "%.2f A".format(it) } ?: "—")
     Line("Line-pressure solenoid", t?.lineAmps?.let { "%.2f A".format(it) } ?: "—")
     Spacer(Modifier.weight(1f))
     Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp) }
-    Text("Engine gauges pause while this is on.", fontSize = 12.sp, color = Dim, lineHeight = 16.sp, maxLines = 1)
+    Text("Stays on, and keeps recording, until you switch it off.", fontSize = 12.sp, color = Dim, lineHeight = 16.sp, maxLines = 1)
 }
 
 @Composable
