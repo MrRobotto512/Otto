@@ -249,6 +249,10 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         Toggle("Imperial units", "mph, °F, mpg", Prefs.imperial) { Prefs.imperial = it; Prefs.save() }
                     }
                     SetTab.MAP -> {
+                        Toggle("Avoid toll roads", "Routes stay off toll roads where there is another way. If there is none, you are told the route has a toll", Prefs.avoidTolls) {
+                            Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
+                            Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
+                        }
                         Text("Map layout", fontSize = 16.sp, color = Dim)
                         Row(Modifier.padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf("Classic", "Navigator").forEachIndexed { i, n ->

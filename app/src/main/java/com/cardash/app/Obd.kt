@@ -750,6 +750,9 @@ object Obd {
         var faults = listOf("P0420", "P0171")
         var coolant = 40f
         val began = SystemClock.elapsedRealtime()
+        // the real trip meter is set aside while the made-up truck drives, and put back afterwards
+        val keptKm = tripKm; val keptFuel = tripFuelL; val keptStart = tripStart
+        try {
         while (Prefs.demo) {
             coroutineContext.ensureActive()
             when (pending.poll()) {
@@ -812,6 +815,12 @@ object Obd {
             t += 0.2
             delay(200)
         }
-        data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null; Health.alert = null
+        } finally {
+            // leaving demo mode stops this loop from outside, so the tidying up has to happen here to be sure of running
+            data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null; Health.alert = null
+            hist.values.forEach { it.clear() }
+            tripKm = keptKm; tripFuelL = keptFuel; tripStart = keptStart
+            Trans.demoEnded()
+        }
     }
 }

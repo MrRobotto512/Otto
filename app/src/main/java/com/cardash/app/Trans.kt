@@ -148,6 +148,9 @@ object Trans {
         }
     }
 
+    /** Demo mode has ended: nothing the made-up truck did is kept, and the real truck's measured gearing is read back. */
+    fun demoEnded() { clear(); now = null; tcm = null; if (file != null) loadScale() }
+
     /** Forgets everything, including the measured top-gear speed for this truck. */
     fun reset() { clear(); scale = null; saveScale() }
 

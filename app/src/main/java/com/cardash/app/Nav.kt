@@ -130,7 +130,7 @@ object Tts {
     private val attrs = android.media.AudioAttributes.Builder()
         .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
     /** Asks other sound (music) to drop its volume while a prompt is spoken. */
-    private val duck = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).build()
+    private val duck = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attrs).setOnAudioFocusChangeListener { }.build()
     @Volatile private var speaking: String? = null
     /** Health announcements not yet finished, so one cut short by an urgent turn prompt is said again after it. */
     private val health = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -208,7 +208,18 @@ object Tts {
 
     /** Navigation prompts: queued, and silenced by the Voice guidance setting. */
     fun say(text: String) {
-        if (ready && Prefs.voice) tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav")
+        if (!ready || !Prefs.voice) return
+        if (CloudVoice.playing) { held += text to false; return }
+        tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav")
+    }
+
+    /** One voice at a time: lines that came up while Otto's online voice was talking wait here and are said when it finishes. */
+    private val held = java.util.concurrent.ConcurrentLinkedQueue<Pair<String, Boolean>>()
+    /** The built-in voice is saying something right now. */
+    val busy get() = speaking != null || tts?.isSpeaking == true
+
+    fun release() {
+        while (true) { val (text, health) = held.poll() ?: break; if (health) announce(text) else say(text) }
     }
 
     /**
@@ -218,15 +229,18 @@ object Tts {
     fun sayNow(text: String) {
         if (!ready || !Prefs.voice) return
         if (speaking?.startsWith("otto") == true) { tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "nav"); return }
+        CloudVoice.stop() // the turn is now: Otto's online voice gives way
         val pending = health.values.toList()
         health.clear()
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nav")
         pending.forEach { announce(it) }
+        release()
     }
 
     /** Health announcements: queued behind whatever is being said, and not silenced by the navigation voice setting. */
     fun announce(text: String) {
         if (!ready) return
+        if (CloudVoice.playing) { held += text to true; return }
         val id = "health-${counter++}"
         health[id] = text
         tts?.speak(text, TextToSpeech.QUEUE_ADD, null, id)
@@ -243,6 +257,7 @@ object Tts {
 
     fun stop() {
         callbacks.clear()
+        held.clear()
         tts?.stop()
         CloudVoice.stop()
     }
@@ -290,6 +305,8 @@ class Route(
     val delayS: Double = 0.0,
     val liveTraffic: Boolean = false,
     laneSections: List<LaneSec> = emptyList(),
+    /** Metres of toll road on the route as the routing service reports them; null when it did not say. */
+    val tollM: Double? = null,
 ) {
     var laneSecs: List<LaneSec> = laneSections
         private set
@@ -555,9 +572,15 @@ object Nav {
         )
         // ask for lane sections as well; if the service objects to that, the plain request still gives a route
         // the direction of travel keeps a moving truck from being routed back the way it came
-        val head = heading?.let { "&vehicleHeading=${it.coerceIn(0, 359)}" } ?: ""
-        val body = try { httpGet("$url$head&sectionType=lanes&sectionType=travelMode") } catch (e: IOException) {
-            try { httpGet(url + head) } catch (e2: IOException) { httpGet(url) }
+        val head = (heading?.let { "&vehicleHeading=${it.coerceIn(0, 359)}" } ?: "") + (if (Nav.avoidTolls) "&avoid=tollRoads" else "")
+        // the avoid-tolls wish is in every fallback: a route that ignores it is not an acceptable substitute
+        val keep = if (Nav.avoidTolls) "&avoid=tollRoads" else ""
+        var askedTolls = true
+        val body = try { httpGet("$url$head&sectionType=lanes&sectionType=travelMode&sectionType=tollRoad") } catch (e: IOException) {
+            askedTolls = false
+            try { httpGet("$url$head&sectionType=lanes&sectionType=travelMode") } catch (e1: IOException) {
+                try { httpGet(url + head) } catch (e2: IOException) { httpGet(url + keep) }
+            }
         }
         val r = JSONObject(body).getJSONArray("routes").getJSONObject(0)
         val lat = ArrayList<Double>()
@@ -624,11 +647,22 @@ object Nav {
                 if (clean && lanes.size >= 2 && lanes.any { it.go } && lanes.any { !it.go }) secs += LaneSec(a, b, lanes)
             }
         }
+        // toll stretches, so the driver is told when a route has them (most of all when asked to avoid them)
+        var tollM = 0.0
+        r.optJSONArray("sections")?.let { ss ->
+            for (i in 0 until ss.length()) {
+                val o = ss.optJSONObject(i) ?: continue
+                if (!o.optString("sectionType").contains("TOLL", ignoreCase = true)) continue
+                val a = o.optInt("startPointIndex", -1); val b = o.optInt("endPointIndex", -1)
+                if (a < 0 || b <= a || b >= lat.size) continue
+                for (k in a until b) tollM += haversine(lat[k], lon[k], lat[k + 1], lon[k + 1])
+            }
+        }
         val sum = r.getJSONObject("summary")
         return Route(
             lat.toDoubleArray(), lon.toDoubleArray(), steps,
             sum.getDouble("lengthInMeters"), sum.getDouble("travelTimeInSeconds"), dest,
-            sum.optDouble("trafficDelayInSeconds", 0.0), true, secs,
+            sum.optDouble("trafficDelayInSeconds", 0.0), true, secs, if (askedTolls) tollM else null,
         )
     }
 
@@ -652,7 +686,10 @@ object Nav {
     }
 
     private fun fetchRoute(fromLat: Double, fromLon: Double, dest: Place, heading: Int? = null): Route {
-        if (key.isNotEmpty()) try { return fetchRouteTomTom(fromLat, fromLon, dest, heading) } catch (e: Exception) { /* fall back to OSRM */ }
+        if (key.isNotEmpty()) try { return fetchRouteTomTom(fromLat, fromLon, dest, heading) } catch (e: Exception) {
+            // the fallback service cannot be asked to stay off toll roads, so with that wish set there is no fallback
+            if (Nav.avoidTolls) throw e
+        }
         val url = String.format(
             Locale.US,
             "https://router.project-osrm.org/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
@@ -734,12 +771,25 @@ object Nav {
         scope.launch { while (true) { kotlinx.coroutines.delay(1000); Gps.check() } }
     }
 
+    /** The driver's wish for this trip only ("avoid tolls this time"); null means follow the setting. Forgotten when the trip ends. */
+    var tripTolls: Boolean? = null
+    val avoidTolls get() = tripTolls ?: Prefs.avoidTolls
+
+    /** What to say about tolls when a route starts: only when the driver asked to avoid them and the route could not, or it is not known. */
+    fun tollNote(r: Route): String = when {
+        !Nav.avoidTolls -> ""
+        r.tollM == null -> "I could not check this route for tolls. "
+        r.tollM > 50 -> "This route still uses a toll road. There was no way around it. "
+        else -> ""
+    }
+
     /** Position lost: lane and follow-on guidance come off the screen until it is back. */
     fun pause() { thenStep = null; lanes = emptyList() }
 
-    fun navigateTo(p: Place, quiet: Boolean = false, reroute: Boolean = false) {
+    fun navigateTo(p: Place, quiet: Boolean = false, reroute: Boolean = false, announce: Boolean = true, tolls: Boolean? = null) {
         val l = Gps.loc
         if (l == null) { if (!quiet) error = "Waiting for a GPS fix"; return }
+        if (!quiet && !reroute) tripTolls = tolls // a new trip starts from the setting unless told otherwise
         if (!quiet) { busy = true; error = null }
         lastFetch = SystemClock.elapsedRealtime()
         scope.launch {
@@ -754,13 +804,13 @@ object Nav {
                 if (quiet) { said.add("1-far"); said.add("1-early") } // don't repeat the heads-up for the turn we're already approaching
                 route = r
                 offRoute = false; rerouteFailed = false
-                if (reroute) Tts.say("New route.")
+                if (reroute) { if (announce) Tts.say(tollNote(r) + "New route.") }
                 else if (!quiet) {
                     Prefs.setTrip(p); Prefs.pendingTrip = null
                     clearResults()
                     Prefs.addRecent(p)
                     val delay = if (r.delayS >= 120) " Including ${Fmt.duration(r.delayS).replace("min", "minutes")} of traffic." else ""
-                    Tts.say("Starting route to ${p.name}. ${Fmt.duration(r.durS).replace("min", "minutes").replace(" h ", " hours ")}.$delay")
+                    if (announce) Tts.say(tollNote(r) + "Starting route to ${p.name}. ${Fmt.duration(r.durS).replace("min", "minutes").replace(" h ", " hours ")}.$delay")
                 }
                 Gps.loc?.let { onLocation(it) }
             } catch (e: Exception) {
@@ -775,6 +825,7 @@ object Nav {
     fun stop() {
         route = null; nextStep = null; error = null; offRoute = false; rerouteFailed = false
         Prefs.setTrip(null) // arrived or ended by the driver: nothing to resume
+        tripTolls = null
         thenStep = null; lanes = emptyList(); ahead = emptyList(); aheadFromM = -1.0; aheadRoute = null
     }
 

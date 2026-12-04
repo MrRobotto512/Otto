@@ -101,7 +101,7 @@ object Otto {
 
     private fun duck() {
         if (focus != null) return
-        val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        val f = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setOnAudioFocusChangeListener { } // its own listener, so this request is kept apart from the one for spoken directions
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             .build()
         (app.getSystemService(Context.AUDIO_SERVICE) as AudioManager).requestAudioFocus(f)
@@ -226,9 +226,10 @@ object OttoActions {
                     .put("required", JSONArray(required))
             )
         JSONArray().apply {
-            put(fn("navigate_to", "Start turn-by-turn navigation to an address, business or place name. Picks the best match near the car.", Triple("destination", "string", "Address or place name as the driver said it")))
+            put(fn("navigate_to", "Start turn-by-turn navigation to an address, business or place name. Picks the best match near the car.", Triple("destination", "string", "Address or place name as the driver said it"), Triple("tolls", "string", "Toll roads for this trip only: avoid, allow, or default. Use default unless the driver mentioned tolls in this request")))
             put(fn("find_nearby", "Search for places near the car (gas, food, coffee, parking, a store name...) and show them as numbered pins on the map. Returns the top results with distances.", Triple("query", "string", "What to look for")))
-            put(fn("navigate_to_result", "Navigate to one of the numbered results from the last find_nearby.", Triple("number", "integer", "1-based result number")))
+            put(fn("navigate_to_result", "Navigate to one of the numbered results from the last find_nearby.", Triple("number", "integer", "1-based result number"), Triple("tolls", "string", "Toll roads for this trip only: avoid, allow, or default. Use default unless the driver mentioned tolls in this request")))
+            put(fn("route_tolls", "Plan the route that is under way again, avoiding or allowing toll roads for this trip only. Does not change the saved setting.", Triple("avoid", "boolean", "true to stay off toll roads, false to allow them")))
             put(fn("stop_navigation", "End the current route."))
             put(fn("route_status", "Remaining distance, time, arrival time, traffic delay and the next turn for the current route."))
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
@@ -241,18 +242,19 @@ object OttoActions {
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
             put(fn("reset_trip", "Zero the trip computer."))
-            put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating)"), Triple("on", "boolean", "true to turn on")))
+            put(fn("set_setting", "Turn an app setting on or off.", Triple("setting", "string", "One of: avoid_tolls (plan routes that stay off toll roads; applies to the next route), live_traffic, dark_map, voice_guidance, imperial_units, navigation_3d (tilted 3D map view while navigating)"), Triple("on", "boolean", "true to turn on")))
             put(fn("speed_limit", "The posted speed limit and street name for the road the car is on, plus the current speed."))
             put(fn("time_and_weather", "Current time, date, weather and town."))
         }
     }
 
     suspend fun run(name: String, a: JSONObject): String = when (name) {
-        "navigate_to" -> navigateTo(a.optString("destination"))
+        "navigate_to" -> navigateTo(a.optString("destination"), tolls(a))
+        "route_tolls" -> routeTolls(a.optBoolean("avoid", true))
         "find_nearby" -> findNearby(a.optString("query"))
         "navigate_to_result" -> {
             val p = Nav.results.getOrNull(a.optInt("number", 1) - 1)
-            if (p == null) "There is no result with that number." else startRoute(p)
+            if (p == null) "There is no result with that number." else startRoute(p, tolls(a))
         }
         "stop_navigation" -> if (Nav.route == null) "No route was active." else { Nav.stop(); "Navigation ended." }
         "route_status" -> routeStatus()
@@ -280,22 +282,43 @@ object OttoActions {
         else -> "Unknown action $name."
     }
 
-    private suspend fun navigateTo(dest: String): String {
+    private fun tolls(a: JSONObject): Boolean? = when (a.optString("tolls").lowercase()) { "avoid" -> true; "allow" -> false; else -> null }
+
+    private suspend fun routeTolls(avoid: Boolean): String {
+        val old = Nav.route ?: return "No route is active."
+        Nav.tripTolls = avoid
+        Nav.navigateTo(old.dest, reroute = true, announce = false)
+        var waited = 0
+        delay(150)
+        while (Nav.busy && waited < 10000) { delay(150); waited += 150 }
+        val r = Nav.route
+        if (r == null || r === old) return "A new route couldn't be planned just now; the earlier route is still showing."
+        return "Route planned again ${if (avoid) "avoiding" else "allowing"} toll roads, for this trip: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}. ${tollText(r)}".trim()
+    }
+
+    private fun tollText(r: Route) = when {
+        Nav.avoidTolls -> Nav.tollNote(r).ifBlank { "No toll roads on it." }
+        (r.tollM ?: 0.0) > 50 -> "It uses a toll road."
+        else -> ""
+    }
+
+    private suspend fun navigateTo(dest: String, tolls: Boolean? = null): String {
         if (dest.isBlank()) return "No destination given."
         if (Gps.loc == null) return "There is no GPS fix yet, so a route can't be planned."
         val p = try { withContext(Dispatchers.IO) { Nav.search(dest, Gps.loc).firstOrNull() } } catch (e: Exception) { return "The place search failed; there may be no connection." }
             ?: return "No place found for \"$dest\"."
-        return startRoute(p)
+        return startRoute(p, tolls)
     }
 
-    private suspend fun startRoute(p: Place): String {
+    private suspend fun startRoute(p: Place, tolls: Boolean? = null): String {
         Ui.overlay = Overlay.NONE
-        Nav.navigateTo(p)
+        Nav.navigateTo(p, announce = false, tolls = tolls) // Otto's own reply is the one confirmation
         var waited = 0
         while (Nav.busy && waited < 10000) { delay(150); waited += 150 }
         val r = Nav.route ?: return Nav.error ?: "A route couldn't be planned."
         val delayTxt = if (r.delayS >= 120) ", including ${Fmt.duration(r.delayS)} of traffic delay" else ""
-        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}$delayTxt."
+        val tolls = tollText(r)
+        return "Route started to ${p.name}${if (p.detail.isNotBlank()) " (${p.detail})" else ""}: ${Fmt.dist(r.distM)}, about ${Fmt.duration(r.durS)}$delayTxt. $tolls".trim()
     }
 
     private suspend fun findNearby(q: String): String {
@@ -412,6 +435,7 @@ object OttoActions {
 
     private fun setSetting(name: String, on: Boolean): String {
         when (name.lowercase()) {
+            "avoid_tolls" -> Prefs.avoidTolls = on
             "live_traffic" -> Prefs.traffic = on
             "dark_map" -> Prefs.darkMap = on
             "voice_guidance" -> Prefs.voice = on
@@ -507,6 +531,7 @@ object LocalBrain {
         after("open ", "launch ", "start ")?.let { return OttoActions.run("open_app", arg("name", it)) }
 
         // settings
+        if (has("toll")) return OttoActions.run("set_setting", JSONObject().put("setting", "avoid_tolls").put("on", !has("allow", "use toll", "off", "disable", "stop avoiding")))
         if (has("traffic")) return OttoActions.run("set_setting", JSONObject().put("setting", "live_traffic").put("on", !has("off", "hide", "disable")))
         if (has("light map", "day mode")) return OttoActions.run("set_setting", JSONObject().put("setting", "dark_map").put("on", false))
         if (has("dark map", "night mode")) return OttoActions.run("set_setting", JSONObject().put("setting", "dark_map").put("on", true))
@@ -546,6 +571,9 @@ object CloudVoice {
     private const val RATE = 24000
 
     var status by mutableStateOf<String?>(null)
+    /** The online voice is talking (or about to): the built-in voice holds its lines until it is done. */
+    @Volatile var playing = false
+        private set
     @Volatile private var benchedUntil = 0L
     @Volatile private var track: android.media.AudioTrack? = null
     @Volatile private var gen = 0
@@ -604,6 +632,13 @@ object CloudVoice {
                 if (t == null) {
                     // start once a fifth of a second is in hand, so playback does not stutter on the first gap
                     if (b.size < 9600 && !(last && b.size >= 2000)) return
+                    // one voice at a time: a direction being spoken by the built-in voice is allowed to finish first
+                    if (Tts.busy && SystemClock.elapsedRealtime() - t0 < 9000) {
+                        if (!last) return
+                        while (Tts.busy && gen == my && alive() && SystemClock.elapsedRealtime() - t0 < 9000) Thread.sleep(50)
+                    }
+                    if (gen != my || !alive()) return
+                    playing = true
                     swap = swapped(b)
                     val min = android.media.AudioTrack.getMinBufferSize(RATE, android.media.AudioFormat.CHANNEL_OUT_MONO, android.media.AudioFormat.ENCODING_PCM_16BIT)
                     val nt = android.media.AudioTrack.Builder()
@@ -656,11 +691,12 @@ object CloudVoice {
             android.util.Log.i("Otto", "online voice: all received after $got ms")
             android.util.Log.i("Otto", "online voice: done, ${wrote / 48} ms of sound, ${SystemClock.elapsedRealtime() - t0} ms in all")
             if (gen == my) stop()
+            Tts.release()
             status = null
             return true
         } catch (e: Exception) {
             android.util.Log.w("Otto", "online voice failed: ${e.message}")
-            if (t != null) { if (gen == my) stop(); return true } // part of it was heard: do not say it all again
+            if (t != null) { if (gen == my) stop(); Tts.release(); return true } // part of it was heard: do not say it all again
             status = "The online voice was not available just now, so the built-in one was used."
             benchedUntil = SystemClock.elapsedRealtime() + 60_000 // no waiting on it again for a minute
             return false
@@ -671,6 +707,7 @@ object CloudVoice {
 
     fun stop() {
         gen++
+        playing = false
         val t = track; track = null
         t?.let { runCatching { it.pause(); it.flush() }; runCatching { it.release() } }
     }
