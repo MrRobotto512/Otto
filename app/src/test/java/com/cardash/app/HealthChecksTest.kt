@@ -1,0 +1,141 @@
+package com.cardash.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * The health checks, tried against made-up drives with a known fault and against drives recorded on the vehicles.
+ * Each test name says what docs/CHECKS.md promises. A check is changed there first, then here, then in the code.
+ */
+class HealthChecksTest {
+    private fun List<String>.has(part: String) = any { it.contains(part) }
+
+    // ------------------------------------------------------------ nothing wrong
+
+    @Test fun `a healthy truck that lowers its charging voltage raises nothing`() {
+        val r = Replay()
+        repeat(8) { assertEquals("drive ${it + 1}", emptyList<String>(), r.run(Replay.drive(20))) }
+        val f = r.findings()
+        assertFalse("no banner-level finding: $f", f.any { it.startsWith("1") || it.startsWith("2") })
+        assertTrue("the low typical voltage is still noted for the maintainer: $f", f.has("Charging runs low, and the alternator is working"))
+    }
+
+    // ------------------------------------------------------------ charging
+
+    @Test fun `a weak alternator that never reaches full voltage is reported at the next start`() {
+        val r = Replay()
+        repeat(3) { r.run(Replay.drive(20, volts = { 13.1f })) }
+        assertTrue(r.findings().toString(), r.findings().has("1 Charging is weak"))
+        assertTrue("banner at the fourth start", r.run(Replay.drive(20, volts = { 13.1f })).has("1 Charging is weak"))
+        assertTrue("and kept in the warning history", Health.warned.any { it.title == "Charging is weak" && it.cleared == 0L })
+    }
+
+    @Test fun `the warning history records when a warning stops`() {
+        val r = Replay()
+        repeat(4) { r.run(Replay.drive(20, volts = { 13.1f })) }
+        repeat(4) { r.run(Replay.drive(20)) } // alternator replaced
+        val w = Health.warned.first { it.title == "Charging is weak" }
+        assertTrue("stopped: cleared=${w.cleared}", w.cleared != 0L)
+    }
+
+    @Test fun `an alternator that dies on the road is called within four minutes`() {
+        val r = Replay()
+        // fine for ten minutes, then the voltage sags to battery level over a minute
+        val got = r.run(Replay.drive(20, volts = { s -> if (s < 600) 14.0f else (14.0f - (s - 600) * 0.03f).coerceAtLeast(12.0f) }))
+        assertTrue(got.toString(), got.has("2 The battery is not charging"))
+        assertTrue("saved as an event", Health.events.any { it.title == "The battery is not charging" })
+    }
+
+    @Test fun `a short dip in voltage is not called a charging failure`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(20, volts = { s -> if (s in 600..690) 12.2f else Replay.healthyVolts(s) }))
+        assertFalse(got.toString(), got.has("not charging"))
+    }
+
+    @Test fun `resting at 12 point 7 volts is not called a charging failure while driving`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(30, volts = { s -> if (s < 240) 14.2f else 12.7f }))
+        assertFalse(got.toString(), got.has("not charging"))
+    }
+
+    // ------------------------------------------------------------ cooling
+
+    @Test fun `overheating is called after ten seconds`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(20, coolant = { s -> if (s < 900) 90f else (90f + (s - 900) * 0.2f).coerceAtMost(118f) }))
+        assertTrue(got.toString(), got.has("2 The engine is overheating"))
+    }
+
+    @Test fun `a hot day at 108 C is not called overheating`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(20, coolant = { s -> if (s < 600) 90f else 108f }))
+        assertFalse(got.toString(), got.has("overheating"))
+    }
+
+    @Test fun `a five second sensor spike is not called overheating`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(20, coolant = { s -> if (s in 700..704) 125f else 90f }))
+        assertFalse(got.toString(), got.has("overheating"))
+    }
+
+    // ------------------------------------------------------------ check-engine light
+
+    @Test fun `the check-engine light coming on mid-drive is reported and saved`() {
+        val r = Replay()
+        val got = r.run(Replay.drive(20, mil = { it > 700 }))
+        assertTrue(got.toString(), got.has("1 The check-engine light just came on"))
+        assertTrue(Health.events.any { it.title.contains("check-engine light") })
+    }
+
+    // ------------------------------------------------------------ unproven limits stay quiet
+
+    @Test fun `limits not yet proven for the vehicle are noted but raise no banner`() {
+        val r = Replay()
+        // runs hot once warm, and far off on fuel: both general-practice limits
+        repeat(4) { assertEquals(emptyList<String>(), r.run(Replay.drive(25, warmC = 108f, ltft1 = 22f))) }
+        val f = r.findings()
+        assertTrue(f.toString(), f.has("0 The engine is running hot") && f.has("0 Fuel mixture is far off on bank 1"))
+    }
+
+    // ------------------------------------------------------------ recordings
+
+    @Test fun `a recorded line reads back as the same readings`() {
+        val d = VehicleData(speedKmh = 62.4f, rpm = 2296f, coolantC = 88.5f, voltage = 13.12f, throttlePct = 18f, ltft1 = -1.6f, runtimeS = 700f, milOn = true, dtcCount = 2)
+        val (ms, back) = DriveLog.parse(DriveLog.row(4000, d, null))!!
+        assertEquals(4000L, ms)
+        assertEquals(d.copy(rpm = 2296f), back)
+        assertEquals(null, DriveLog.parse("#E 100 flare"))
+    }
+
+    @Test fun `the demo drive recorded on the tablet replays`() {
+        val text = javaClass.getResource("/demo-drive.csv")!!.readText()
+        val rows = text.lines().mapNotNull { DriveLog.parse(it) }
+        assertTrue("rows: ${rows.size}", rows.size >= 120)
+        assertTrue(rows.all { it.second.rpm != null && it.second.voltage != null })
+        Replay().run(rows.map { it.second }) // must not throw
+    }
+
+    /** Every real drive pulled from the tablet into cardash/recordings is replayed, and what it raised is written to a report. */
+    @Test fun `real recorded drives replay, with a report of what each raised`() {
+        val dir = File("../recordings")
+        val files = dir.listFiles { f -> f.name.endsWith(".csv") && !f.name.startsWith("demo-") }?.sortedBy { it.name } ?: emptyList()
+        val out = StringBuilder("Replay of ${files.size} recorded drive(s)\n")
+        files.groupBy { it.name.substringBefore('-') }.forEach { (car, drives) ->
+            val r = Replay()
+            out.append("\n$car\n")
+            drives.forEach { f ->
+                val rows = Replay.file(f)
+                val got = r.run(rows)
+                out.append("  ${f.name}: ${rows.size / 60} min, raised ${if (got.isEmpty()) "nothing" else got.joinToString("; ")}\n")
+            }
+            out.append("  findings after all drives: ${r.findings().ifEmpty { listOf("none") }.joinToString("; ")}\n")
+            out.append("  events: ${Health.events.joinToString("; ") { it.title }.ifEmpty { "none" }}\n")
+        }
+        File("build").mkdirs()
+        File("build/replay-report.txt").writeText(out.toString())
+        println(out)
+    }
+}

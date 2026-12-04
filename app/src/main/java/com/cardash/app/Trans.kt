@@ -176,7 +176,7 @@ object Trans {
         // an engine under power cannot turn slower than the locked speed of the gear it is in, so the gear is
         // the lowest one whose locked speed is at or below what the engine is doing; the rest is converter slip
         val g = e.indices.firstOrNull { e[it] <= r * 1.04f } ?: box.top
-        val t = SystemClock.elapsedRealtime()
+        val t = Clock.up()
         val thr = d.throttlePct ?: 0f
 
         if (gear < 0) gear = g
@@ -237,7 +237,7 @@ object Trans {
             }
         }
         val last = before.lastOrNull()
-        shifts = (listOf(Shift(System.currentTimeMillis(), from, to, last?.rpm?.toInt() ?: 0, last?.thr?.toInt() ?: 0, flare)) + shifts).take(6)
+        shifts = (listOf(Shift(Clock.wall(), from, to, last?.rpm?.toInt() ?: 0, last?.thr?.toInt() ?: 0, flare)) + shifts).take(6)
         if (flare > 0 && last != null) Health.note("flare", "Upshift flare, ${ordinal(from)} to ${ordinal(to)}", "Engine speed jumped about $flare rpm before the shift took hold · ${spd(last.v)} · throttle ${last.thr.toInt()}% · ${last.rpm.toInt()} rpm")
     }
 

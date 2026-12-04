@@ -13,6 +13,7 @@ reference the code must follow: a check is changed here first, then in code.
 | **Half** | Seen on the real vehicle for one case only (usually healthy) |
 | **Source** | The limit comes from a named document for this vehicle or its maker, not yet seen on the vehicle |
 | **Generic** | General workshop practice, written from memory. Not tied to this vehicle. Unproven |
+| **+Replay** | Added to any mark: the rule is run against a made-up drive with that fault, and against a similar harmless drive, every time the tests run. This proves the code does what this list says. It does not prove the limit is right for the vehicle |
 
 **Level** is what the driver is told: 0 = keep an eye on it (Health trends only, no banner), 1 = have it checked this
 week (banner at start-up), 2 = deal with it before driving far (banner, always spoken).
@@ -23,13 +24,26 @@ level 1 or 2 banner until it is at least *Source* or *Half*. Section 7 lists the
 Terms: *typical* = the middle value over a drive. *Recent* = the middle of the last 3 drives. *Normal* = the middle of
 all earlier drives, once there are at least 5 of them. A drive counts once the engine has run 5 minutes.
 
+## Replaying drives on the computer
+
+`gradle testDebugUnitTest` runs the real check code on the PC against made-up drives and against every real drive in
+`cardash/recordings` (copied from the tablet with `tools/pull-drives.ps1`; that folder is not published). What each
+real drive raised is written to `app/build/replay-report.txt`. The tests are in
+`app/src/test/java/com/cardash/app/HealthChecksTest.kt`; each test name is one promise from this list.
+
+Covered by replay today: healthy truck with lowered charging voltage raises nothing; weak alternator; alternator
+failing on the road; short voltage dip; resting at 12.7 V; overheating; a hot day at 108 °C; a short sensor spike;
+check-engine light coming on; unproven limits stay notes; the warning history closing an entry.
+Not covered yet: transmission flare, slip and lock-up (need a real recorded drive), fuel fill detection, door open,
+drift against the vehicle's own normal, service intervals, the Fault finder.
+
 ## 1. Live checks (while driving)
 
 | Check | Reads | Rule | Level | Saved | Proof |
 |---|---|---|---|---|---|
-| Engine overheating | Coolant temperature | 110 °C (230 °F) or more for 10 s | 2 | Event with readings | Generic |
-| Battery not charging | Battery voltage, engine running | Under 12.5 V for 2 min, after the first minute | 2 | Event with readings | Generic. Lower than the old 12.8 V after the false alarm of 2026-12-04 |
-| Check-engine light came on | Light state from the engine computer | Off, then on, during a drive | 1 | Event with readings | Generic rule; the light state itself is read exactly |
+| Engine overheating | Coolant temperature | 110 °C (230 °F) or more for 10 s | 2 | Event with readings | Generic +Replay |
+| Battery not charging | Battery voltage, engine running | Under 12.5 V for 2 min, after the first minute | 2 | Event with readings | Generic +Replay. Lower than the old 12.8 V after the false alarm of 2026-12-04 |
+| Check-engine light came on | Light state from the engine computer | Off, then on, during a drive | 1 | Event with readings | Generic +Replay; the light state itself is read exactly |
 | Door open on the move | Body computer door switches, speed | Any door open above 8 km/h for 3 s | 2 | Not saved | Half: door switches decoded on the Armada; rear doors, tailgate and hood not yet recorded |
 | Transmission slip at steady load | Engine speed against road speed | 12% above the locked speed for 3 s, steady speed and throttle, over 50 km/h, 3rd gear or higher | Event only | Event with readings | Generic. Depends on the gear table and measured top-gear ratio |
 | Upshift flare | Engine speed against road speed just before an upshift | Jump of more than 8% of locked speed with throttle steady | Event only | Event with readings | Half: one flare caught on the Armada; not yet compared with the transmission computer's own slip figure |
@@ -39,7 +53,7 @@ all earlier drives, once there are at least 5 of them. A drive counts once the e
 | Check | Reads | Rule | Level | Proof |
 |---|---|---|---|---|
 | Battery not being charged | Typical and highest running voltage | Typical under 12.8 V and highest under 13.3 V (or not known) | 2 | Generic |
-| Charging is weak | Same | Typical under 13.3 V and highest under 13.8 V | 1 | Source for the idea (Nissan says the computer lowers voltage on purpose); the 13.8 V figure is Generic |
+| Charging is weak | Same | Typical under 13.3 V and highest under 13.8 V | 1 | Source for the idea (Nissan says the computer lowers voltage on purpose); the 13.8 V figure is Generic. +Replay |
 | Charging low, not judged | Same | Typical under 13.3 V, highest not recorded yet | 0 | n/a (a holding note) |
 | Charging low, alternator working | Same | Typical under 13.3 V, highest 13.8 V or more | 0 | Generic |
 | Charging too high | Typical running voltage | Over 15.1 V | 0 (was 1) | Generic. Nissan gives a control range up to 15.6 V for one model; needs this truck's figure |
@@ -108,8 +122,8 @@ Full recording started on 2026-12-04. Earlier drives exist only as summaries.
    transmission flares or slips in the last 3 drives.
 3. **Fixed 2026-12-04.** The Fault finder called under 13.2 V running "marginal" and under 12.8 V "bad". It now
    marks only under 12.5 V, as marginal.
-4. **Two live alarms have never fired on the truck** (overheating, not charging). They can only be proven by replaying
-   a made-up fault through the code.
+4. **Partly fixed 2026-12-04.** Two live alarms have never fired on the truck (overheating, not charging). Both now
+   fire correctly on made-up fault drives in replay. Their limits are still Generic.
 5. **Limits are the same for every vehicle.** Nothing is stored per vehicle except gearing, tank size and redline.
    With two vehicles now and more planned, each limit needs a per-vehicle value with its own proof mark.
 6. **Trends compare typical values only.** A fault that shows for a minute of a long drive disappears in the middle

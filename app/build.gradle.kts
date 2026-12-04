@@ -30,6 +30,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }
+    // the health checks are replayed on a computer: Android calls they do not depend on return nothing there
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -46,4 +48,5 @@ dependencies {
     // Offline speech recognition for the "Hey Otto" wake word
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    testImplementation("junit:junit:4.13.2")
 }

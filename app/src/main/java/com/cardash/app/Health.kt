@@ -51,6 +51,15 @@ import kotlin.math.roundToInt
  * It only reads what the engine computer already reports. It is an early warning, not a diagnosis.
  */
 
+/** The two clocks the checks read. On the tablet they are the real ones; a replay on a computer sets them to the
+ *  times in the recording, so every "for ten seconds" and "after a minute" rule behaves as it did on the road. */
+object Clock {
+    /** Milliseconds that only ever count up (time since the tablet started). */
+    var up: () -> Long = { SystemClock.elapsedRealtime() }
+    /** The date and time, in milliseconds. */
+    var wall: () -> Long = { System.currentTimeMillis() }
+}
+
 /** One drive, summarised. A figure is null when that drive did not give enough good samples for it. */
 class TripRec(val start: Long, val car: String) {
     var runS = 0
@@ -207,7 +216,7 @@ object Health {
         watch(d)
         d.fuelPct?.let { fuelSeen(it, d.speedKmh ?: 0f) }
         if (d.milOn || d.dtcCount > 0) lastCodes = d.dtcCount.coerceAtLeast(1) else lastCodes = 0
-        val now = SystemClock.elapsedRealtime()
+        val now = Clock.up()
         // three minutes without a running engine closes the drive
         if (acc != null && now - lastRunAt > 180_000) finish()
         val running = (d.rpm ?: 0f) > 400f
@@ -216,7 +225,7 @@ object Health {
             if (acc == null) d.voltage?.let { restV = it; restAt = now }
             return
         }
-        val a = acc ?: Acc(TripRec(System.currentTimeMillis(), Cars.current.id)).also {
+        val a = acc ?: Acc(TripRec(Clock.wall(), Cars.current.id)).also {
             if (restV != null && now - restAt < 120_000) it.rec.restV = restV
             restV = null; acc = it; lastSampleAt = now
         }
@@ -299,7 +308,7 @@ object Health {
     private fun fuelSeen(f: Float, speed: Float) {
         if (f < 1f || f > 100f) return
         if (!fuelChecked) {
-            if (SystemClock.elapsedRealtime() - upAt < 20_000) return // let the gauge settle
+            if (Clock.up() - upAt < 20_000) return // let the gauge settle
             fuelChecked = true
             val was = lastFuel
             if (was != null && f - was >= (if (speed > 0f) 12f else 8f)) {
@@ -308,7 +317,7 @@ object Health {
                 val usedL = prev?.let { (it.toPct - was) / 100f * car.tankGal * 3.785f }
                 val dist = prev?.let { totalKm - it.km }
                 val perL = if (usedL != null && dist != null && usedL > 8f && dist > 50) (dist / usedL).toFloat() else null
-                val fill = Fill(System.currentTimeMillis(), car.id, was, f, totalKm, (f - was) / 100f * car.tankGal, perL)
+                val fill = Fill(Clock.wall(), car.id, was, f, totalKm, (f - was) / 100f * car.tankGal, perL)
                 fills = (fills + fill).takeLast(200)
                 Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good)
             }
@@ -326,7 +335,7 @@ object Health {
     fun note(kind: String, title: String, detail: String) {
         DriveLog.mark("$kind | $title | $detail")
         if (Prefs.demo || Obd.status == ObdStatus.DEMO) return
-        events = (events + Event(System.currentTimeMillis(), Cars.current.id, kind, title, detail)).takeLast(300)
+        events = (events + Event(Clock.wall(), Cars.current.id, kind, title, detail)).takeLast(300)
         acc?.rec?.let { if (kind == "flare") it.flares++ else if (kind == "slip") it.slips++ }
         save()
     }
@@ -339,7 +348,7 @@ object Health {
     @Synchronized
     private fun keep(notes: List<HealthNote>) {
         if (Prefs.demo || Obd.status == ObdStatus.DEMO) return
-        val now = System.currentTimeMillis(); val car = Cars.current.id
+        val now = Clock.wall(); val car = Cars.current.id
         val list = ArrayList(warned)
         notes.forEach { n ->
             val open = list.lastOrNull { it.car == car && it.title == n.title && it.cleared == 0L }
@@ -353,14 +362,14 @@ object Health {
 
     fun shownWarned(): List<Warned> = if (Prefs.demo) demoWarned else warned.filter { it.car == Cars.current.id }
     private val demoWarned by lazy { listOf(
-        Warned("demo", "Fuel trim on bank 1 is high", System.currentTimeMillis() - 40 * 86_400_000L, "Adding 14% fuel on recent drives.").apply { level = 1; last = first + 33 * 86_400_000L; count = 41; detail = "Adding 17% fuel on recent drives."; cleared = System.currentTimeMillis() - 5 * 86_400_000L },
-        Warned("demo", "Charging is weak", System.currentTimeMillis() - 3 * 86_400_000L, "Usually 13.2 V with the engine running and never above 13.4 V on recent drives.").apply { level = 1; last = System.currentTimeMillis() - 3_600_000L; count = 6; detail = "Usually 13.1 V with the engine running and never above 13.3 V on recent drives." },
+        Warned("demo", "Fuel trim on bank 1 is high", Clock.wall() - 40 * 86_400_000L, "Adding 14% fuel on recent drives.").apply { level = 1; last = first + 33 * 86_400_000L; count = 41; detail = "Adding 17% fuel on recent drives."; cleared = Clock.wall() - 5 * 86_400_000L },
+        Warned("demo", "Charging is weak", Clock.wall() - 3 * 86_400_000L, "Usually 13.2 V with the engine running and never above 13.4 V on recent drives.").apply { level = 1; last = Clock.wall() - 3_600_000L; count = 6; detail = "Usually 13.1 V with the engine running and never above 13.3 V on recent drives." },
     ) }
 
     fun shownEvents(): List<Event> = if (Prefs.demo) demoEvents else events.filter { it.car == Cars.current.id }
     private val demoEvents = listOf(
-        Event(System.currentTimeMillis() - 9 * 86_400_000L, "demo", "warn", "The check-engine light just came on", "1 fault code stored · coolant 196°F · 14.1 V · 38 mph"),
-        Event(System.currentTimeMillis() - 2 * 86_400_000L, "demo", "flare", "Upshift flare, 2nd to 3rd", "Engine speed jumped about 310 rpm before the shift took hold · 30 mph · throttle 22% · 2450 rpm"),
+        Event(Clock.wall() - 9 * 86_400_000L, "demo", "warn", "The check-engine light just came on", "1 fault code stored · coolant 196°F · 14.1 V · 38 mph"),
+        Event(Clock.wall() - 2 * 86_400_000L, "demo", "flare", "Upshift flare, 2nd to 3rd", "Engine speed jumped about 310 rpm before the shift took hold · 30 mph · throttle 22% · 2450 rpm"),
     )
 
     fun shownLog(): List<LogEntry> = if (Prefs.demo) demoLog else log.filter { it.car == Cars.current.id }
@@ -373,8 +382,8 @@ object Health {
      * The owner logging a job: done today, or on an earlier date [at]. For an earlier date the distance since is what the
      * owner gives ([kmSince]); engine hours since are taken from the drives recorded after that date.
      */
-    fun logDone(key: String, at: Long = System.currentTimeMillis(), kmSince: Double? = null) {
-        val past = System.currentTimeMillis() - at > 43_200_000L
+    fun logDone(key: String, at: Long = Clock.wall(), kmSince: Double? = null) {
+        val past = Clock.wall() - at > 43_200_000L
         val ranSince = if (past) shown().filter { it.start >= at }.sumOf { it.runS }.toLong() else 0L
         val e = LogEntry(
             at, if (Prefs.demo) "demo" else Cars.current.id, key, km() - (if (past) kmSince ?: 0.0 else 0.0),
@@ -389,7 +398,7 @@ object Health {
     fun serviceState(item: ServiceItem): ServiceState {
         val last = shownLog().lastOrNull { it.key == item.key } ?: return ServiceState(null, "Not logged yet. Log the next one to start tracking it.", "")
         val mi = ((km() - last.km) * 0.621371).coerceAtLeast(0.0)
-        val months = (System.currentTimeMillis() - last.at) / 2_629_800_000.0
+        val months = (Clock.wall() - last.at) / 2_629_800_000.0
         val hrs = (hours() - last.engineS / 3600f).coerceAtLeast(0f)
         val parts = listOf("distance" to (mi / item.miles).toFloat(), "time" to (months / item.months).toFloat(), "engine hours" to if (item.hours > 0) hrs / item.hours else 0f)
         val (by, used) = parts.maxByOrNull { it.second }!!
@@ -419,12 +428,12 @@ object Health {
     }
 
     private var demoFills by mutableStateOf(List(4) { i ->
-        Fill(System.currentTimeMillis() - (26 - i * 7) * 86_400_000L, "demo", 18f + i, 96f, 8000.0 + i * 480, 21.5f + i * 0.3f, if (i == 0) null else 6.1f - i * 0.15f)
+        Fill(Clock.wall() - (26 - i * 7) * 86_400_000L, "demo", 18f + i, 96f, 8000.0 + i * 480, 21.5f + i * 0.3f, if (i == 0) null else 6.1f - i * 0.15f)
     })
     private var demoLog by mutableStateOf(listOf(
-        LogEntry(System.currentTimeMillis() - 150 * 86_400_000L, "demo", "oil", 3200.0, 150 * 3600L),
-        LogEntry(System.currentTimeMillis() - 400 * 86_400_000L, "demo", "rotate", 600.0, 20 * 3600L),
-        LogEntry(System.currentTimeMillis() - 5 * 86_400_000L, "demo", "fix-fuel", 9400.0, 300 * 3600L),
+        LogEntry(Clock.wall() - 150 * 86_400_000L, "demo", "oil", 3200.0, 150 * 3600L),
+        LogEntry(Clock.wall() - 400 * 86_400_000L, "demo", "rotate", 600.0, 20 * 3600L),
+        LogEntry(Clock.wall() - 5 * 86_400_000L, "demo", "fix-fuel", 9400.0, 300 * 3600L),
     ))
 
     // ------------------------------------------------------------ speaking up
@@ -447,14 +456,30 @@ object Health {
 
     /** The link to the truck has just come up: a new key-on. */
     fun linkUp() {
-        upAt = SystemClock.elapsedRealtime(); briefed = false; fuelChecked = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
+        upAt = Clock.up(); briefed = false; fuelChecked = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
     }
 
     /** Takes back a warning whose cause has gone (a door that has been closed), so it can be given again. */
     fun clear(title: String) { told.remove(title); if (alert?.title == title) alert = null }
 
+    /** How a warning is spoken. A replay on a computer has no voice and sets this to collect the words instead. */
+    var speak: (String) -> Unit = { Tts.announce(it) }
+
+    /** For replays: told about every warning as it is raised. */
+    var onRaise: ((HealthNote) -> Unit)? = null
+
+    /** For replays: forget everything, as on a tablet that has never seen a drive. Nothing is written to storage. */
+    @Synchronized
+    fun wipe() {
+        check(file == null) { "wipe() is for replays only; this tablet has stored data" }
+        trips = emptyList(); fills = emptyList(); log = emptyList(); events = emptyList(); warned = emptyList()
+        acc = null; restV = null; totalKm = 0.0; engineS = 0; idleS = 0; lastFuel = null; lastCodes = 0; last = null
+        linkUp()
+    }
+
     fun raise(n: HealthNote, spoken: String) {
         if (!told.add(n.title)) return // once per key-on
+        onRaise?.invoke(n)
         if (n.title in KEPT) last?.let { d ->
             note("warn", n.title, listOfNotNull(
                 if (d.milOn || d.dtcCount > 0) "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored" else null,
@@ -464,13 +489,13 @@ object Health {
             ).joinToString(" · "))
         }
         if ((alert?.level ?: -1) <= n.level) { alert = n; alertDemo = Prefs.demo }
-        if (n.level >= 2 || Prefs.healthVoice) Tts.announce(spoken)
+        if (n.level >= 2 || Prefs.healthVoice) speak(spoken)
     }
 
     /** Looks at the live readings for things that cannot wait for a trend, and gives the start-up check once. */
     fun watch(d: VehicleData) {
         last = d
-        val now = SystemClock.elapsedRealtime()
+        val now = Clock.up()
         val running = (d.rpm ?: 0f) > 400f
         // overheating: ten seconds at or above 110°C / 230°F
         val c = d.coolantC
@@ -512,7 +537,7 @@ object Health {
             val more = notes.size - 1
             raise(worst, "Health check. ${worst.title}." + (if (more > 0) " And $more other thing${if (more > 1) "s" else ""} to look at." else "") +
                 if (worst.level >= 2) " Please deal with this before driving far." else " Details are on the vehicle page.")
-        } else if (list.isNotEmpty() && Prefs.healthVoice) Tts.announce("Health check: nothing unusual.")
+        } else if (list.isNotEmpty() && Prefs.healthVoice) speak("Health check: nothing unusual.")
     }
 
     // ------------------------------------------------------------ what it has learned
@@ -608,7 +633,7 @@ object Health {
     /** Made-up history for demo mode: a charging system slowly weakening and a lean bank 1. */
     private val demoTrips: List<TripRec> by lazy {
         List(14) { i ->
-            TripRec(System.currentTimeMillis() - (14 - i) * 86_400_000L, "demo").apply {
+            TripRec(Clock.wall() - (14 - i) * 86_400_000L, "demo").apply {
                 runS = 1500 + i * 40
                 val late = (i - 8).coerceAtLeast(0)
                 chargeV = 14.2f - late * 0.14f; peakV = 14.4f - late * 0.16f; restV = 12.6f - late * 0.03f; warmC = 90f + (i % 3) - 1
@@ -717,10 +742,10 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
         if (at == null) {
             val st = androidx.compose.material3.rememberDatePickerState()
             // today or earlier only
-            val day = st.selectedDateMillis?.let { localNoon(it) }?.takeIf { it - 43_200_000L <= System.currentTimeMillis() }
+            val day = st.selectedDateMillis?.let { localNoon(it) }?.takeIf { it - 43_200_000L <= Clock.wall() }
             androidx.compose.material3.DatePickerDialog(
                 onDismissRequest = { pickFor = null },
-                confirmButton = { androidx.compose.material3.TextButton({ pickedAt = minOf(day!!, System.currentTimeMillis()) }, enabled = day != null) { Text("Next", fontSize = 18.sp) } },
+                confirmButton = { androidx.compose.material3.TextButton({ pickedAt = minOf(day!!, Clock.wall()) }, enabled = day != null) { Text("Next", fontSize = 18.sp) } },
                 dismissButton = { androidx.compose.material3.TextButton({ pickFor = null }) { Text("Cancel", fontSize = 18.sp) } },
             ) { androidx.compose.material3.DatePicker(st, title = { Text("When was it done?", Modifier.padding(start = 24.dp, top = 16.dp), fontSize = 18.sp) }) }
         } else {
