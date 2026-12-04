@@ -181,14 +181,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Power.register(ctx)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); Power.register(ctx)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Power.register(ctx)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); Power.register(ctx)
         if (job?.isActive != true) restart()
     }
 
@@ -463,6 +463,7 @@ object Obd {
             }
             data = d
             record(d)
+            Health.feed(d)
             if (bodyFails < 5 && cycle % 3 == 1) {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }

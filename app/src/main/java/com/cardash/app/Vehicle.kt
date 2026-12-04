@@ -198,6 +198,8 @@ fun DiagnosticsOverlay(onClose: () -> Unit) {
                         fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OutlinedButton({ Health.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Health trends", fontSize = 16.sp) }
+                Spacer(Modifier.width(10.dp))
                 OutlinedButton({ Trans.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Transmission", fontSize = 16.sp) }
                 Spacer(Modifier.width(10.dp))
                 Button({ Diag.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Fault finder", fontSize = 16.sp) }

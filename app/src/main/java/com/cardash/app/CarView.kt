@@ -52,6 +52,7 @@ private object Recorded {
 @Composable
 fun VehicleOverlay(onClose: () -> Unit) {
     if (Ui.vehicleDiag && Diag.open) FaultFinder(onClose = { Diag.open = false })
+    else if (Ui.vehicleDiag && Health.open) HealthPage(onClose = { Health.open = false })
     else if (Ui.vehicleDiag && Trans.open) TransPage(onClose = { Trans.open = false })
     else if (Ui.vehicleDiag) DiagnosticsOverlay(onClose = { Ui.vehicleDiag = false })
     else CarOverview(onClose)
