@@ -364,6 +364,11 @@ object Obd {
         while (true) {
             coroutineContext.ensureActive()
             if (Can.active) { if (Can.asking && pn == '6') ask() else sniff(); last = SystemClock.elapsedRealtime(); continue }
+            if (Trans.direct && Trans.open && Cars.current.id == "armada") {
+                try { transLive() } finally { Trans.directStopped() }
+                // the adapter is set up for the other diagnostic line: start the link again from scratch
+                throw IOException("Reconnecting after reading the transmission")
+            }
             when (pending.poll()) {
                 "READ" -> { dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false }
                 "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
@@ -451,6 +456,53 @@ object Obd {
                 for (c in listOf("ATCAF1", "ATH0", "ATS0")) cmd(c)
             }
             statusText = "Connected"
+        }
+    }
+
+    /**
+     * Reads the Armada's transmission computer for as long as the transmission page is open with
+     * direct readings switched on. The computer sits on the single-wire diagnostic line, and the
+     * adapter can only work one line at a time, so engine data stops until this returns. Every
+     * request is a read of one value; the quick-changing ones are read each round and the slow
+     * ones take turns. Each round is also written to a file in the recordings folder.
+     */
+    private suspend fun transLive() {
+        var up = false
+        for (attempt in 1..2) {
+            cmd("ATPC"); cmd("ATSP5"); cmd("ATIIA18"); cmd("ATSH8118FC"); cmd("ATWM8118FC3E")
+            if (cmd("ATFI", 9000).contains("OK")) { up = true; break }
+            delay(1500)
+        }
+        if (!up) { Trans.directError = "The transmission computer did not answer."; return }
+        Trans.directError = null
+        val log = runCatching {
+            Can.logDir?.let { File(it, "armada-trans-${android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis())}.csv").bufferedWriter() }
+        }.getOrNull()
+        val all = Trans.FAST + Trans.SLOW
+        runCatching { log?.write("ms," + all.joinToString(",") { "%02X".format(it) } + "\n") }
+        val raw = HashMap<Int, Int>()
+        var round = 0
+        var fails = 0
+        val t0 = SystemClock.elapsedRealtime()
+        try {
+            while (Trans.direct && Trans.open) {
+                coroutineContext.ensureActive()
+                val ids = Trans.FAST + (if (round == 0) Trans.SLOW else listOf(Trans.SLOW[round % Trans.SLOW.size]))
+                var got = 0
+                for (id in ids) {
+                    val h = "%02X".format(id)
+                    parse(cmd("2211${h}0401", 1500), "6211$h")?.let { raw[id] = it[0]; got++ }
+                }
+                if (got == 0) { if (++fails > 4) { Trans.directError = "The transmission computer stopped answering."; break } } else fails = 0
+                round++
+                if (got > 0) {
+                    Trans.tcm = Trans.Tcm(System.currentTimeMillis(), HashMap(raw))
+                    runCatching { log?.write("${SystemClock.elapsedRealtime() - t0}," + all.joinToString(",") { raw[it]?.toString() ?: "" } + "\n") }
+                }
+            }
+        } finally {
+            runCatching { log?.close() }
+            runCatching { cmd("ATPC") }
         }
     }
 

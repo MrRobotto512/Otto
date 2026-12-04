@@ -62,6 +62,40 @@ object Trans {
     fun probe() { if (Obd.live && Obd.status != ObdStatus.DEMO && !probing) { probing = true; probeText = null; Obd.requestTransProbe() } }
     fun probeDone(text: String) { probeText = text; probing = false }
     var now by mutableStateOf<Now?>(null)
+
+    /** Values the transmission computer reports itself, by its own value number. */
+    val FAST = listOf(0x07, 0x04, 0x03, 0x08, 0x1C, 0x10)
+    val SLOW = listOf(0x0B, 0x11, 0x0F, 0x01, 0x0A, 0x24, 0x0D)
+
+    /**
+     * One round of readings from the transmission computer. The scales were matched against what the
+     * scan tool showed for the same bytes; the fluid temperature has only been matched at one point.
+     */
+    class Tcm(val at: Long, val raw: Map<Int, Int>) {
+        val engineRpm get() = raw[0x07]?.let { it * 32 }
+        val inputRpm get() = raw[0x04]?.let { it * 32 }
+        val outputRpm get() = raw[0x03]?.let { it * 32 }
+        val slipRpm get() = raw[0x08]?.let { it * 2 }
+        val ratio get() = raw[0x1C]?.let { it / 64f }
+        val lockAmps get() = raw[0x10]?.let { it * 0.005f }
+        val lineAmps get() = raw[0x11]?.let { it * 0.005f }
+        val fluidC get() = raw[0x0B]?.let { it - 40f }
+        val volts get() = raw[0x0F]?.let { it * 0.08f }
+        val speedKmh get() = raw[0x01]?.toFloat()
+        /** Gear whose ratio is within 5% of the one the computer reports; -1 between gears or stopped. */
+        fun gear(box: Box?): Int {
+            val r = ratio ?: return -1
+            if (box == null || r < 0.5f) return -1
+            return box.ratios.indices.firstOrNull { kotlin.math.abs(r / box.ratios[it] - 1f) < 0.05f } ?: -1
+        }
+        val lockOn get() = (lockAmps ?: 0f) >= 0.1f
+    }
+
+    /** Direct readings: wanted by the user, what came back last, and why it stopped if it did. */
+    var direct by mutableStateOf(false)
+    var tcm by mutableStateOf<Tcm?>(null)
+    var directError by mutableStateOf<String?>(null)
+    fun directStopped() { tcm = null; if (directError != null) direct = false }
     var shifts by mutableStateOf(listOf<Shift>())
     /** Measured top-gear cruise rpm relative to the standard axle and tire; null until a steady highway cruise has been seen. */
     var scale by mutableStateOf<Float?>(null)
@@ -259,6 +293,41 @@ private fun Line(label: String, value: String, color: Color = Color.White, spec:
     }
 }
 
+/** The Now panel while the page reads the transmission computer itself. */
+@Composable
+private fun ColumnScope.DirectNow(box: Trans.Box?) {
+    val t = Trans.tcm
+    val g = t?.gear(box) ?: -1
+    val moving = (t?.outputRpm ?: 0) > 0
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(if (t == null) "—" else if (g < 0) "–" else ordinal(g), fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            when { t == null -> "Waking the transmission computer"; !moving -> "Stopped"; t.lockOn -> "Lock-up applied"; else -> "Converter open" },
+            fontSize = 18.sp, color = if (t?.lockOn == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
+        )
+    }
+    if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        box.ratios.indices.forEach { i ->
+            val on = g == i
+            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (t?.lockOn == true) Good else Accent) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+                Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
+            }
+        }
+    }
+    val c = t?.fluidC
+    Line("Fluid temperature", c?.let { "${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "—", when { c == null -> Color.White; c >= 120f -> Bad; c >= 105f -> Warn; else -> Good })
+    Line("Engine speed", t?.engineRpm?.let { "$it rpm" } ?: "—")
+    Line("Output shaft", t?.outputRpm?.let { "$it rpm" } ?: "—")
+    Line("Converter slip", t?.slipRpm?.let { "$it rpm" } ?: "—", if (t?.lockOn == true) Good else Color.White)
+    Line("Gear ratio", t?.ratio?.let { if (it < 0.5f) "—" else "%.2f".format(it) } ?: "—")
+    Line("Lock-up solenoid", t?.lockAmps?.let { "%.2f A".format(it) } ?: "—")
+    Line("Line-pressure solenoid", t?.lineAmps?.let { "%.2f A".format(it) } ?: "—")
+    Spacer(Modifier.weight(1f))
+    Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp) }
+    Text("Engine gauges pause while this is on.", fontSize = 12.sp, color = Dim, lineHeight = 16.sp, maxLines = 1)
+}
+
 @Composable
 fun TransPage(onClose: () -> Unit) {
     val box = Trans.box(Cars.current)
@@ -272,12 +341,12 @@ fun TransPage(onClose: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text("Transmission", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${Cars.current.name}  ·  ${box?.name ?: "no gear data"}  ·  calculated from engine speed and road speed",
+                        "${Cars.current.name}  ·  ${box?.name ?: "no gear data"}  ·  ${if (Trans.direct) "read from the transmission computer" else "calculated from engine speed and road speed"}",
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (Cars.current.id == "armada") {
-                    OutlinedButton({ Trans.probe() }, enabled = Obd.live && Obd.status != ObdStatus.DEMO && !Trans.probing, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(if (Trans.probing) "Testing…" else "Test direct read", fontSize = 16.sp) }
+                    OutlinedButton({ Trans.directError = null; Trans.direct = !Trans.direct }, enabled = Trans.direct || (Obd.live && Obd.status != ObdStatus.DEMO), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(if (Trans.direct) "Direct readings: on" else "Direct readings: off", fontSize = 16.sp, color = if (Trans.direct) Good else Color.Unspecified) }
                     Spacer(Modifier.width(10.dp))
                 }
                 OutlinedButton({ Trans.reset() }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Reset", fontSize = 16.sp) }
@@ -286,6 +355,7 @@ fun TransPage(onClose: () -> Unit) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(0.4f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("NOW", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                    if (Trans.direct) DirectNow(box) else {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(if (n == null) "—" else if (n.gear < 0) "–" else ordinal(n.gear), fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp)
                         Spacer(Modifier.width(12.dp))
@@ -308,16 +378,16 @@ fun TransPage(onClose: () -> Unit) {
                     Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
                     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
                     Spacer(Modifier.weight(1f))
-                    if (Trans.probing) Text("Direct read test running: about half a minute. Gauges pause, then the adapter reconnects.", fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp))
-                    Trans.probeText?.let { Text("Direct read test: $it The full log is saved on the tablet.", fontSize = 13.sp, color = Color(0xFFFFE2B0), lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
+                    Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
                     Text(
                         "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
                         fontSize = 12.sp, color = Dim, lineHeight = 16.sp,
                     )
+                    }
                 }
                 Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text("CHECKS  ·  since the app started", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                        Text(if (Trans.direct) "CHECKS  ·  paused while direct readings are on" else "CHECKS  ·  since the app started", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
                         val f = Trans.findings()
                         f.forEach { Line(it.label, it.value, tone(it.level), it.spec) }
                         Spacer(Modifier.height(6.dp))
