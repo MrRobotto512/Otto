@@ -1,12 +1,26 @@
 package com.cardash.app
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -75,22 +89,37 @@ private val TAIL = Color(0xFFE5484D)
 private val AMBER = Color(0xFFFFA726)
 
 /**
- * The selected vehicle as line drawings in its paint colour: from the driver's side, and from above.
+ * The selected vehicle as a line drawing in its paint colour, one view at a time.
+ * The side view is the resting one. The view from above takes over while something is open or a turn signal
+ * is on, because only it shows both sides, and stays a few seconds after so it does not flip with each blink.
+ * A tap switches by hand until the vehicle next reports a change.
  * Lamps and doors are only lit or marked from readings; with nothing read the drawings stay plain.
  */
 @Composable
 fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     val art = if (car.id == "qx56") QX56 else ARMADA
-    Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Picture(art.lines, art.fill, art.ratio, car, Modifier.weight(1f).fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, body) } }
-        Picture(art.topLines, art.topFill, art.topRatio, car, Modifier.weight(0.9f).fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { topMarks(art, body) } }
+    val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
+    var auto by remember(car.id) { mutableStateOf(false) }
+    var byHand by remember(car.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(needsTop) {
+        if (needsTop) { byHand = null; auto = true } else { delay(3000); auto = false }
+    }
+    val top = byHand ?: auto
+    Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Crossfade(top, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = !top }, label = "view") { fromAbove ->
+            if (fromAbove) Picture(art.topLines, art.topFill, art.topRatio, car, Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { if (body != null) Canvas(Modifier.matchParentSize()) { topMarks(art, body) } }
+            else Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, body) } }
+        }
+        Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (i in listOf(false, true)) Box(Modifier.size(if (i == top) 9.dp else 7.dp).clip(CircleShape).background(if (i == top) Color.White else Color(0xFF3A4150)))
+        }
     }
 }
 
 /** A drawing at the largest size that fits, with [marks] laid exactly over it. */
 @Composable
 private fun Picture(lines: Int, fill: Int, ratio: Float, car: Car, modifier: Modifier, marks: @Composable BoxScope.() -> Unit) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
         val w = minOf(maxWidth, maxHeight * ratio)
         Box(Modifier.size(w, w / ratio)) {
             Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(car.body.copy(alpha = 0.30f)))
