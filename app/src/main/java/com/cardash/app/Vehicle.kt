@@ -194,7 +194,7 @@ fun DiagnosticsOverlay(onClose: () -> Unit) {
                     Text(Obd.vehicleName ?: Cars.current.name, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         listOfNotNull(Obd.vin?.let { "VIN $it" }, Obd.protocol.takeIf { it.isNotBlank() && Obd.live }, Prefs.obdName?.takeIf { Obd.status == ObdStatus.CONNECTED }?.let { "via $it" })
-                            .joinToString("  ·  ").ifEmpty { "Pick your OBD adapter in Settings, or turn on demo mode" },
+                            .joinToString("  ·  ").ifEmpty { if (Prefs.obdMac == null) "No adapter picked · Settings, OBD adapter" else "Not connected to the vehicle" },
                         fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }

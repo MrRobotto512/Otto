@@ -33,21 +33,6 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Values from the Nissan live-data session recorded with AnyScan (July 2025). They stand in for
- * readings CarDash cannot fetch itself yet, and are always shown with a SAMPLE tag.
- */
-private object Recorded {
-    const val coolantC = 84f        // 183.2 °F
-    const val batteryV = 12.08f
-    const val ignitionOn = true
-    const val parkNeutral = true
-    const val brakePressed = false
-    const val acOn = false
-    const val heaterFanOn = false
-    const val cruiseMainOn = false
-}
-
 /** Vehicle screen: an at-a-glance overview first, with the detailed diagnostics one tap away. */
 @Composable
 fun VehicleOverlay(onClose: () -> Unit) {
@@ -95,19 +80,14 @@ private fun CarOverview(onClose: () -> Unit) {
                 SuvOutline(car, Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Glance(Icons.Filled.Lock, "Locks", null)
-                    Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else if (Recorded.ignitionOn) Accent else null)
+                    Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else null)
                     Glance(Icons.Filled.Warning, if (fault) "Fault" else "No faults", if (fault) Warn else if (live) Good else null)
                     Glance(Icons.Filled.SensorDoor, if (body?.open?.isNotEmpty() == true) "Door open" else "Doors", body?.let { if (it.open.isNotEmpty()) Warn else Good })
                 }
             }
             // ---- status rows
             Column(Modifier.weight(0.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val gear = if (Recorded.parkNeutral) "In Park / Neutral" else "In gear"
-                StatusRow(
-                    Icons.Filled.DirectionsCar, "Controls",
-                    listOf(if (Recorded.ignitionOn) "Ignition on" else "Ignition off", gear, if (Recorded.brakePressed) "Brake pressed" else "Brake released").joinToString(" · "),
-                    sample = true,
-                )
+                // every line here is a reading from the vehicle right now, or says that there is none
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     listOf(
@@ -122,10 +102,11 @@ private fun CarOverview(onClose: () -> Unit) {
                 StatusRow(
                     Icons.Filled.AcUnit, "Climate",
                     listOfNotNull(
-                        if (body?.acOn ?: Recorded.acOn) "A/C on" else "A/C off", if (body?.fanOn ?: Recorded.heaterFanOn) "Fan on" else "Fan off",
+                        body?.let { if (it.acOn) "A/C compressor on" else "A/C compressor off" }, body?.let { if (it.fanOn) "Fan on" else "Fan off" },
                         Weather.tempC?.let { "Outside ${Fmt.temp(it)}${Fmt.tempUnit}" },
+                        if (body == null) "A/C and fan need the adapter" else null,
                     ).joinToString(" · "),
-                    sample = body == null,
+                    muted = body == null,
                 )
                 val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
                 StatusRow(
@@ -135,12 +116,16 @@ private fun CarOverview(onClose: () -> Unit) {
                     ).joinToString(" · ") else "Connect the adapter to read the tank · ${car.tankGal.toInt()} gal tank",
                     muted = d.fuelPct == null,
                 )
-                val coolant = d.coolantC ?: Recorded.coolantC
-                val volts = d.voltage ?: Recorded.batteryV
+                val engine = listOfNotNull(
+                    if (live) (if ((d.rpm ?: 0f) > 400f) "Running" else "Key on, engine off") else null,
+                    d.coolantC?.let { "Coolant ${Fmt.temp(it)}${Fmt.tempUnit}" },
+                    d.voltage?.let { "Battery ${String.format(Locale.US, "%.1f", it)} V" },
+                    if (fault) "${d.dtcCount.coerceAtLeast(1)} fault code(s)" else null,
+                )
                 StatusRow(
                     Icons.Filled.Speed, "Engine & battery",
-                    "Coolant ${Fmt.temp(coolant)}${Fmt.tempUnit} · Battery ${String.format(Locale.US, "%.1f", volts)} V" + if (fault) " · ${d.dtcCount.coerceAtLeast(1)} fault code(s)" else "",
-                    sample = d.coolantC == null || d.voltage == null,
+                    if (engine.isEmpty()) "Not read yet · needs the adapter connected" else engine.joinToString(" · "),
+                    muted = engine.isEmpty(),
                 )
                 StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · fault finder · transmission · trip", onClick = { Ui.vehicleDiag = true })
             }
@@ -157,7 +142,7 @@ private fun Glance(icon: ImageVector, label: String, color: Color?) {
 }
 
 @Composable
-private fun ColumnScope.StatusRow(icon: ImageVector, title: String, sub: String, sample: Boolean = false, muted: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun ColumnScope.StatusRow(icon: ImageVector, title: String, sub: String, muted: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(
         Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF14181E))
             .clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp),
@@ -168,10 +153,6 @@ private fun ColumnScope.StatusRow(icon: ImageVector, title: String, sub: String,
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontSize = 19.sp, fontWeight = FontWeight.Medium, color = if (muted) Dim else Color.White)
-                if (sample) Text(
-                    "SAMPLE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Warn,
-                    modifier = Modifier.padding(start = 10.dp).clip(RoundedCornerShape(5.dp)).background(Warn.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 1.dp),
-                )
             }
             Text(sub, fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
