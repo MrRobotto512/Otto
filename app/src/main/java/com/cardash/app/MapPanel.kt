@@ -175,7 +175,7 @@ class MapCtl {
             b.include(LatLng(r.lat.last(), r.lon.last()))
             val d = density
             m.animateCamera(
-                CameraUpdateFactory.newLatLngBounds(b.build(), 0.0, 0.0, (MapPad.start.value * d + 70 * d).toInt(), (MapPad.top.value * d + 150 * d).toInt(), (100 * d).toInt(), (110 * d).toInt()), 700,
+                CameraUpdateFactory.newLatLngBounds(b.build(), 0.0, 0.0, (MapPad.start.value * d + 70 * d).toInt(), (MapPad.top.value * d + 150 * d).toInt(), (100 * d).toInt(), (190 * d).toInt()), 700,
             )
         }
     }
@@ -578,7 +578,7 @@ fun MapPanel(modifier: Modifier = Modifier) {
     ctl.navigator = navi
     // Navigator picks day or night colours itself (or as told); Classic keeps its own Dark map switch
     LaunchedEffect(navi) { while (navi) { DayNight.update(Gps.loc); delay(60_000) } }
-    val dark = if (navi) when (Prefs.mapMode) { 1 -> false; 2 -> true; else -> DayNight.night } else Prefs.darkMap
+    val dark = if (navi) navNight else Prefs.darkMap
     LaunchedEffect(ctl.map, dark, Prefs.theme, navi) { ctl.loadStyle(dark, Prefs.theme, navi) }
     LaunchedEffect(Nav.nextStep, route, navi, ctl.styleGen) { ctl.setTurn(if (navi) route else null, Nav.nextStep) }
     val moving by remember { derivedStateOf { (currentSpeed().first ?: 0f) > 6f } }
