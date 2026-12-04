@@ -149,6 +149,19 @@ class HealthChecksTest {
         assertEquals(0f, Shown.step(null, 72f, 0.016f, 0.15f, true))
     }
 
+    @Test fun `a music request is split into what to play and which app`() {
+        fun s(t: String) = Music.split(t).let { it.first to it.second?.name }
+        assertEquals("tame impala" to "Pandora", s("tame impala on pandora"))
+        assertEquals("" to "Pandora", s("Pandora"))
+        assertEquals("" to "Amazon Music", s("my amazon music"))
+        assertEquals("90s rock playlist" to "YouTube Music", s("90s rock playlist from YouTube Music"))
+        assertEquals("Hotel California by the Eagles" to null, s("Hotel California by the Eagles"))
+        // a song that only mentions an app's name in passing is not sent there
+        assertEquals("amazon by the band" to null, s("amazon by the band"))
+        assertEquals("Amazon Music", Music.named("amazon music")?.name)
+        assertEquals(null, Music.named(""))
+    }
+
     @Test fun `the demo drive recorded on the tablet replays`() {
         val text = javaClass.getResource("/demo-drive.csv")!!.readText()
         val rows = text.lines().mapNotNull { DriveLog.parse(it) }

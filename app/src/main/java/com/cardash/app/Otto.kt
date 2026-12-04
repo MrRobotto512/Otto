@@ -236,7 +236,7 @@ object OttoActions {
             put(fn("route_status", "Remaining distance, time, arrival time, traffic delay and the next turn for the current route."))
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
             put(fn("now_playing", "What track is playing right now."))
-            put(fn("play_song", "Play a specific song, artist, album or playlist the driver names, on YouTube Music. Use this whenever they ask to play or hear something in particular, and repeat the result it returns.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\"")))
+            put(fn("play_song", "Start music in a music app without leaving the dashboard: a specific song, artist, album, station or playlist the driver names, or just the app itself. Use this whenever they ask to play or hear something in particular, or to start or play Pandora, Amazon Music or YouTube Music. Repeat the result it returns: it says what is actually playing.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\". Empty to just start the app playing"), Triple("app", "string", "One of: pandora, amazon music, youtube music. Empty unless the driver named an app"), required = emptyList()))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
             put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEMES.joinToString(", ") { THEME_NAMES[it] })))
             put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
@@ -262,7 +262,7 @@ object OttoActions {
         "route_status" -> routeStatus()
         "media_control" -> media(a.optString("action"))
         "now_playing" -> Media.title?.let { "Playing ${it}${Media.artist?.let { ar -> " by $ar" } ?: ""}${if (Media.playing) "" else " (paused)"}." } ?: "Nothing is playing."
-        "play_song" -> playSong(a.optString("query"))
+        "play_song" -> playSong(a.optString("query"), a.optString("app"))
         "open_app" -> openApp(a.optString("name"))
         "set_dashboard_style" -> {
             val i = THEMES.firstOrNull { THEME_NAMES[it].equals(a.optString("style").trim(), ignoreCase = true) } ?: -1
@@ -373,8 +373,17 @@ object OttoActions {
         return "Done: $action."
     }
 
-    /** Asks YouTube Music to find and play something by name, then brings the dashboard back. */
-    private fun playSong(query: String): String {
+    /** Starts music in the app that was named, or for a named song with no app, in YouTube Music. */
+    private suspend fun playSong(query: String, app: String): String {
+        val (rest, inQuery) = Music.split(query)
+        val a = Music.named(app) ?: inQuery
+        val q = if (inQuery != null) rest else query.trim()
+        if (a == null && q.isEmpty()) return "No song or music app named."
+        return Music.play(a ?: Music.APPS.first { it.pkg == PlayHelper.YTM }, q)
+    }
+
+    /** Opens YouTube Music on a search and presses Play there, then brings the dashboard back. The fallback when it will not start from behind. */
+    fun playOnYouTubeMusic(query: String): String {
         val q = query.trim()
         if (q.isEmpty()) return "No song named."
         val i = Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
@@ -541,6 +550,7 @@ object LocalBrain {
         if (has("show apps", "show my apps", "app drawer")) return OttoActions.run("show_screen", arg("screen", "apps"))
         if (has("trouble code", "fault code", "check engine", "scan", "diagnos")) return OttoActions.run("scan_trouble_codes", NONE)
         if (has("show vehicle", "vehicle screen", "show the car", "vehicle page")) return OttoActions.run("show_screen", arg("screen", "vehicle"))
+        after("start ", "open ", "launch ")?.let { said -> Music.split(said).let { (rest, a) -> if (a != null && rest.isEmpty() && !t.startsWith("open ")) return OttoActions.run("play_song", arg("app", a.name)) } }
         after("open ", "launch ", "start ")?.let { return OttoActions.run("open_app", arg("name", it)) }
 
         // settings
