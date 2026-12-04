@@ -210,6 +210,7 @@ object Obd {
     fun requestScan() { pending += "SCAN" }
     fun requestMode06() { pending += "M06" }
     fun requestTransProbe() { pending += "TPROBE" }
+    fun requestBodySweep() { pending += "BSWEEP" }
 
     private suspend fun run(ctx: Context) {
         var misses = 0
@@ -357,6 +358,29 @@ object Obd {
             Body.data = decoded
             decoded != null
         }
+        /**
+         * Read test for finding the tire pressures: asks the body computer for each of its live-data blocks in turn
+         * (the same kind of read request as the door and lamp block, 21 xx) and saves every answer to a file.
+         * Nothing is written to the module.
+         */
+        fun bodySweep(): String {
+            val sb = StringBuilder("Body computer read test\n")
+            var hits = 0
+            module(Body.REQUEST_ID, Body.REPLY_ID) {
+                cmd(Body.SESSION)
+                for (id in 1..0xFF) {
+                    val r = cmd(String.format("21%02X", id), 1200).trim().replace('\r', '|').replace('\n', '|')
+                    val ok = r.replace(" ", "").contains(String.format("61%02X", id))
+                    if (ok) hits++
+                    sb.append(String.format("21%02X", id)).append(if (ok) " OK " else " -- ").append(r).append('\n')
+                    if (id % 16 == 0) Tires.status = "Reading the body computer… ${id * 100 / 255}%"
+                }
+            }
+            bodySetUp = false
+            val f = Can.logDir?.let { File(it, "armada-body-sweep-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".txt") }
+            val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
+            return if (saved) "Read test done: $hits answers saved" else "Read test done: $hits answers, but they could not be saved"
+        }
         /** Monitor test results (mode 06), asked of the engine computer directly so no other module's answer mixes in. */
         fun readMode06(): List<M06> {
             if (pn != '6') return emptyList()
@@ -427,6 +451,7 @@ object Obd {
                 "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
                 "SCAN" -> { var r: ScanResult? = null; try { r = fullScan() } finally { Diag.finishScan(r) } }
                 "M06" -> Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
+                "BSWEEP" -> Tires.done(runCatching { bodySweep() }.getOrElse { "The read test stopped: ${it.message}" })
                 "TPROBE" -> {
                     Trans.probeDone(transProbe())
                     // the adapter is now set up for the other diagnostic line: start the link again from scratch

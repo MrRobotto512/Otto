@@ -199,7 +199,10 @@ object Health {
         upAt = SystemClock.elapsedRealtime(); briefed = false; told.clear(); hotSince = 0; lowSince = 0; milWas = null; milSeenAt = 0; alert = null
     }
 
-    private fun raise(n: HealthNote, spoken: String) {
+    /** Takes back a warning whose cause has gone (a door that has been closed), so it can be given again. */
+    fun clear(title: String) { told.remove(title); if (alert?.title == title) alert = null }
+
+    fun raise(n: HealthNote, spoken: String) {
         if (!told.add(n.title)) return // once per key-on
         if ((alert?.level ?: -1) <= n.level) alert = n
         if (n.level >= 2 || Prefs.healthVoice) Tts.announce(spoken)

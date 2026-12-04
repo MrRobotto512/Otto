@@ -441,6 +441,12 @@ private fun ColumnScope.BusPage(ctx: Context) {
             )
             if (recording) Text("$tick readings  ·  ${Can.ids} sources" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
         }
+        if (Cars.current.id == "armada") {
+            OutlinedButton({ Tires.probe() }, enabled = Obd.live && Obd.status != ObdStatus.DEMO && !recording && !Tires.busy, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                Text(Tires.status ?: "Tire read test", fontSize = 14.sp, maxLines = 1)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
         if (canAsk) OutlinedButton({ Can.listenOnly = !Can.listenOnly }, enabled = !recording, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
             Text(if (Can.listenOnly) "Mode: listen only" else "Mode: ask modules", fontSize = 14.sp)
         }
