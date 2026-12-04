@@ -543,11 +543,11 @@ object Health {
     // ------------------------------------------------------------ what it has learned
 
     val metrics = listOf(
-        Metric("Charging voltage", "Typical with the engine running. This truck lowers it on purpose when little power is needed", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
-        Metric("Charging voltage, highest", "The most the alternator held on each drive; a working one reaches about 14 V", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging voltage", "Typical with the engine running", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging peak", "Highest held on each drive; about 14 V when working", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Battery at rest", "Key on, engine not yet started", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Running temperature", "Coolant once fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
-        Metric("Fuel trim, bank 1", "How much fuel the computer adds or removes to stay on target", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
+        Metric("Fuel trim, bank 1", "Fuel the computer adds or removes", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
         Metric("Fuel trim, bank 2", "The other side of the engine", { it.ltft2 }) { String.format(Locale.US, "%+.0f%%", it) },
         Metric("Warm idle speed", "Stopped, foot off the pedal, engine warm", { it.idleRpm }) { "${it.roundToInt()} rpm" },
         Metric("Warm-up time", "From a cold start to 80°C / 176°F", { it.warmUpS }) { String.format(Locale.US, "%.0f min", it / 60f) },

@@ -141,7 +141,7 @@ private fun MediaWidget() {
 
 @Composable
 private fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxSize(), color = Color(0xFA0A0C10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(Icons.Filled.Close, "Close", onClick = onClose)
@@ -235,7 +235,9 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     }
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
+            // the adapter and bus pages lay themselves out to fill the height; the others scroll when they are longer than the screen
+            val fills = tab == SetTab.ADAPTER || tab == SetTab.BUS
+            Column(Modifier.weight(1f).fillMaxHeight().then(if (fills) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp))) {
                 when (tab) {
                     SetTab.DISPLAY -> {
                         Text("Dashboard style", fontSize = 16.sp, color = Dim)
@@ -253,7 +255,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                             Prefs.avoidTolls = it; Prefs.save(); Nav.tripTolls = null
                             Nav.route?.let { r -> Nav.navigateTo(r.dest, reroute = true) } // a trip under way is planned again with the new wish
                         }
-                        Text("Map layout", fontSize = 16.sp, color = Dim)
+                        Text("Map layout", fontSize = 16.sp, color = Dim, modifier = Modifier.padding(top = 8.dp))
                         Row(Modifier.padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             listOf("Classic", "Navigator").forEachIndexed { i, n ->
                                 if (Prefs.mapLayout == i) Button({}) { Text(n, fontSize = 16.sp) }
@@ -303,7 +305,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${c.colorName}  ·  ${c.tankGal.toInt()} gal tank  ·  redline ${c.redline}", fontSize = 12.sp, color = Dim, maxLines = 1)
+                                        Text("${c.colorName}  ·  ${c.tankGal.toInt()} gal  ·  redline ${c.redline}", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (sel) Icon(Icons.Filled.Check, "Selected", tint = Accent)
                                 }
@@ -378,7 +380,7 @@ private fun ColumnScope.AdapterPage(ctx: Context, openBluetooth: () -> Unit) {
 private fun OfflineSection() {
     val loc = Gps.loc
     Spacer(Modifier.height(8.dp))
-    Text("Offline maps  ·  save the map around you (search, routing and traffic still need a connection)", fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text("Offline maps  ·  save the map around you (search, routing and traffic still need a connection)", fontSize = 14.sp, color = Dim)
     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(25, 50, 100).forEach { mi ->
             OutlinedButton(
@@ -416,8 +418,9 @@ private fun Toggle(title: String, sub: String, value: Boolean, onChange: (Boolea
     Row(Modifier.fillMaxWidth().clickable { onChange(!value) }.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 18.sp)
-            Text(sub, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, lineHeight = 17.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.width(14.dp))
         Switch(value, onChange)
     }
 }
@@ -442,7 +445,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
         Column(Modifier.weight(1f)) {
             Text(
                 if (!Obd.live && !recording) "Connect the OBD adapter first (or turn on demo mode to try it)." else Can.status,
-                fontSize = 16.sp, color = if (capturing) Warn else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 15.sp, lineHeight = 19.sp, color = if (capturing) Warn else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (recording) Text("$tick readings  ·  ${Can.ids} sources" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
         }
@@ -456,33 +459,41 @@ private fun ColumnScope.BusPage(ctx: Context) {
             Text(if (Can.listenOnly) "Mode: listen only" else "Mode: ask modules", fontSize = 14.sp)
         }
     }
+    // signals the app already reads from this vehicle's body computer without any recording: they are not "not tried"
+    val body = Body.data
+    val builtIn: Map<String, Boolean?> = if (Cars.current.id == "armada") mapOf(
+        "Driver door" to body?.driverDoorOpen, "Passenger door" to body?.passengerDoorOpen, "Headlights" to body?.headlightsOn,
+        "High beams" to body?.highBeamsOn, "Left signal" to body?.leftTurn, "Right signal" to body?.rightTurn,
+    ) else emptyMap()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Can.ACTIONS.chunked(4).forEach { line ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 line.forEach { label ->
                     val found = Can.findings[label]
                     val mine = Can.current == label
-                    val on = if (recording) found?.firstOrNull()?.let { Can.isOn(it) } else null
+                    val known = found == null && label in builtIn
+                    val on = if (known) builtIn[label] else if (recording) found?.firstOrNull()?.let { Can.isOn(it) } else null
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(when { mine -> Color(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() -> Color(0xFF13291C); else -> Card })
+                            .background(when { mine -> Color(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() || known -> Color(0xFF13291C); else -> Card })
                             .clickable(enabled = !capturing) { sel = label; if (Can.phase == Can.Phase.READY && found.isNullOrEmpty()) Can.capture(label) }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null) Color.White else Dim)
+                            Text(label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null || known) Color.White else Dim)
                             if (on != null) Box(Modifier.size(11.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Good else Color(0x33FFFFFF)))
                         }
                         Text(
                             when {
                                 mine -> "Work it 3 times…"
+                                known -> "Already read"
                                 found == null -> "Not tried"
                                 found.isEmpty() -> "Nothing found"
                                 else -> found.first().toString() + if (label in Can.used) "  ✓" else ""
                             },
                             fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (mine) Warn else if (!found.isNullOrEmpty()) Good else Dim,
+                            color = if (mine) Warn else if (!found.isNullOrEmpty() || known) Good else Dim,
                         )
                     }
                 }
@@ -493,7 +504,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
         val s = sel
         val found = s?.let { Can.findings[it] }
         if (s == null || found.isNullOrEmpty()) Text(
-            "Start with everything closed and off. Tap a switch, then work it three times. Logs: Android/data/com.cardash.app/files/canlogs",
+            "Start with everything closed and off. Tap a switch, then work it three times. Green ones are already read.",
             fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         ) else {
             val b = found.first()
