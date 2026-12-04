@@ -18,7 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -137,7 +139,25 @@ object Tts {
 
 class Step(val text: String, val type: String, val modifier: String, val lat: Double, val lon: Double) {
     var idx = 0
+    /** Where the routing service says the manoeuvre sits on the route line, when it says (-1 otherwise). */
+    var pointIdx = -1
+    /** Road to take, its numbers, the exit number and the signpost wording, where the routing service gives them. */
+    var street = ""
+    var roads = ""
+    var exit = ""
+    var sign = ""
+    /** Turn lanes at this manoeuvre, when the routing service puts them on the step itself. */
+    var lanes: List<Lane>? = null
 }
+
+/** One lane at a junction: the arrows painted on it, and whether the route uses it. */
+class Lane(val dirs: List<String>, val go: Boolean)
+
+/** A stretch of the route (vertex numbers) over which a set of lanes applies. */
+class LaneSec(val start: Int, val end: Int, val lanes: List<Lane>)
+
+/** A stop along the route: 0 = fuel, 1 = food, 2 = coffee or rest. [atM] is how far along the route it is. */
+class AheadStop(val kind: Int, val place: Place, val atM: Double)
 
 class Route(
     val lat: DoubleArray, val lon: DoubleArray, val steps: List<Step>,
@@ -145,7 +165,11 @@ class Route(
     /** Seconds of the trip time caused by current traffic (0 when unknown). */
     val delayS: Double = 0.0,
     val liveTraffic: Boolean = false,
+    laneSections: List<LaneSec> = emptyList(),
 ) {
+    var laneSecs: List<LaneSec> = laneSections
+        private set
+
     /** Cumulative distance along the line to each vertex. */
     val cum = DoubleArray(lat.size).also {
         for (i in 1 until lat.size) it[i] = it[i - 1] + haversine(lat[i - 1], lon[i - 1], lat[i], lon[i])
@@ -161,8 +185,17 @@ class Route(
                 if (d < bd) { bd = d; best = i }
                 if (d < 1.0) break
             }
+            // the service's own position on the line beats a nearest-point guess when it is plausible
+            if (s.pointIdx in k until lat.size && haversine(s.lat, s.lon, lat[s.pointIdx], lon[s.pointIdx]) < 60) best = s.pointIdx
             s.idx = best; k = best
         }
+        // lanes that came attached to a step apply over the last 300 m before it
+        val extra = steps.filter { !it.lanes.isNullOrEmpty() }.map { s ->
+            var a = s.idx
+            while (a > 0 && cum[s.idx] - cum[a] < 300) a--
+            LaneSec(a, s.idx, s.lanes!!)
+        }
+        if (extra.isNotEmpty()) laneSecs = laneSecs + extra
     }
 }
 
@@ -174,6 +207,17 @@ object Nav {
     var progressM by mutableStateOf(0.0)
     var nextStep by mutableStateOf<Step?>(null)
     var nextDistM by mutableStateOf(0.0)
+    /** Length of the stretch that ends at the next manoeuvre, for a "how far through it" bar. */
+    var nextSpanM by mutableStateOf(0.0)
+    /** The manoeuvre straight after the next one, when it follows within 250 m. */
+    var thenStep by mutableStateOf<Step?>(null)
+    /** Lanes for the junction being approached; empty when there is nothing to show. */
+    var lanes by mutableStateOf(listOf<Lane>())
+    /** Fuel, food and coffee stops along the route ahead. */
+    var ahead by mutableStateOf(listOf<AheadStop>())
+    var aheadBusy by mutableStateOf(false)
+    private var aheadFromM = -1.0
+    private var aheadRoute: Route? = null
 
     /** Category / free-text search shown as numbered pins on the map. */
     var results by mutableStateOf(listOf<Place>())
@@ -235,8 +279,125 @@ object Nav {
         }
     }
 
+    fun httpPost(url: String, json: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 12000
+        c.requestMethod = "POST"; c.doOutput = true
+        c.setRequestProperty("User-Agent", "CarDash/0.1 (Android)")
+        c.setRequestProperty("Content-Type", "application/json")
+        try {
+            c.outputStream.use { it.write(json.toByteArray()) }
+            if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
     private val key get() = BuildConfig.TOMTOM_KEY
     private var lastFetch = 0L
+
+    private val AHEAD_QUERIES = listOf("gas station", "restaurant", "coffee shop")
+
+    /**
+     * Looks up the next fuel, food and coffee stops along the route ahead. Skips the work when the last
+     * answer is still good (same route, less than 3 km further on, stops still ahead) unless [force].
+     */
+    fun refreshAhead(force: Boolean = false) {
+        val r = route ?: run { ahead = emptyList(); return }
+        val from = progressM
+        val stale = aheadRoute !== r || aheadFromM < 0 || from - aheadFromM > 3000 ||
+            (0..2).any { k -> ahead.none { it.kind == k && it.atM > from + 60 } && ahead.any { it.kind == k } }
+        if (aheadBusy || (!force && !stale)) return
+        aheadBusy = true
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    AHEAD_QUERIES.flatMapIndexed { kind, q ->
+                        (runCatching { alongRoute(q, r, from) }.getOrNull() ?: runCatching { corridor(q, r, from) }.getOrDefault(emptyList()))
+                            .sortedBy { it.second }.take(2).map { AheadStop(kind, it.first, it.second) }
+                    }
+                }
+                if (route === r) { ahead = found; aheadFromM = from; aheadRoute = r }
+            } finally {
+                aheadBusy = false
+            }
+        }
+    }
+
+    /** Index of the last vertex at or before [m] metres along the route. */
+    private fun vertexAt(r: Route, m: Double): Int {
+        var i = r.cum.binarySearch(m)
+        if (i < 0) i = -i - 2
+        return i.coerceIn(0, r.lat.size - 1)
+    }
+
+    /** TomTom's along-the-route search over the next 80 km: places a short detour off the line, with where the detour starts. */
+    private fun alongRoute(q: String, r: Route, fromM: Double): List<Pair<Place, Double>> {
+        if (key.isEmpty()) throw IOException("no key")
+        val a = vertexAt(r, fromM)
+        val b = vertexAt(r, fromM + 80_000)
+        if (b - a < 1) return emptyList()
+        val stride = max(1, (b - a) / 180)
+        val pts = JSONArray()
+        var i = a
+        while (i < b) { pts.put(JSONObject().put("lat", r.lat[i]).put("lon", r.lon[i])); i += stride }
+        pts.put(JSONObject().put("lat", r.lat[b]).put("lon", r.lon[b]))
+        val url = "https://api.tomtom.com/search/2/searchAlongRoute/" + URLEncoder.encode(q, "UTF-8").replace("+", "%20") +
+            ".json?maxDetourTime=240&limit=8&detourOffset=true&sortBy=detourOffset&language=en-US&key=$key"
+        val rs = JSONObject(httpPost(url, JSONObject().put("route", JSONObject().put("points", pts)).toString())).getJSONArray("results")
+        val out = ArrayList<Pair<Place, Double>>()
+        for (n in 0 until rs.length()) {
+            val o = rs.getJSONObject(n)
+            val pos = o.optJSONObject("position") ?: continue
+            val name = o.optJSONObject("poi")?.optString("name")?.takeIf { it.isNotBlank() } ?: continue
+            val off = o.optDouble("detourOffset", Double.NaN)
+            // the offset is measured from the first point sent, which is the vertex just behind the car
+            val at = if (off.isNaN()) onRoute(r, pos.getDouble("lat"), pos.getDouble("lon"), a, b)?.first ?: continue else r.cum[a] + off
+            if (at <= fromM + 60) continue
+            out += Place(name, o.optJSONObject("address")?.optString("freeformAddress") ?: "", pos.getDouble("lat"), pos.getDouble("lon")) to at
+        }
+        return out
+    }
+
+    /** Without the along-route service: ordinary searches at points ahead, kept only if within 350 m of the route line. */
+    private fun corridor(q: String, r: Route, fromM: Double): List<Pair<Place, Double>> {
+        val a = vertexAt(r, fromM)
+        val b = vertexAt(r, fromM + 60_000)
+        val out = ArrayList<Pair<Place, Double>>()
+        for (aheadM in listOf(2_000.0, 12_000.0, 30_000.0)) {
+            if (fromM + aheadM > r.distM) break
+            val v = vertexAt(r, fromM + aheadM)
+            val near = Location("route").apply { latitude = r.lat[v]; longitude = r.lon[v] }
+            val found = runCatching { if (key.isNotEmpty()) searchTomTom(q, near, 15, false) else searchPhoton(q, near) }.getOrDefault(emptyList())
+            for (p in found) {
+                val hit = onRoute(r, p.lat, p.lon, a, b) ?: continue
+                if (hit.second <= 350 && hit.first > fromM + 60 && out.none { it.first.name == p.name && abs(it.second - hit.first) < 200 }) out += p to hit.first
+            }
+            if (out.size >= 2) break
+        }
+        return out
+    }
+
+    /** Nearest route vertex to a point between vertices [a]..[b]: (metres along the route, metres away). */
+    private fun onRoute(r: Route, lat: Double, lon: Double, a: Int, b: Int): Pair<Double, Double>? {
+        var bi = -1; var bd = Double.MAX_VALUE
+        val kx = 111320.0 * cos(Math.toRadians(lat)); val ky = 110540.0
+        for (i in a..b) {
+            val dx = (r.lon[i] - lon) * kx; val dy = (r.lat[i] - lat) * ky
+            val d = dx * dx + dy * dy
+            if (d < bd) { bd = d; bi = i }
+        }
+        return if (bi < 0) null else r.cum[bi] to sqrt(bd)
+    }
+
+    private fun laneDir(s: String): String = when (s.uppercase().replace('_', ' ')) {
+        "STRAIGHT", "NONE", "" -> "straight"
+        "SLIGHT RIGHT" -> "slight right"; "RIGHT" -> "right"; "SHARP RIGHT" -> "sharp right"
+        "SLIGHT LEFT" -> "slight left"; "LEFT" -> "left"; "SHARP LEFT" -> "sharp left"
+        "RIGHT U TURN", "LEFT U TURN", "UTURN" -> "uturn"
+        else -> "straight"
+    }
 
     /** Blocking; call from a background dispatcher. TomTom when a key is configured, else Photon. */
     fun search(q: String, near: Location?): List<Place> {
@@ -268,7 +429,9 @@ object Nav {
             "https://api.tomtom.com/routing/1/calculateRoute/%.6f,%.6f:%.6f,%.6f/json?traffic=true&routeType=fastest&instructionsType=text&language=en-US&travelMode=car&key=%s",
             fromLat, fromLon, dest.lat, dest.lon, key,
         )
-        val r = JSONObject(httpGet(url)).getJSONArray("routes").getJSONObject(0)
+        // ask for lane sections as well; if the service objects to that, the plain request still gives a route
+        val body = try { httpGet("$url&sectionType=lanes&sectionType=travelMode") } catch (e: IOException) { httpGet(url) }
+        val r = JSONObject(body).getJSONArray("routes").getJSONObject(0)
         val lat = ArrayList<Double>()
         val lon = ArrayList<Double>()
         val legs = r.getJSONArray("legs")
@@ -288,10 +451,14 @@ object Nav {
                 m.startsWith("ARRIVE") -> "arrive"
                 m == "DEPART" -> "depart"
                 m.contains("ROUNDABOUT") -> "roundabout"
-                m.contains("MOTORWAY") && m.contains("ENTER") -> "merge"
+                m.startsWith("ENTER_") || m == "ENTRANCE_RAMP" -> "merge"
+                m == "TAKE_EXIT" || m.startsWith("MOTORWAY_EXIT") -> "off ramp"
+                m.startsWith("KEEP_") -> "fork"
                 else -> "turn"
             }
-            val side = if (m.contains("LEFT")) "left" else if (m.contains("RIGHT")) "right" else ""
+            val angle = s.optDouble("turnAngleInDecimalDegrees", 0.0)
+            val side = if (m.contains("LEFT")) "left" else if (m.contains("RIGHT")) "right"
+                else if (type == "off ramp" && angle != 0.0) (if (angle < 0) "left" else "right") else ""
             val mod = when {
                 m.contains("UTURN") -> "uturn"
                 side.isEmpty() -> "straight"
@@ -300,13 +467,36 @@ object Nav {
                 else -> "slight $side" // KEEP_*, BEAR_*, exits
             }
             val p = s.getJSONObject("point")
-            steps += Step(s.optString("message").ifBlank { "Continue" }, type, mod, p.getDouble("latitude"), p.getDouble("longitude"))
+            steps += Step(s.optString("message").ifBlank { "Continue" }, type, mod, p.getDouble("latitude"), p.getDouble("longitude")).apply {
+                pointIdx = s.optInt("pointIndex", -1)
+                street = s.optString("street")
+                roads = s.optJSONArray("roadNumbers")?.let { a -> List(a.length()) { a.optString(it) }.filter { it.isNotBlank() }.joinToString(" / ") } ?: ""
+                exit = s.optString("exitNumber")
+                sign = s.optString("signpostText")
+            }
+        }
+        val secs = ArrayList<LaneSec>()
+        r.optJSONArray("sections")?.let { ss ->
+            for (i in 0 until ss.length()) {
+                val o = ss.optJSONObject(i) ?: continue
+                if (!o.optString("sectionType").equals("LANES", ignoreCase = true)) continue
+                val ls = o.optJSONArray("lanes") ?: continue
+                val a = o.optInt("startPointIndex", -1); val b = o.optInt("endPointIndex", -1)
+                if (a < 0 || b < a || b >= lat.size) continue
+                val lanes = List(ls.length()) { n ->
+                    val l = ls.optJSONObject(n)
+                    val dirs = l?.optJSONArray("directions")?.let { d -> List(d.length()) { laneDir(d.optString(it)) } } ?: emptyList()
+                    Lane(dirs.ifEmpty { listOf("straight") }, l?.has("follow") == true)
+                }
+                // a strip is only worth showing when it tells the driver something: some lanes to take, some not
+                if (lanes.size >= 2 && lanes.any { it.go } && lanes.any { !it.go }) secs += LaneSec(a, b, lanes)
+            }
         }
         val sum = r.getJSONObject("summary")
         return Route(
             lat.toDoubleArray(), lon.toDoubleArray(), steps,
             sum.getDouble("lengthInMeters"), sum.getDouble("travelTimeInSeconds"), dest,
-            sum.optDouble("trafficDelayInSeconds", 0.0), true,
+            sum.optDouble("trafficDelayInSeconds", 0.0), true, secs,
         )
     }
 
@@ -353,7 +543,19 @@ object Nav {
                 val loc = m.getJSONArray("location")
                 val type = m.optString("type")
                 val mod = m.optString("modifier")
-                steps += Step(instruction(type, mod, s.optString("name"), m.optInt("exit", 0)), type, mod, loc.getDouble(1), loc.getDouble(0))
+                steps += Step(instruction(type, mod, s.optString("name"), m.optInt("exit", 0)), type, mod, loc.getDouble(1), loc.getDouble(0)).apply {
+                    street = s.optString("name"); roads = s.optString("ref"); exit = s.optString("exits"); sign = s.optString("destinations")
+                    // the first intersection of a step is the junction its manoeuvre happens at
+                    val ls = s.optJSONArray("intersections")?.optJSONObject(0)?.optJSONArray("lanes")
+                    if (ls != null && ls.length() >= 2) {
+                        val all = List(ls.length()) { n ->
+                            val l = ls.optJSONObject(n)
+                            val dirs = l?.optJSONArray("indications")?.let { d -> List(d.length()) { laneDir(d.optString(it)) } } ?: emptyList()
+                            Lane(dirs.ifEmpty { listOf("straight") }, l?.optBoolean("valid") == true)
+                        }
+                        if (all.any { it.go } && all.any { !it.go }) lanes = all
+                    }
+                }
             }
         }
         return Route(lat, lon, steps, r.getDouble("distance"), r.getDouble("duration"), dest)
@@ -412,6 +614,7 @@ object Nav {
 
     fun stop() {
         route = null; nextStep = null; error = null
+        thenStep = null; lanes = emptyList(); ahead = emptyList(); aheadFromM = -1.0; aheadRoute = null
     }
 
     fun onLocation(l: Location) {
@@ -440,9 +643,14 @@ object Nav {
         val nIdx = r.steps.indexOfFirst { it.type != "depart" && r.cum[it.idx] > progressM + 5 }
         val ns = r.steps.getOrNull(nIdx)
         nextStep = ns
+        thenStep = if (ns == null) null else r.steps.getOrNull(nIdx + 1)?.takeIf { r.cum[it.idx] - r.cum[ns.idx] < 250 }
+        lanes = if (ns == null) emptyList() else r.laneSecs.firstOrNull {
+            r.cum[it.start] - progressM < 400 && r.cum[it.end] > progressM - 5 && r.cum[it.end] < r.cum[ns.idx] + 80
+        }?.lanes ?: emptyList()
         if (ns != null) {
             val d = r.cum[ns.idx] - progressM
             nextDistM = d
+            nextSpanM = r.cum[ns.idx] - (r.steps.getOrNull(nIdx - 1)?.let { r.cum[it.idx] } ?: 0.0)
             val v = if (l.hasSpeed()) l.speed.toDouble() else 0.0
             if (d < max(300.0, v * 22) && d > max(120.0, v * 8) && said.add("$nIdx-far"))
                 Tts.say("In ${Fmt.spokenDist(d)}, ${ns.text.replaceFirstChar { it.lowercase() }}")

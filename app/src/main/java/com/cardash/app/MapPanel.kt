@@ -110,7 +110,7 @@ object MapPad {
 }
 
 /** Colours of the controls drawn over the map (search box, chips, round buttons); cyan in the Holo style. */
-private object Chrome {
+internal object Chrome {
     private fun pick(base: Long, holo: Long) = Color(if (Prefs.theme == 10) holo else base)
     val glass get() = pick(0xF0151920, 0xE6061420)
     val chip get() = pick(0xFF242B36, 0xFF0D2B3A)
@@ -142,11 +142,83 @@ class MapCtl {
     private var first = true
     private var trafficGen = 0
     private var is3d = false
+    /** The Navigator layout: track-up camera with the car low on the screen, zoom by speed, auto-recentre. */
+    var navigator = false
+    private var dark = true
+    /** When the camera last stopped following for a reason other than a touch (overview). */
+    private var idleFrom = 0L
 
     /** Shows or hides the extruded buildings and re-aims the camera for 3D navigation. */
     fun set3d(on: Boolean) {
         is3d = on
         style?.getLayer("bld3d")?.setProperties(visibility(if (on || Prefs.theme >= 9) Property.VISIBLE else Property.NONE))
+    }
+
+    /** While driving in the Navigator layout, hides shop icons and the smallest place names so roads stand out. */
+    fun declutter(on: Boolean) {
+        val s = style ?: return
+        val v = visibility(if (on) Property.NONE else Property.VISIBLE)
+        for (id in listOf("place_other", "place_suburb", "poi_r20", "poi_r7", "poi_r1", "poi_transit", "label_other")) s.getLayer(id)?.setProperties(v)
+    }
+
+    /** Shows the whole remaining route, north up. Following resumes by itself a few seconds later. */
+    fun overview() {
+        val m = map ?: return
+        val r = Nav.route ?: return
+        following = false
+        idleFrom = android.os.SystemClock.elapsedRealtime()
+        runCatching {
+            val b = LatLngBounds.Builder()
+            val stride = (r.lat.size / 200).coerceAtLeast(1)
+            var i = 0
+            while (i < r.lat.size) { b.include(LatLng(r.lat[i], r.lon[i])); i += stride }
+            b.include(LatLng(r.lat.last(), r.lon.last()))
+            val d = density
+            m.animateCamera(
+                CameraUpdateFactory.newLatLngBounds(b.build(), 0.0, 0.0, (MapPad.start.value * d + 70 * d).toInt(), (MapPad.top.value * d + 150 * d).toInt(), (100 * d).toInt(), (110 * d).toInt()), 700,
+            )
+        }
+    }
+
+    /** A white arrow painted on the road through the next manoeuvre. */
+    fun setTurn(r: Route?, st: Step?) {
+        val s = style ?: return
+        val line = s.getSourceAs<GeoJsonSource>("turn-src") ?: return
+        val head = s.getSourceAs<GeoJsonSource>("turnhead-src") ?: return
+        val empty = FeatureCollection.fromFeatures(emptyList<Feature>())
+        if (r == null || st == null || st.type == "arrive" || r.lat.size < 2) { line.setGeoJson(empty); head.setGeoJson(empty); return }
+        fun at(m: Double): Point {
+            val mm = m.coerceIn(0.0, r.cum.last())
+            var i = r.cum.binarySearch(mm)
+            if (i < 0) i = -i - 2
+            i = i.coerceIn(0, r.lat.size - 2)
+            val span = r.cum[i + 1] - r.cum[i]
+            val t = if (span < 1e-6) 0.0 else (mm - r.cum[i]) / span
+            return Point.fromLngLat(r.lon[i] + (r.lon[i + 1] - r.lon[i]) * t, r.lat[i] + (r.lat[i + 1] - r.lat[i]) * t)
+        }
+        val c = r.cum[st.idx]
+        val a = c - 40; val b = c + 45
+        val pts = ArrayList<Point>()
+        pts += at(a)
+        for (i in r.lat.indices) if (r.cum[i] > a + 1 && r.cum[i] < b - 1) pts += Point.fromLngLat(r.lon[i], r.lat[i])
+        pts += at(b)
+        val p1 = at(b - 12); val p2 = pts.last()
+        val dy = (p2.latitude() - p1.latitude()) * 110540.0
+        val dx = (p2.longitude() - p1.longitude()) * 111320.0 * Math.cos(Math.toRadians(p2.latitude()))
+        val brg = (Math.toDegrees(Math.atan2(dx, dy)) + 360.0) % 360.0
+        line.setGeoJson(LineString.fromLngLats(pts))
+        head.setGeoJson(Feature.fromGeometry(p2).apply { addNumberProperty("bearing", brg) })
+    }
+
+    private fun arrowHead(): Bitmap {
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val path = Path().apply { moveTo(size / 2f, 8f); lineTo(size - 10f, size - 22f); lineTo(size / 2f, size - 40f); lineTo(10f, size - 22f); close() }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.style = Paint.Style.FILL; p.color = 0xFFFFFFFF.toInt(); c.drawPath(path, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.color = 0xFF14161A.toInt(); p.strokeJoin = Paint.Join.ROUND; c.drawPath(path, p)
+        return bmp
     }
     var density = 2f
     /** Left inset (px) that keeps pins clear of the results list, or 0 when the map is too narrow for that. */
@@ -171,13 +243,30 @@ class MapCtl {
         map = m
     }
 
-    fun loadStyle(dark: Boolean, theme: Int) {
+    fun loadStyle(dark: Boolean, theme: Int, nav: Boolean = false) {
         val m = map ?: return
         style = null
+        this.dark = dark
         val pal = paletteFor(theme)
         m.setStyle(Style.Builder().fromUri(if (dark) STYLE_DARK else STYLE_LIGHT)) { s ->
             if (dark) restyle(s, pal)
             s.addSource(GeoJsonSource("route-src"))
+            if (nav) {
+                // one saturated colour no road uses, inside a dark casing, both widening as the map zooms in
+                val z = Expression.zoom()
+                s.addLayer(
+                    LineLayer("route-case", "route-src").withProperties(
+                        lineColor(if (dark) "#2A0626" else "#4A0A42"), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                        lineWidth(Expression.interpolate(Expression.exponential(1.5f), z, Expression.stop(10, 6f), Expression.stop(15, 13f), Expression.stop(18, 22f))),
+                    )
+                )
+                s.addLayer(
+                    LineLayer("route-line", "route-src").withProperties(
+                        lineColor(if (dark) "#F04FD8" else "#D81BC0"), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                        lineWidth(Expression.interpolate(Expression.exponential(1.5f), z, Expression.stop(10, 3.5f), Expression.stop(15, 8f), Expression.stop(18, 14f))),
+                    )
+                )
+            } else {
             s.addLayer(
                 LineLayer("route-case", "route-src").withProperties(
                     lineColor(pal.routeCase), lineWidth(12f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
@@ -186,6 +275,19 @@ class MapCtl {
             s.addLayer(
                 LineLayer("route-line", "route-src").withProperties(
                     lineColor(pal.route), lineWidth(7.5f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND),
+                )
+            )
+            }
+            // the arrow through the next manoeuvre (only ever filled in by the Navigator layout)
+            s.addSource(GeoJsonSource("turn-src")); s.addSource(GeoJsonSource("turnhead-src"))
+            s.addLayer(LineLayer("turn-case", "turn-src").withProperties(lineColor("#14161A"), lineWidth(11f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+            s.addLayer(LineLayer("turn-line", "turn-src").withProperties(lineColor("#FFFFFF"), lineWidth(6f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
+            s.addImage("turnhead", arrowHead())
+            s.addLayer(
+                SymbolLayer("turn-head", "turnhead-src").withProperties(
+                    iconImage("turnhead"), iconSize(0.62f), iconRotate(Expression.get("bearing")),
+                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                    iconAllowOverlap(true), iconIgnorePlacement(true),
                 )
             )
             // 3D buildings, drawn under the route so the line is never hidden behind a block
@@ -291,7 +393,8 @@ class MapCtl {
         if (l == null) return
         fixLat = l.latitude; fixLon = l.longitude
         fixSpeed = if (l.hasSpeed()) l.speed else 0f
-        if (l.hasBearing() && fixSpeed > 1.5f) fixBearing = l.bearing.toDouble()
+        // below walking pace the heading is noise: hold the last good one so the marker never spins at a stop
+        if (l.hasBearing() && fixSpeed > (if (navigator) 0.9f else 1.5f)) fixBearing = l.bearing.toDouble()
         fixAt = android.os.SystemClock.elapsedRealtime()
         if (!hasFix) { dispLat = fixLat; dispLon = fixLon; dispBearing = fixBearing; hasFix = true }
     }
@@ -302,7 +405,9 @@ class MapCtl {
         val m = map ?: return
         if (!hasFix) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastFrame < 40) return // about 25 updates a second is plenty
+        val nav = navigator
+        if (!nav && now - lastFrame < 40) return // about 25 updates a second is plenty; the Navigator layout draws every frame
+        val dtF = if (lastFrame == 0L) 0.016 else ((now - lastFrame) / 1000.0).coerceIn(0.001, 0.25)
         lastFrame = now
 
         // Where the car should be right now: last fix carried forward along its heading (for at most 1.5 s).
@@ -314,15 +419,38 @@ class MapCtl {
 
         // Ease towards it. A big jump (first fix, tunnel exit) snaps instead of sliding across the map.
         val gap = haversine(dispLat, dispLon, tLat, tLon)
-        if (gap > 300) { dispLat = tLat; dispLon = tLon } else { dispLat += (tLat - dispLat) * 0.22; dispLon += (tLon - dispLon) * 0.22 }
+        // per-frame easing; in the Navigator layout it is worked out from the time since the last frame, so it looks the same at any frame rate
+        val kp = if (nav) 1 - Math.exp(-dtF / 0.15) else 0.22
+        val kb = if (nav) 1 - Math.exp(-dtF / 0.30) else 0.12
+        if (gap > 300) { dispLat = tLat; dispLon = tLon } else { dispLat += (tLat - dispLat) * kp; dispLon += (tLon - dispLon) * kp }
         var dB = (fixBearing - dispBearing) % 360.0
         if (dB > 180) dB -= 360.0 else if (dB < -180) dB += 360.0
-        dispBearing = (dispBearing + dB * 0.12 + 360.0) % 360.0
+        dispBearing = (dispBearing + dB * kb + 360.0) % 360.0
 
         s.getSourceAs<GeoJsonSource>("puck-src")?.setGeoJson(
             Feature.fromGeometry(Point.fromLngLat(dispLon, dispLat)).apply { addNumberProperty("bearing", dispBearing) }
         )
-        if (!following) return
+        if (!following) {
+            // Navigator: a panned or overview map goes back to following after 8 quiet seconds (not while search pins are up)
+            if (nav && Nav.results.isEmpty() && now - maxOf(touchedAt, idleFrom) > 8000) following = true else return
+        }
+        if (nav) {
+            val mph = (currentSpeed().first ?: (fixSpeed * 3.6f)) * 0.621371
+            // close in town, pulled back on the highway, and close again for the last 150 m before a manoeuvre
+            var z = 17.6 - ((mph - 25.0) / 30.0).coerceIn(0.0, 1.0) * 2.4
+            if (Nav.route != null && Nav.nextStep != null && Nav.nextDistM < 150) z = maxOf(z, 17.8)
+            if (!is3d) z -= 0.8
+            dispZoom = if (first) z else dispZoom + (z - dispZoom) * (1 - Math.exp(-dtF / 1.1))
+            val left = MapPad.start.value * density.toDouble()
+            val bottom = 92.0 * density
+            // the car sits in the lower third, clear of the trip bar, so most of the screen is road ahead
+            val b = CameraPosition.Builder().target(LatLng(dispLat, dispLon)).zoom(dispZoom)
+            val pos = (if (is3d) b.bearing(dispBearing).tilt(50.0).padding(left, m.height * 0.40 + bottom, 0.0, bottom)
+                else b.bearing(0.0).tilt(0.0).padding(left, m.height * 0.10 + bottom, 0.0, bottom)).build()
+            first = false
+            m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+            return
+        }
         val v = fixSpeed
         val zoom = if (is3d) when {
             v > 28 -> 15.6; v > 18 -> 16.3; v > 8 -> 17.0; else -> 17.6
@@ -394,7 +522,7 @@ class MapCtl {
         s.getSource("traffic-src")?.let { s.removeSource(it) }
         val key = BuildConfig.TOMTOM_KEY
         if (!on || key.isEmpty()) return
-        val flavor = if (Prefs.darkMap) "relative0-dark" else "relative0"
+        val flavor = if (dark) "relative0-dark" else "relative0"
         val tiles = TileSet("2.1.0", "https://api.tomtom.com/traffic/map/4/tile/flow/$flavor/{z}/{x}/{y}.png?tileSize=512&key=$key&t=${trafficGen++}")
         tiles.maxZoom = 22f
         s.addSource(RasterSource("traffic-src", tiles, 512))
@@ -442,16 +570,25 @@ fun MapPanel(modifier: Modifier = Modifier) {
         onDispose { lifecycle.removeObserver(obs); mapView.onDestroy() }
     }
 
-    val loc = Gps.loc
+    val noFix by remember { derivedStateOf { Gps.loc == null } }
     val route = Nav.route
     val results = Nav.results
     val selected = Nav.selected
-    LaunchedEffect(ctl.map, Prefs.darkMap, Prefs.theme) { ctl.loadStyle(Prefs.darkMap, Prefs.theme) }
+    val navi = Prefs.mapLayout == 1
+    ctl.navigator = navi
+    // Navigator picks day or night colours itself (or as told); Classic keeps its own Dark map switch
+    LaunchedEffect(navi) { while (navi) { DayNight.update(Gps.loc); delay(60_000) } }
+    val dark = if (navi) when (Prefs.mapMode) { 1 -> false; 2 -> true; else -> DayNight.night } else Prefs.darkMap
+    LaunchedEffect(ctl.map, dark, Prefs.theme, navi) { ctl.loadStyle(dark, Prefs.theme, navi) }
+    LaunchedEffect(Nav.nextStep, route, navi, ctl.styleGen) { ctl.setTurn(if (navi) route else null, Nav.nextStep) }
+    val moving by remember { derivedStateOf { (currentSpeed().first ?: 0f) > 6f } }
+    LaunchedEffect(moving, navi, ctl.styleGen) { ctl.declutter(navi && moving) }
     LaunchedEffect(ctl.styleGen, Prefs.traffic) {
         while (true) { ctl.setTraffic(Prefs.traffic); delay(180_000) }
     }
-    LaunchedEffect(route != null, Prefs.nav3d, ctl.styleGen) { ctl.set3d(Prefs.nav3d && route != null) }
-    LaunchedEffect(loc, ctl.styleGen) { ctl.updatePuck(loc) }
+    LaunchedEffect(route != null, Prefs.nav3d, navi, ctl.styleGen) { ctl.set3d(Prefs.nav3d && (navi || route != null)) }
+    // position fixes go straight to the map controller, without redrawing this whole panel once a second
+    LaunchedEffect(ctl.styleGen) { snapshotFlow { Gps.loc }.collect { ctl.updatePuck(it) } }
     LaunchedEffect(ctl.styleGen) { while (true) { withFrameNanos { }; ctl.frame() } }
     LaunchedEffect(route, ctl.styleGen) {
         ctl.setRoute(route)
@@ -476,6 +613,7 @@ fun MapPanel(modifier: Modifier = Modifier) {
         AndroidView({ mapView }, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().padding(start = MapPad.start, top = MapPad.top)) {
 
+        if (navi && !narrow) NavigatorHud(ctl) else {
         Column(Modifier.align(Alignment.TopStart).padding(12.dp).widthIn(max = if (route == null && results.isNotEmpty()) 310.dp else 430.dp)) {
             when {
                 route != null -> NavBanner(narrow)
@@ -544,10 +682,11 @@ fun MapPanel(modifier: Modifier = Modifier) {
                     ) { Text("End", fontSize = 18.sp) }
                 }
             }
-        } else if (loc == null) {
+        } else if (noFix) {
             Glass(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
                 Text("Waiting for GPS…", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), fontSize = 15.sp, color = Color(0xFFB6BEC9))
             }
+        }
         }
         }
     }
@@ -577,7 +716,7 @@ private val CATEGORIES = listOf(
 )
 
 @Composable
-private fun SearchBox() {
+internal fun SearchBox() {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf(listOf<Place>()) }
     var focused by remember { mutableStateOf(false) }
@@ -686,7 +825,7 @@ private fun SearchBox() {
 
 /** List that accompanies the numbered pins; tap a row (or a pin) to select, then Go. */
 @Composable
-private fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
+internal fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
     val results = Nav.results
     val selected = Nav.selected
     val me = Gps.loc
@@ -763,7 +902,7 @@ private fun NavBanner(narrow: Boolean = false) {
     }
 }
 
-private fun maneuverIcon(s: Step?): ImageVector = when {
+internal fun maneuverIcon(s: Step?): ImageVector = when {
     s == null -> Icons.Filled.Straight
     s.type == "arrive" -> Icons.Filled.Flag
     s.type == "roundabout" || s.type == "rotary" -> Icons.Filled.RoundaboutRight

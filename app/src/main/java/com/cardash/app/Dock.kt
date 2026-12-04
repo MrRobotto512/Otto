@@ -249,6 +249,27 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         Toggle("Imperial units", "mph, °F, mpg", Prefs.imperial) { Prefs.imperial = it; Prefs.save() }
                     }
                     SetTab.MAP -> {
+                        Text("Map layout", fontSize = 16.sp, color = Dim)
+                        Row(Modifier.padding(top = 6.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf("Classic", "Navigator").forEachIndexed { i, n ->
+                                if (Prefs.mapLayout == i) Button({}) { Text(n, fontSize = 16.sp) }
+                                else OutlinedButton({ Prefs.mapLayout = i; Prefs.save() }) { Text(n, fontSize = 16.sp) }
+                            }
+                        }
+                        Text(
+                            if (Prefs.mapLayout == 1) "Dedicated-GPS style: big turn banner, lane arrows, Up Ahead stops, speed and trip bar."
+                            else "The original map: search pill, compact turn card, controls that hide themselves.",
+                            fontSize = 13.sp, color = Dim, modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                        if (Prefs.mapLayout == 1) {
+                            Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Map colours", fontSize = 18.sp, modifier = Modifier.weight(1f))
+                                listOf("Auto", "Day", "Night").forEachIndexed { i, n ->
+                                    if (Prefs.mapMode == i) Button({}) { Text(n, fontSize = 15.sp) }
+                                    else OutlinedButton({ Prefs.mapMode = i; Prefs.save() }) { Text(n, fontSize = 15.sp) }
+                                }
+                            }
+                        } else
                         Toggle("Dark map", "Easier on the eyes at night", Prefs.darkMap) { Prefs.darkMap = it; Prefs.save() }
                         Toggle("Live traffic", "Colour roads by current traffic speed", Prefs.traffic) { Prefs.traffic = it; Prefs.save() }
                         Toggle("3D navigation", "Tilted chase view with 3D buildings while a route is running", Prefs.nav3d) { Prefs.nav3d = it; Prefs.save() }
