@@ -16,7 +16,7 @@ data class BodyData(
 )
 
 /**
- * Body control module of the 2015 Armada, read through the OBD port. The module is asked for its
+ * Body control module of the 2009 Armada, read through the OBD port. The module is asked for its
  * live-data block (request 21 32 to id 745, reply on 765); nothing is ever written to it.
  * Bit positions were matched against a scan-tool recording made on the truck.
  */

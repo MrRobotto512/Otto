@@ -77,7 +77,7 @@ object Diag {
     // ---------------------------------------------------------------- modules
 
     fun modules(car: Car): List<ModuleDef> = when (car.id) {
-        // 2015 Armada: older Nissan request, reply is count then (code hi, code lo, status) each
+        // 2009 Armada: older Nissan request, reply is count then (code hi, code lo, status) each
         "armada" -> listOf(
             ModuleDef("Body control", "745", "765", "17FF00"), ModuleDef("Instrument cluster", "743", "763", "17FF00"),
             ModuleDef("Climate control", "744", "764", "17FF00"), ModuleDef("IPDM engine room", "74D", "76D", "17FF00"),

@@ -54,8 +54,8 @@ private const val ARMADA_MANUAL_CODES = "B1017 B1018 B1019 B1020 B1021 B1022 B10
 object Cars {
     val list = listOf(
         Car("qx56", "2012 Infiniti QX56", "White", Color(0xFFF4F5F7), Color(0xFFBFC3CA), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000),
-        Car("armada", "2015 Nissan Armada", "Dark blue", Color(0xFF34416F), Color(0xFF1B2342), tankGal = 28f, mpg = 15f, redline = 6000, rpmMax = 7000,
-            // the 2009 manual covers the same VK56DE engine and body electronics
+        Car("armada", "2009 Nissan Armada", "Dark blue", Color(0xFF34416F), Color(0xFF1B2342), tankGal = 28f, mpg = 15f, redline = 6000, rpmMax = 7000,
+            // factory manual for this truck: 2009 Armada 2WD, 5.6 L VK56DE
             manualDtc = "https://charm.li/Nissan-Datsun/2009/Armada%202WD%20V8-5.6L%20%28VK56DE%29%20Flex%20Fuel/Repair%20and%20Diagnosis/A%20L%20L%20%20Diagnostic%20Trouble%20Codes%20%28%20DTC%20%29/Testing%20and%20Inspection/",
             manualCodes = ARMADA_MANUAL_CODES.split(' ').toSet(),
         ),
@@ -63,7 +63,7 @@ object Cars {
 
     val current: Car get() = list.firstOrNull { it.id == Prefs.car } ?: list[0]
 
-    /** Picks the profile from a decoded VIN name such as "2015 Nissan Armada". */
+    /** Picks the profile from a decoded VIN name such as "2009 Nissan Armada". */
     fun matchFromName(name: String) {
         val hit = list.firstOrNull { c -> name.contains(c.name.substringAfterLast(' '), ignoreCase = true) } ?: return
         if (Prefs.car != hit.id) { Prefs.car = hit.id; Prefs.save() }

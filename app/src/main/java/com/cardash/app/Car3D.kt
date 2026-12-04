@@ -54,7 +54,7 @@ private class St(val x: Float, val belt: Float, val top: Float, val wTop: Float)
 private class Spec(val halfWidth: Float, val stations: List<St>, val pillars: List<Float>, val axles: List<Float>, val wheelR: Float)
 
 private fun specFor(id: String): Spec = if (id == "armada") Spec(
-    // 2015 Nissan Armada: upright and square, with the roof stepping up over the rear doors
+    // 2009 Nissan Armada: upright and square, with the roof stepping up over the rear doors
     halfWidth = 1.00f,
     stations = listOf(
         St(-2.63f, 0.96f, 1.02f, 0.92f), St(-2.57f, 1.14f, 1.90f, 0.86f), St(-2.30f, 1.15f, 1.97f, 0.87f),
