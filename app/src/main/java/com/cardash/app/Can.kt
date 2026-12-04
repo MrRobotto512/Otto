@@ -90,6 +90,9 @@ object Can {
     private var loadedCar: String? = null
     private var frameCount = 0
 
+    /** Folder on the tablet where recordings and test logs are kept; null until the app has started its vehicle link. */
+    val logDir: File? get() = dir
+
     private fun findingsFile() = File(dir, "${Prefs.car}-findings.json")
 
     fun load(ctx: Context) {

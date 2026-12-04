@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -187,6 +188,7 @@ object Obd {
     /** Full fault scan: every kind of engine code, freeze frame, monitors and the other modules. Result goes to [Diag]. */
     fun requestScan() { pending += "SCAN" }
     fun requestMode06() { pending += "M06" }
+    fun requestTransProbe() { pending += "TPROBE" }
 
     private suspend fun run(ctx: Context) {
         while (coroutineContext.isActive) {
@@ -367,6 +369,11 @@ object Obd {
                 "CLEAR" -> { cmd("04", 5000); delay(500); dtcs = parseDtcs(cmd("03", 5000), isCan); dtcBusy = false; cycle = 0; if (Diag.open) { Diag.scanning = true; pending += "SCAN" } }
                 "SCAN" -> { var r: ScanResult? = null; try { r = fullScan() } finally { Diag.finishScan(r) } }
                 "M06" -> Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
+                "TPROBE" -> {
+                    Trans.probeDone(transProbe())
+                    // the adapter is now set up for the other diagnostic line: start the link again from scratch
+                    throw IOException("Reconnecting after the transmission test")
+                }
             }
             var d = data
             val sp = q("0D")
@@ -445,6 +452,42 @@ object Obd {
             }
             statusText = "Connected"
         }
+    }
+
+    /**
+     * One-off test: can this adapter reach the transmission computer? On the Armada it is not on the
+     * network the engine uses but on the older single-wire diagnostic line, at address 18, and the
+     * scan tool talks to it as tester FC. This tries the fast and slow wake-ups, asks for the module's
+     * identification and a few live values (all read requests), and keeps every command and answer.
+     */
+    private fun transProbe(): String {
+        val log = StringBuilder()
+        fun c(s: String, ms: Long = 2500): String {
+            val r = runCatching { cmd(s, ms) }.getOrElse { "!" + it.message }
+            log.append(s).append(" -> ").append(r.trim().replace('\r', '|').replace('\n', '|')).append('\n')
+            return r
+        }
+        var verdict = "No answer from the transmission computer."
+        for (s in listOf("ATI", "AT@1", "ATRV", "ATH1", "ATS1", "ATAT0", "ATSTFF")) c(s)
+        // wake-up type (5 = fast, 4 = slow) and the first header byte to try
+        for ((proto, hdr) in listOf("5" to "8118FC", "5" to "8018FC", "4" to "8118FC")) {
+            log.append("--- protocol ").append(proto).append(", header ").append(hdr).append('\n')
+            c("ATPC"); c("ATSP$proto"); c("ATIIA18"); c("ATSH$hdr"); c("ATWM${hdr}3E")
+            c(if (proto == "5") "ATFI" else "ATSI", 9000)
+            val id = c("1A84", 9000)
+            if (Regex("5A[0-9A-F]{4}").containsMatchIn(id.replace(" ", "").uppercase())) {
+                verdict = "The transmission computer answered (${if (proto == "5") "fast" else "slow"} wake-up)."
+                for (q in listOf("2100 04 01", "2211 00 04 01", "2213 00 04 01", "2213 11 04 01", "2213 06 04 01", "2213 09 04 01")) c(q.replace(" ", ""), 4000)
+                c("ATPC")
+                break
+            }
+        }
+        val text = verdict + "\n" + log
+        runCatching {
+            val dir = Can.logDir ?: return@runCatching
+            File(dir, "transprobe-${android.text.format.DateFormat.format("yyyyMMdd-HHmmss", System.currentTimeMillis())}.txt").writeText(text)
+        }
+        return verdict
     }
 
     /**

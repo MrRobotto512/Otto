@@ -55,6 +55,12 @@ object Trans {
     }
 
     var open by mutableStateOf(false)
+    /** Direct-read test of the transmission computer: running, and what the last run found. */
+    var probing by mutableStateOf(false)
+    var probeText by mutableStateOf<String?>(null)
+
+    fun probe() { if (Obd.live && Obd.status != ObdStatus.DEMO && !probing) { probing = true; probeText = null; Obd.requestTransProbe() } }
+    fun probeDone(text: String) { probeText = text; probing = false }
     var now by mutableStateOf<Now?>(null)
     var shifts by mutableStateOf(listOf<Shift>())
     /** Measured top-gear cruise rpm relative to the standard axle and tire; null until a steady highway cruise has been seen. */
@@ -270,6 +276,10 @@ fun TransPage(onClose: () -> Unit) {
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (Cars.current.id == "armada") {
+                    OutlinedButton({ Trans.probe() }, enabled = Obd.live && Obd.status != ObdStatus.DEMO && !Trans.probing, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(if (Trans.probing) "Testing…" else "Test direct read", fontSize = 16.sp) }
+                    Spacer(Modifier.width(10.dp))
+                }
                 OutlinedButton({ Trans.reset() }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Reset", fontSize = 16.sp) }
             }
             Spacer(Modifier.height(10.dp))
@@ -298,6 +308,8 @@ fun TransPage(onClose: () -> Unit) {
                     Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
                     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
                     Spacer(Modifier.weight(1f))
+                    if (Trans.probing) Text("Direct read test running: about half a minute. Gauges pause, then the adapter reconnects.", fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp))
+                    Trans.probeText?.let { Text("Direct read test: $it The full log is saved on the tablet.", fontSize = 13.sp, color = Color(0xFFFFE2B0), lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
                     Text(
                         "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
                         fontSize = 12.sp, color = Dim, lineHeight = 16.sp,
