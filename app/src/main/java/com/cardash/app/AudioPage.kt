@@ -191,22 +191,15 @@ fun AudioOverlay(onClose: () -> Unit) {
     }
     val bg by animateColorAsState(wash, tween(700), label = "wash")
     Surface(Modifier.fillMaxSize(), color = bg, contentColor = Color.White) {
-        // one grid: a header across the page, then two columns that start and end on the same lines, 12dp between everything
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 16.dp)) {
-        Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.offset(x = (-12).dp)) { RoundIcon(Icons.Filled.Close, "Close", onClick = onClose) }
-            Text("Audio", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(24.dp))
-            Text(note ?: "", Modifier.weight(1f), fontSize = 15.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        }
-        Spacer(Modifier.height(8.dp))
+        // one grid, no header (the dock closes the page): two columns that start and end on the same lines, 12dp between everything
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 18.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            Column(Modifier.width(300.dp).fillMaxHeight()) {
+            Column(Modifier.width(320.dp).fillMaxHeight()) {
                 // swipe the cover: to the left for the next song, to the right for the one before
                 var pull by remember { mutableStateOf(0f) }
                 val slide by androidx.compose.animation.core.animateFloatAsState(pull, label = "pull")
                 Crossfade(art, animationSpec = tween(500), label = "art") { a ->
-                    Box(Modifier.size(300.dp).graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 0.6f) }
+                    Box(Modifier.size(320.dp).graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 0.6f) }
                         .pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -256,19 +249,19 @@ fun AudioOverlay(onClose: () -> Unit) {
                         val shape = RoundedCornerShape(18.dp)
                         Row(
                             Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) Color(0x40FFFFFF) else Glass).then(if (on) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
-                                .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 14.dp),
+                                .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Apps.all.firstOrNull { it.pkg == a.pkg }?.let { Image(it.icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))) }
-                            Spacer(Modifier.width(10.dp))
+                            Apps.all.firstOrNull { it.pkg == a.pkg }?.let { Image(it.icon, null, Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))) }
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(a.name, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(a.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 if (on) Text(if (Media.playing) "Playing" else "Paused", fontSize = 12.sp, color = Color(0xCCFFFFFF))
                             }
                         }
                     }
                 }
-                FavoriteRow(Modifier.fillMaxWidth().weight(1.2f), { note = it }) { removing = it }
+                FavoriteRow(Modifier.fillMaxWidth().weight(1.2f), note, { note = it }) { removing = it }
                 VolumeRow(ctx, Modifier.fillMaxWidth().weight(0.8f))
             }
         }
@@ -325,11 +318,11 @@ private fun Progress(modifier: Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavoriteRow(modifier: Modifier, say: (String?) -> Unit, askRemove: (Favorites.Item) -> Unit) {
+private fun FavoriteRow(modifier: Modifier, note: String?, say: (String?) -> Unit, askRemove: (Favorites.Item) -> Unit) {
     val scope = rememberCoroutineScope()
     val tiles = Favorites.tiles(Prefs.favorites, Prefs.recentPlays)
     Column(modifier) {
-        Text(if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, lineHeight = 16.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note ?: if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, lineHeight = 16.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (n in 0 until Favorites.MAX) {
                 val t = tiles.getOrNull(n)
