@@ -138,7 +138,7 @@ class PlayHelper : AccessibilityService() {
      */
     private fun shrinkCall(from: Long) {
         val waited = SystemClock.elapsedRealtime() - from
-        if (waited > 8000) { android.util.Log.i("PlayHelper", "Messenger: no call screen seen, left in front"); return }
+        if (waited > 8000) { android.util.Log.i("PlayHelper", "Messenger: no call screen seen, left in front"); CallCover.hide(); return }
         val root = rootInActiveWindow
         var ending = false
         val seen = ArrayList<String>()
@@ -151,11 +151,11 @@ class PlayHelper : AccessibilityService() {
         if (root?.packageName == MESSENGER) walk(root, 0)
         if (!ending) { main.postDelayed({ shrinkCall(from) }, 400); return }
         android.util.Log.i("PlayHelper", "Messenger: call screen up after $waited ms (buttons: ${seen.distinct().take(12).joinToString("; ")}), going home")
-        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 500)
+        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME); CallCover.hideSoon(1100) }, 500)
     }
     private fun lookForCall() {
         if (callUntil == 0L) return
-        if (SystemClock.elapsedRealtime() > callUntil) { callUntil = 0; callDone?.invoke(false); callDone = null; return }
+        if (SystemClock.elapsedRealtime() > callUntil) { callUntil = 0; callDone?.invoke(false); callDone = null; CallCover.hide(); return }
         if (!pressVideoCall()) main.postDelayed({ lookForCall() }, 400)
     }
 

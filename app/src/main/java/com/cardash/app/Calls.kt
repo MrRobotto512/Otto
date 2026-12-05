@@ -146,19 +146,63 @@ object Calls {
 
     private fun place(ctx: Context, p: CallRules.Person) {
         val la = ctx.getSystemService(LauncherApps::class.java)
+        CallCover.show(ctx, p.name)
         // the conversation opens full screen for a moment: Messenger starts its call screen full screen whatever
         // window the conversation is in, and it is the call, not the conversation, that ends up in a small window
         val ok = runCatching { la!!.startShortcut(MESSENGER, p.id, null, null, Process.myUserHandle()) }
         if (ok.isFailure) {
+            CallCover.hide()
             android.util.Log.w("Calls", "could not open the conversation", ok.exceptionOrNull())
             show("Messenger no longer offers ${p.name}. Open your chat with them in Messenger, then save them again in Settings, Calls.")
             return
         }
-        if (!PlayHelper.videoCall { pressed -> if (!pressed) show("Messenger is open on ${p.name}. Tap its video call button: Otto could not press it.") })
-            show("Messenger is open on ${p.name}. Tap its video call button. To have Otto press it, switch on Otto's helper in Android's accessibility settings.")
+        if (!PlayHelper.videoCall { pressed -> if (!pressed) CallCover.hide(); if (!pressed) show("Messenger is open on ${p.name}. Tap its video call button: Otto could not press it.") })
+            { CallCover.hide(); show("Messenger is open on ${p.name}. Tap its video call button. To have Otto press it, switch on Otto's helper in Android's accessibility settings.") }
     }
 
     private fun show(text: String) { note = text; scope.launch { delay(9000); if (note == text) note = null } }
+}
+
+/**
+ * A plain "Calling ..." screen held over everything while Messenger opens the conversation, starts its full-screen
+ * call and shrinks it to its small window, so none of that flashes past. It takes no touches and no focus, so
+ * Messenger underneath works as usual. Lifted when the call is in its window, when anything goes wrong, and in any
+ * case after twelve seconds.
+ */
+object CallCover {
+    private var view: android.view.View? = null
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var seq = 0
+
+    fun show(ctx: Context, name: String) {
+        hide()
+        if (!android.provider.Settings.canDrawOverlays(ctx)) return
+        val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        val v = android.widget.TextView(ctx).apply {
+            text = "Calling $name…"; textSize = 44f; setTextColor(0xFFFFFFFF.toInt()); gravity = android.view.Gravity.CENTER
+            setBackgroundColor(0xFF0A0C10.toInt())
+        }
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+            android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            android.graphics.PixelFormat.OPAQUE,
+        ).apply { layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        if (runCatching { wm.addView(v, lp) }.isFailure) return
+        view = v
+        val mine = ++seq
+        main.postDelayed({ if (seq == mine) hide() }, 12000)
+    }
+
+    fun hide() {
+        val v = view ?: return
+        view = null; seq++
+        runCatching { (v.context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).removeView(v) }
+    }
+
+    /** Lift the cover a moment from now, once the screen underneath has settled. */
+    fun hideSoon(ms: Long) { val mine = seq; main.postDelayed({ if (seq == mine) hide() }, ms) }
 }
 
 /** The few seconds before a call: who is about to be called, and a large Cancel. Also any note about a call that could not be finished. */
