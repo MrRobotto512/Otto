@@ -200,17 +200,18 @@ fun AudioOverlay(onClose: () -> Unit) {
                         else Icon(Icons.Filled.MusicNote, null, Modifier.size(110.dp), tint = Color(0x55FFFFFF))
                     }
                 }
-                Progress(Modifier.padding(top = 12.dp))
-            }
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.height(78.dp), verticalAlignment = Alignment.CenterVertically) {
+                // what is playing sits under its cover, so the right side is all buttons
+                Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     LevelBars(Media.playing)
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Track info needs notification access", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        (Media.artist ?: installed.firstOrNull { it.pkg == Media.pkg }?.name)?.let { Text(it, fontSize = 19.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Track info needs notification access", fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        (Media.artist ?: installed.firstOrNull { it.pkg == Media.pkg }?.name)?.let { Text(it, fontSize = 17.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                 }
+                Progress(Modifier)
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // the same controls as the music card, large: no pause button while a song plays
                 Row(Modifier.fillMaxWidth().weight(1.3f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (Media.canThumb) Big(Icons.Filled.ThumbDown, "Thumbs down", tint = if (Media.thumbed == -1) Bad else Color.White) { Media.thumb(false) }
