@@ -126,7 +126,32 @@ class PlayHelper : AccessibilityService() {
         callUntil = 0
         android.util.Log.i("PlayHelper", "Messenger: video call pressed")
         callDone?.invoke(true); callDone = null
+        val from = SystemClock.elapsedRealtime()
+        main.postDelayed({ shrinkCall(from) }, 1200)
         return true
+    }
+
+    /**
+     * Messenger shows a call full screen. Once its call screen is up (it has a button to end the call), go to the
+     * home screen, which is Otto: Messenger then keeps the call in its own small floating window over whatever Otto
+     * is showing. If no call screen appears within eight seconds, Messenger is left in front so the driver can see why.
+     */
+    private fun shrinkCall(from: Long) {
+        val waited = SystemClock.elapsedRealtime() - from
+        if (waited > 8000) { android.util.Log.i("PlayHelper", "Messenger: no call screen seen, left in front"); return }
+        val root = rootInActiveWindow
+        var ending = false
+        val seen = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 40) return
+            val d = n.contentDescription?.toString()?.trim().orEmpty()
+            if (n.isClickable && d.isNotEmpty() && d.length < 30) { seen += d; if (CallRules.endsCall(d)) ending = true }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        if (root?.packageName == MESSENGER) walk(root, 0)
+        if (!ending) { main.postDelayed({ shrinkCall(from) }, 400); return }
+        android.util.Log.i("PlayHelper", "Messenger: call screen up after $waited ms (buttons: ${seen.distinct().take(12).joinToString("; ")}), going home")
+        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 500)
     }
     private fun lookForCall() {
         if (callUntil == 0L) return

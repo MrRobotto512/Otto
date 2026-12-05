@@ -1,9 +1,7 @@
 package com.cardash.app
 
-import android.app.ActivityOptions
 import android.content.Context
 import android.content.pm.LauncherApps
-import android.graphics.Rect
 import android.os.Process
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +79,9 @@ object CallRules {
         return m?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
+    /** Whether a button's label is the one that ends a call, which is how the call screen is told from the conversation. */
+    fun endsCall(label: String): Boolean = Regex("^(end|leave|hang up|end call|leave call|end video call|hang up call)$", RegexOption.IGNORE_CASE).matches(label.trim())
+
     fun pack(list: List<Person>) = list.joinToString("\n") { it.name.replace("|", " ").replace("\n", " ") + "|" + it.id }
     fun unpack(text: String): List<Person> = text.split('\n').mapNotNull { l ->
         val name = l.substringBefore('|').trim(); val id = l.substringAfter('|', "").trim()
@@ -93,15 +94,13 @@ class CallPending(val name: String, val seconds: Int)
 
 /**
  * Messenger video calls by voice. Only people saved on the Calls page of Settings can be called. Otto says the name,
- * waits a few seconds in which the call can be cancelled, then opens that person's Messenger conversation in a
- * pop-up window over whatever is showing and has its helper press Messenger's own "Video call" button.
+ * waits a few seconds in which the call can be cancelled, then opens that person's Messenger conversation and has its
+ * helper press Messenger's own "Video call" button. When the call screen is up the helper goes back to Otto, and
+ * Messenger keeps the call in its own small floating window over whatever Otto is showing.
  * Otto never sees or handles the call itself: sound, picture and camera stay Messenger's.
  */
 object Calls {
     const val MESSENGER = "com.facebook.orca"
-    /** Where the call window opens: the right-hand side, clear of the instruments and the dock. */
-    private val WINDOW = Rect(1180, 96, 2520, 1352)
-
     var pending by mutableStateOf<CallPending?>(null)
     var note by mutableStateOf<String?>(null)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -147,8 +146,9 @@ object Calls {
 
     private fun place(ctx: Context, p: CallRules.Person) {
         val la = ctx.getSystemService(LauncherApps::class.java)
-        val opts = ActivityOptions.makeBasic().apply { launchBounds = WINDOW }.toBundle().apply { putInt("android.activity.windowingMode", 5) } // 5 = pop-up window
-        val ok = runCatching { la!!.startShortcut(MESSENGER, p.id, null, opts, Process.myUserHandle()) }
+        // the conversation opens full screen for a moment: Messenger starts its call screen full screen whatever
+        // window the conversation is in, and it is the call, not the conversation, that ends up in a small window
+        val ok = runCatching { la!!.startShortcut(MESSENGER, p.id, null, null, Process.myUserHandle()) }
         if (ok.isFailure) {
             android.util.Log.w("Calls", "could not open the conversation", ok.exceptionOrNull())
             show("Messenger no longer offers ${p.name}. Open your chat with them in Messenger, then save them again in Settings, Calls.")

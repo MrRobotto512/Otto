@@ -202,6 +202,8 @@ class PagesTest {
         assertEquals("ben", CallRules.wanted("call ben on facebook messenger")); assertEquals("ben", CallRules.wanted("messenger call ben"))
         assertEquals("ana", CallRules.wanted("start a video chat with ana"))
         assertNull(CallRules.wanted("call ben")); assertNull(CallRules.wanted("play the video")); assertNull(CallRules.wanted("video call"))
+        assertTrue(CallRules.endsCall("End call")); assertTrue(CallRules.endsCall("Hang up")); assertTrue(CallRules.endsCall(" Leave "))
+        assertFalse(CallRules.endsCall("Video call")); assertFalse(CallRules.endsCall("Audio call")); assertFalse(CallRules.endsCall("Send"))
         val back = CallRules.unpack(CallRules.pack(list) + "\nbroken\n|x\n")
         assertEquals(3, back.size); assertEquals("Ben Stone", back[2].name); assertEquals("c", back[2].id)
         assertEquals(CallRules.MAX, CallRules.unpack((1..9).joinToString("\n") { "P$it|$it" }).size)
