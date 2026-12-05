@@ -249,6 +249,7 @@ object OttoActions {
             put(fn("navigate_to_result", "Navigate to one of the numbered results from the last find_nearby.", Triple("number", "integer", "1-based result number"), Triple("tolls", "string", "Toll roads for this trip only: avoid, allow, or default. Use default unless the driver mentioned tolls in this request")))
             put(fn("route_tolls", "Plan the route that is under way again, avoiding or allowing toll roads for this trip only. Does not change the saved setting.", Triple("avoid", "boolean", "true to stay off toll roads, false to allow them")))
             put(fn("stop_navigation", "End the current route."))
+            put(fn("save_favorite", "Keep the music that is playing now as a favorite on the audio page. Use when the driver says save this, keep this, or add this to favorites."))
             put(fn("restaurant_deals", "Look up current deals, coupons or specials at a restaurant by a live web search. Use whenever the driver asks about deals, coupons, specials or offers at a place to eat. Never answer about deals from memory. Say what it returns, including that it is from a web search and should be checked with the restaurant.", Triple("restaurant", "string", "The restaurant's name; leave empty for the place being navigated to"), required = emptyList()))
             put(fn("trip_cost", "Estimate of the fuel a drive will use and what it costs, from the car's fuel economy and the gas price the driver has set. With no miles given it is for the rest of the route under way. Repeat its figures as estimates. Toll charges are never known.", Triple("miles", "number", "Distance in miles; leave out to use the route under way"), required = emptyList()))
             put(fn("set_gas_price", "Save what a gallon of gas costs, for trip cost estimates. Use when the driver says what gas costs, e.g. \"gas is 2.89\".", Triple("dollars", "number", "Price per gallon in dollars"), Triple("grade", "string", "regular or premium, when the driver said which; otherwise leave out and the grade this vehicle is running is set"), required = listOf("dollars")))
@@ -289,6 +290,7 @@ object OttoActions {
         "play_song" -> playSong(a.optString("query"), a.optString("app"))
         "open_app" -> openApp(a.optString("name"))
         "show_video" -> Video.show(a.optString("query"))
+        "save_favorite" -> Favorites.saveCurrent()
         "video_window" -> Video.window(a.optString("action"))
         "set_dashboard_style" -> {
             val i = THEMES.firstOrNull { THEME_NAMES[it].equals(a.optString("style").trim(), ignoreCase = true) } ?: -1
@@ -650,6 +652,7 @@ object LocalBrain {
         THEMES.map { THEME_NAMES[it] }.firstOrNull { has("${it.lowercase()} style", "${it.lowercase()} theme", "${it.lowercase()} layout", "${it.lowercase()} mode", "switch to ${it.lowercase()}") }
             ?.let { return OttoActions.run("set_dashboard_style", arg("style", it)) }
         if (has("show the map", "show map", "back to the map", "go home", "close that")) return OttoActions.run("show_screen", arg("screen", "map"))
+        if (has("save this", "save that", "keep this", "add this to favorites", "add to favorites", "favorite this")) return OttoActions.run("save_favorite", arg("x", ""))
         if (has("show climate", "show the climate", "climate page", "climate screen")) return OttoActions.run("show_screen", arg("screen", "climate"))
         if (has("show audio", "show the audio", "audio page", "audio screen", "music page", "music screen")) return OttoActions.run("show_screen", arg("screen", "audio"))
         if (has("show settings", "open settings")) return OttoActions.run("show_screen", arg("screen", "settings"))

@@ -57,6 +57,9 @@ object Prefs {
     /** Things to play saved on the audio page. */
     var favorites by mutableStateOf(listOf<Favorites.Item>())
     fun saveFavorites(list: List<Favorites.Item>) { favorites = list; sp.edit().putString("favorites", Favorites.pack(list)).apply() }
+    /** What has been played lately, newest first, for the audio page. Kept on the tablet only. */
+    var recentPlays by mutableStateOf(listOf<Favorites.Item>())
+    fun saveRecentPlays(list: List<Favorites.Item>) { recentPlays = list; sp.edit().putString("recentPlays", Favorites.pack(list)).apply() }
     /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */
     var voiceName by mutableStateOf<String?>(null)
     var voiceRate by mutableStateOf(1f)
@@ -101,6 +104,7 @@ object Prefs {
         gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)
         sp.getString("channels", null)?.let { channels = VideoRules.unpack(it) }
         favorites = Favorites.unpack(sp.getString("favorites", "") ?: "")
+        recentPlays = Favorites.unpack(sp.getString("recentPlays", "") ?: "", Favorites.RECENTS)
         otherGrade = (sp.getString("otherGrade", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
         voiceName = sp.getString("voiceName", null); voiceRate = sp.getFloat("voiceRate", 1f)
         cloudVoice = sp.getBoolean("onlineVoice", false); cloudVoiceName = sp.getString("cloudVoiceName", null) ?: "Sulafat"

@@ -40,4 +40,36 @@ class PagesTest {
         assertEquals(0, Favorites.unpack("").size); assertEquals(0, Favorites.unpack("com.unknown.app|Jazz\ncom.pandora.android|").size)
         assertEquals(Favorites.MAX, Favorites.unpack((1..9).joinToString("\n") { "com.pandora.android|Station $it" }).size)
     }
+    @Test fun `what is playing becomes a favorite by its artist, in the app playing it`() {
+        val i = Favorites.from("com.pandora.android", " Tame Impala ", "Let It Happen")!!
+        assertEquals("Tame Impala", i.query); assertEquals("com.pandora.android", i.pkg)
+        assertEquals("Let It Happen", Favorites.from("com.amazon.mp3", "", "Let It Happen")!!.query)
+        // nothing playing, or an app Otto cannot start again, gives nothing to keep
+        assertNull(Favorites.from(null, "A", "B")); assertNull(Favorites.from("com.spotify.music", "A", "B")); assertNull(Favorites.from("com.pandora.android", null, " "))
+    }
+    @Test fun `recents keep the newest first, once each`() {
+        fun p(q: String) = Favorites.Item("com.pandora.android", q)
+        var r = listOf<Favorites.Item>()
+        for (q in listOf("A", "B", "a", "C")) r = Favorites.pushed(r, p(q), 3)
+        assertEquals(listOf("C", "a", "B"), r.map { it.query })
+        assertEquals(listOf("D", "C", "a"), Favorites.pushed(r, p("D"), 3).map { it.query })
+    }
+    @Test fun `the row shows favorites first and fills up with recents not already kept`() {
+        fun p(q: String) = Favorites.Item("com.pandora.android", q)
+        val t = Favorites.tiles(listOf(p("A"), p("B")), listOf(p("b"), p("C"), p("D"), p("E")))
+        assertEquals(listOf("A" to true, "B" to true, "C" to false, "D" to false), t.map { it.first.query to it.second })
+        assertEquals(0, Favorites.tiles(emptyList(), emptyList()).size)
+        // the same artist in another app is a different thing to play
+        assertEquals(2, Favorites.tiles(listOf(p("A")), listOf(Favorites.Item("com.amazon.mp3", "A"))).size)
+    }
+    @Test fun `the page wash is a dark version of the cover colour`() {
+        assertEquals(0xFF0E0E0E.toInt(), AudioRules.wash(0xFF000000.toInt()))
+        assertEquals(0xFF6B0E0E.toInt(), AudioRules.wash(0xFFFF0000.toInt()))
+        assertEquals(0xFF6B6B6B.toInt(), AudioRules.wash(0xFFFFFFFF.toInt()))
+    }
+    @Test fun `climate colours run cold to hot and air moves only when the fan is known on`() {
+        assertEquals(0xFF63B3FF, ClimateRules.tint(18f)); assertEquals(0xFFFFD9A8, ClimateRules.tint(22.2f)); assertEquals(0xFFFF6B5A, ClimateRules.tint(28f))
+        assertEquals(false, ClimateRules.airMoving(null, null)); assertEquals(true, ClimateRules.airMoving(true, null)); assertEquals(false, ClimateRules.airMoving(true, 0)); assertEquals(true, ClimateRules.airMoving(null, 2))
+        assertEquals(0, ClimateRules.fanBars(null)); assertEquals(3, ClimateRules.fanBars(3)); assertEquals(7, ClimateRules.fanBars(12))
+    }
 }

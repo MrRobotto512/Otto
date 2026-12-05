@@ -224,6 +224,7 @@ object Media {
         posAt = st?.lastPositionUpdateTime ?: 0L
         speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f
         durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        runCatching { Favorites.noteRecent(pkg, artist, title, playing) }
     }
 
     /** Works even without notification access. */
