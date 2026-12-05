@@ -41,5 +41,17 @@ object VideoRules {
     fun embedPage(id: String) = "<html><body style=\"margin:0;background:#000;height:100%\"><iframe style=\"position:fixed;inset:0;width:100%;height:100%;border:0\" " +
         "src=\"https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0\" allow=\"autoplay; encrypted-media; fullscreen\" referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>"
 
+    /**
+     * Run in a station's page: once its player has appeared, the box holding the player is pinned over the whole
+     * window, so the site's header and headlines are not what is shown. The player's own controls and adverts stay
+     * inside it. Styling only; nothing is read from the page or sent anywhere. Gives up after 40 seconds.
+     */
+    const val FILL = "(function(){if(window.__otto)return;window.__otto=1;var n=0;var t=setInterval(function(){n++;var v=document.querySelector('video');" +
+        "if(v){var r=v.getBoundingClientRect();if(r.width>50){var p=v;while(p.parentElement&&p.parentElement!==document.body){var q=p.parentElement.getBoundingClientRect();" +
+        "if(Math.abs(q.width-r.width)>4||Math.abs(q.height-r.height)>4)break;p=p.parentElement}" +
+        "p.style.cssText+=';position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important;margin:0!important;max-width:none!important;padding:0!important';" +
+        "var s=document.createElement('style');s.textContent='video{width:100%!important;height:100%!important;object-fit:contain!important}';document.documentElement.appendChild(s);clearInterval(t)}}" +
+        "if(n>40)clearInterval(t)},1000)})()"
+
     fun validId(id: String) = Regex("[A-Za-z0-9_-]{6,20}").matches(id)
 }

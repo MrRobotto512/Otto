@@ -136,7 +136,13 @@ fun BoxScope.VideoLayer() {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
-                        webViewClient = WebViewClient() // links stay in this window
+                        // links stay in this window. On a station's page the picture is made to fill the window, so the
+                        // site's header and headlines are not what is shown; a page with no video of its own is left as it is.
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String?) {
+                                if (item.page != null) view.evaluateJavascript(VideoRules.FILL, null)
+                            }
+                        }
                         webChromeClient = WebChromeClient()
                         setBackgroundColor(android.graphics.Color.BLACK)
                         if (item.yt != null) loadDataWithBaseURL("https://" + ctx.packageName, VideoRules.embedPage(item.yt), "text/html", "utf-8", null)
