@@ -191,4 +191,19 @@ class PagesTest {
         assertEquals(0f, ClimateBus.rearDial(pg("00"))!!, 0.001f); assertEquals(1f, ClimateBus.rearDial(pg("FF"))!!, 0.001f); assertEquals(0.49f, ClimateBus.rearDial(pg("7D"))!!, 0.01f)
         assertNull(ClimateBus.rearDial(null)); assertNull(ClimateBus.rearDial(intArrayOf(0x61, 0x02, 1, 2))); assertNull(ClimateBus.rearDial(IntArray(20) { 0x7F }))
     }
+
+    @Test fun messengerCallsOnlyToSavedPeopleAndOnlyWhenTheNameIsClear() {
+        val list = listOf(CallRules.Person("Ana Maria Lopez", "a"), CallRules.Person("Ben Carter", "b"), CallRules.Person("Ben Stone", "c"))
+        assertEquals("a", CallRules.match("ana", list)!!.id); assertEquals("a", CallRules.match("Ana Lopez", list)!!.id)
+        assertEquals("b", CallRules.match("ben carter", list)!!.id)
+        assertNull(CallRules.match("ben", list)) // two Bens: nobody is rung on a guess
+        assertNull(CallRules.match("carl", list)); assertNull(CallRules.match("", list)); assertNull(CallRules.match("ana smith", list))
+        assertEquals("mom", CallRules.wanted("video call mom")); assertEquals("ana lopez", CallRules.wanted("Video call Ana Lopez on Messenger."))
+        assertEquals("ben", CallRules.wanted("call ben on facebook messenger")); assertEquals("ben", CallRules.wanted("messenger call ben"))
+        assertEquals("ana", CallRules.wanted("start a video chat with ana"))
+        assertNull(CallRules.wanted("call ben")); assertNull(CallRules.wanted("play the video")); assertNull(CallRules.wanted("video call"))
+        val back = CallRules.unpack(CallRules.pack(list) + "\nbroken\n|x\n")
+        assertEquals(3, back.size); assertEquals("Ben Stone", back[2].name); assertEquals("c", back[2].id)
+        assertEquals(CallRules.MAX, CallRules.unpack((1..9).joinToString("\n") { "P$it|$it" }).size)
+    }
 }

@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="play_helper_description">When you ask Otto to play a song, this presses the Play button in YouTube Music for you so you don\'t have to touch the screen. It also presses OK on the \'we\'ve encountered an error\' message Pandora shows when it starts. It only works inside YouTube Music and Pandora.</string>
+    <string name="play_helper_description">When you ask Otto to play a song, this presses the Play button in YouTube Music for you so you don\'t have to touch the screen. It also presses OK on the \'we\'ve encountered an error\' message Pandora shows when it starts. It only works inside YouTube Music, Pandora and Messenger. When you ask Otto to video call someone on your call list, it presses Messenger\'s Video call button in the conversation Otto opened. It reads and touches nothing else in Messenger.</string>
 </resources>

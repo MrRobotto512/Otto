@@ -259,6 +259,8 @@ object OttoActions {
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
             put(fn("now_playing", "What track is playing right now."))
             put(fn("play_song", "Start music in a music app without leaving the dashboard: a specific song, artist, album, station or playlist the driver names, or just the app itself. Use this whenever they ask to play or hear something in particular, or to start or play Pandora, Amazon Music or YouTube Music. Repeat the result it returns: it says what is actually playing.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\". Empty to just start the app playing"), Triple("app", "string", "One of: pandora, amazon music, youtube music. Empty unless the driver named an app"), required = emptyList()))
+            put(fn("messenger_call", "Place a Facebook Messenger video call to someone on the driver's saved call list. Use for \"video call ...\", \"call ... on Messenger\", \"FaceTime ...\" style requests. Say only the returned sentence: the call starts by itself a few seconds later.", Triple("name", "string", "The person's name as the driver said it")))
+            put(fn("cancel_call", "Cancel a Messenger call that Otto has announced but not yet placed. Use for \"cancel\", \"never mind\", \"don't call\" right after a call was announced."))
             put(fn("show_video", "Show a video in a window on the dashboard: a saved live channel (Fox 7 news) or a video found on YouTube. Use for \"show me ...\", \"watch ...\", \"put on ... news\" and \"play the ... video\". Not for music with no video asked for: that is play_song. Repeat what it returns.", Triple("query", "string", "What to show, as the driver said it, e.g. \"Fox 7 live news\" or \"All I Want for Christmas video\"")))
             put(fn("video_window", "Change the video window that is showing.", Triple("action", "string", "One of: full (full screen), small (back to the pop-up), close")))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
@@ -289,6 +291,8 @@ object OttoActions {
         "now_playing" -> Media.title?.let { "Playing ${it}${Media.artist?.let { ar -> " by $ar" } ?: ""}${if (Media.playing) "" else " (paused)"}." } ?: "Nothing is playing."
         "play_song" -> playSong(a.optString("query"), a.optString("app"))
         "open_app" -> openApp(a.optString("name"))
+        "messenger_call" -> Calls.request(a.optString("name"))
+        "cancel_call" -> Calls.cancel()
         "show_video" -> Video.show(a.optString("query"))
         "save_favorite" -> Favorites.saveCurrent()
         "video_window" -> Video.window(a.optString("action"))
@@ -606,6 +610,10 @@ object LocalBrain {
         fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
 
         Deals.answer(t)?.let { return it }
+
+        // Messenger calls: a call that has been announced can be stopped, and a new one asked for
+        if (Calls.pending != null && has("cancel", "never mind", "nevermind", "stop", "don't call", "do not call")) return OttoActions.run("cancel_call", NONE)
+        CallRules.wanted(t)?.let { return OttoActions.run("messenger_call", arg("name", it)) }
 
         // the video window
         if (Video.now != null) {

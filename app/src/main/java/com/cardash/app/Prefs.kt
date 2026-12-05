@@ -53,6 +53,9 @@ object Prefs {
     var otherGrade by mutableStateOf(setOf<String>())
     /** Live video channels opened by name. Starts as the built-in list. */
     var channels by mutableStateOf(VideoRules.CHANNELS)
+    /** People Otto may call on Messenger, picked on the Calls page of Settings. */
+    var callPeople by mutableStateOf(listOf<CallRules.Person>())
+    fun saveCallPeople(list: List<CallRules.Person>) { callPeople = list; sp.edit().putString("call_people", CallRules.pack(list)).apply() }
     fun saveChannels(list: List<VideoRules.Channel>) { channels = list; sp.edit().putString("channels", VideoRules.pack(list)).apply() }
     /** Things to play saved on the audio page. */
     var favorites by mutableStateOf(listOf<Favorites.Item>())
@@ -103,6 +106,7 @@ object Prefs {
         avoidTolls = sp.getBoolean("avoidTolls", false)
         gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)
         sp.getString("channels", null)?.let { channels = VideoRules.unpack(it) }
+        sp.getString("call_people", null)?.let { callPeople = CallRules.unpack(it) }
         favorites = Favorites.unpack(sp.getString("favorites", "") ?: "")
         recentPlays = Favorites.unpack(sp.getString("recentPlays", "") ?: "", Favorites.RECENTS)
         otherGrade = (sp.getString("otherGrade", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()

@@ -16,7 +16,8 @@ import android.view.accessibility.AccessibilityNodeInfo
  *
  * YouTube Music will not start playback for another app, so the only way to finish the job without a touch is
  * to press its own button. It also presses OK on the error box the old Pandora build shows at start-up.
- * The service is limited (res/xml/play_helper.xml) to YouTube Music's and Pandora's windows.
+ * For a Messenger call Otto was asked to place, it presses Messenger's "Video call" button (see Calls.kt).
+ * The service is limited (res/xml/play_helper.xml) to YouTube Music's, Pandora's and Messenger's windows.
  */
 class PlayHelper : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -26,6 +27,7 @@ class PlayHelper : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Pandora (this old build) opens with a "we've encountered an error" box that only needs OK pressed.
         // A dialog appearing is a window-state change, so that is the only moment worth looking.
+        if (event?.packageName == MESSENGER) { if (SystemClock.elapsedRealtime() < callUntil) pressVideoCall(); return }
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.packageName != PANDORA) return
         dismissPandoraError()
         main.postDelayed({ dismissPandoraError() }, 600)
@@ -105,7 +107,53 @@ class PlayHelper : AccessibilityService() {
         return true
     }
 
+    /**
+     * Presses Messenger's own "Video call" button in the conversation Otto has just opened, once, and only inside the
+     * few seconds after Otto opened it for a call. Nothing else in Messenger is read or touched.
+     */
+    private fun pressVideoCall(): Boolean {
+        if (SystemClock.elapsedRealtime() > callUntil) return false
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName != MESSENGER) return false
+        var hit: AccessibilityNodeInfo? = null
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 40 || hit != null) return
+            if (n.isClickable && n.contentDescription?.toString()?.trim().equals("Video call", ignoreCase = true)) { hit = n; return }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        if (hit?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) return false
+        callUntil = 0
+        android.util.Log.i("PlayHelper", "Messenger: video call pressed")
+        callDone?.invoke(true); callDone = null
+        return true
+    }
+    private fun lookForCall() {
+        if (callUntil == 0L) return
+        if (SystemClock.elapsedRealtime() > callUntil) { callUntil = 0; callDone?.invoke(false); callDone = null; return }
+        if (!pressVideoCall()) main.postDelayed({ lookForCall() }, 400)
+    }
+
     companion object {
+        const val MESSENGER = "com.facebook.orca"
+        @Volatile private var callUntil = 0L
+        @Volatile private var callDone: ((Boolean) -> Unit)? = null
+
+        /** Whether the helper is switched on in Android's accessibility settings. */
+        fun on() = instance != null
+
+        /**
+         * Messenger has just been opened on a conversation for a call: press its "Video call" button when it appears,
+         * within [ms]. [done] hears whether it was pressed. Returns false at once when the helper is not switched on.
+         */
+        fun videoCall(ms: Long = 12000, done: (Boolean) -> Unit): Boolean {
+            val s = instance ?: return false
+            callDone = done
+            callUntil = SystemClock.elapsedRealtime() + ms
+            s.main.postDelayed({ s.lookForCall() }, 700)
+            return true
+        }
+
         const val YTM = "com.google.android.apps.youtube.music"
         const val PANDORA = "com.pandora.android"
         @Volatile private var armedUntil = 0L

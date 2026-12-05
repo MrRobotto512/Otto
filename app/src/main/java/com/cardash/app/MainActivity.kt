@@ -174,6 +174,7 @@ private fun Root() {
             )
             VideoLayer()
             ClimatePopup(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
+            CallLayer(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
             if (!Health.open) OttoWarning()
             if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
         }
