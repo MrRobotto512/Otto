@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="512" height="512">
+  <title>Otto</title>
+  <rect width="120" height="120" rx="26" fill="#0F1A2E"/>
+  <rect x="11" y="47" width="27" height="26" rx="8" fill="none" stroke="#F4F1E8" stroke-width="6"/>
+  <rect x="82" y="47" width="27" height="26" rx="8" fill="none" stroke="#F4F1E8" stroke-width="6"/>
+  <path d="M45 47H75M54 47V73M66 47V73" stroke="#F4F1E8" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <path d="M20 86H100" stroke="#85B7EB" stroke-width="5" stroke-linecap="round" fill="none"/>
+</svg>
