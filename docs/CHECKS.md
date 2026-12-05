@@ -251,6 +251,28 @@ figure for it worth trusting on a parked engine.
 
 The app does not know any state's inspection rule and says to check it.
 
+### 5d. Climate page (Armada): what is shown and where it comes from
+
+Listen-only. Every few seconds (more often while the Climate page is open) the adapter listens for a quarter of a
+second for the two messages the climate computer broadcasts, 54A and 54B, and then goes back to its normal
+readings. Nothing is sent to the vehicle for this. Found on the truck on 2026-12-05 (checklist C12).
+
+| Shown | From | Rule |
+|---|---|---|
+| Driver and passenger set temperature | 54A bytes 4 and 5 | Only when byte 3 says degrees F (0x80) and the figure is 60 to 90; otherwise a dash |
+| Air direction | 54B byte 1, lower seven bits | 04 face, 08 face and feet, 0C feet, 10 feet and windshield, 34 windshield; any other value shows nothing |
+| Auto | 54B byte 1, top bit | Seen once on the truck, and as documented for the related Pathfinder; to be checked (C14) |
+| A/C | 54B byte 0, bits 0x18 | Both set = on, both clear = off; anything else (as in windshield defrost) shows nothing |
+| Off | 54B byte 0, top bit | |
+| Dual | 54B byte 3, top two bits | Both set = on, both clear = off. Worked out from the passenger temperature following the driver or not; to be checked (C14) |
+| Air moving | 54B byte 2 above zero and not off | |
+
+Left out on purpose until checked on the truck: the fan speed number (the raw value moves, its scale is not
+confirmed), recirculate (the value changes with the button, which value means "on" is not known), the outside
+temperature in 54A, rear window defrost and the rear panel. If neither message is heard three times running, the
+page goes back to dashes rather than showing old settings. If the engine readings stop answering after a listen,
+the listening is switched off until Otto is restarted and the adapter is reconnected.
+
 ### 5a. Misfire investigation (part of the Fault finder misfire test)
 
 The test cannot prove a cause. It ranks the likely groups from the evidence below, gives the reason for each, and

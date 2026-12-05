@@ -265,7 +265,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); Body.data = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
+            data = VehicleData(); Body.data = null; Climate.read = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
             if (off && !asleep) { sleptAt = SystemClock.elapsedRealtime(); sleepLink(true) }
             if (asleep) continue
             delay(4000)
@@ -436,6 +436,23 @@ object Obd {
                 while (SystemClock.elapsedRealtime() < stop) { if (i.available() > 0) { if (i.read() == '>'.code) break } else Thread.sleep(5) }
             }
             return lines
+        }
+        /**
+         * The climate settings the Armada broadcasts (docs/CHECKS.md 5d): listens for 54A and 54B for a quarter of a
+         * second, then puts the adapter back to normal readings. Listen-only: nothing is transmitted.
+         */
+        fun climateGlance() {
+            try {
+                for (c in listOf("ATH1", "ATS1", "ATCAF0", "ATCF54A", "ATCM7FE")) cmd(c)
+                Climate.heard(monitor(260))
+            } finally {
+                for (c in listOf("ATCAF1", "ATH0", "ATS0", "ATCRA", "ATAR")) cmd(c)
+            }
+            // the engine must still answer afterwards; if it does not, the adapter did not come back: stop listening for good
+            if (parse(cmd("010C"), "410C") == null && parse(cmd("010C"), "410C") == null) {
+                Climate.liveBroken = true; Climate.read = null
+                throw IOException("Reconnecting: the adapter did not return from listening")
+            }
         }
         /**
          * Listen test (checklist C12): hears whether the climate computer broadcasts its settings and whether a head
@@ -638,6 +655,7 @@ object Obd {
             if (bodyFails < 5 && cycle % 3 == 1) {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }
+            if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.watching) 3 else 12) == 2) climateGlance()
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)
             last = now

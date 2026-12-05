@@ -122,4 +122,34 @@ class PagesTest {
         assertTrue(BusRules.listed("Hood", recorded = false, builtIn = false, used = false, recordingNow = false))
         assertTrue(BusRules.listed("Tailgate", recorded = true, builtIn = true, used = true, recordingNow = true))
     }
+
+    private fun hex(s: String) = s.split(' ').map { it.toInt(16) }.toIntArray()
+
+    @Test fun climateBroadcastAsSeenOnTheArmada() {
+        // auto, A/C on, dual on, driver 60 passenger 61
+        var c = ClimateBus.decode(hex("3C 3E 7F 80 3C 3D 00 49"), hex("59 84 09 E4 00 00 00 00"))!!
+        assertEquals(60f, c.driverC!! * 1.8f + 32f, 0.01f); assertEquals(61f, c.passengerC!! * 1.8f + 32f, 0.01f)
+        assertEquals(AirMode.FACE, c.mode); assertEquals(true, c.auto); assertEquals(true, c.ac); assertEquals(true, c.dual); assertEquals(false, c.off); assertEquals(true, c.fanOn)
+        assertNull(c.fan) // the scale of the fan value is not confirmed
+        // each direction MODE stepped through, A/C off
+        val seen = listOf("10" to AirMode.FEET_DEFROST, "04" to AirMode.FACE, "08" to AirMode.FACE_FEET, "0C" to AirMode.FEET, "34" to AirMode.DEFROST)
+        for ((b, m) in seen) assertEquals(m, ClimateBus.decode(null, hex("42 $b 04 E4 00 00 00 00"))!!.mode)
+        c = ClimateBus.decode(null, hex("42 04 04 24 00 00 00 00"))!!
+        assertEquals(false, c.ac); assertEquals(false, c.auto); assertEquals(false, c.dual); assertNull(c.driverC)
+        // windshield defrost: the A/C bits are half set, so A/C is not claimed either way
+        assertNull(ClimateBus.decode(null, hex("72 34 04 24 00 00 00 00"))!!.ac)
+        // off: nothing but "off" is claimed
+        c = ClimateBus.decode(hex("3C 3E 7F 80 3C 3D 00 49"), hex("F2 00 00 24 00 00 00 02"))!!
+        assertEquals(true, c.off); assertNull(c.mode); assertNull(c.ac); assertEquals(false, c.fanOn)
+        // a direction never seen, a temperature outside the dial, and Celsius are all left blank
+        assertNull(ClimateBus.decode(null, hex("42 20 04 E4 00 00 00 00"))!!.mode)
+        assertNull(ClimateBus.decode(hex("3C 3E 7F 80 00 FF 00 49"), null)!!.driverC)
+        assertNull(ClimateBus.decode(hex("3C 3E 7F 40 3C 3D 00 49"), null)!!.driverC)
+        assertNull(ClimateBus.decode(null, null))
+    }
+
+    @Test fun climateLinesArePickedOutOfWhatWasHeard() {
+        val lines = listOf("54A 3C 3E 7F 80 45 45 00 49", "54B 59 84 07 24 00 00 00 02", "54B 59 84 07", "540 60 40 00 05 00 80 24 00", "54B 5A 04 04 E4 00 00 00 00", "junk")
+        assertEquals(0x5A, ClimateBus.last(lines, 0x54B)!![0]); assertEquals(0x45, ClimateBus.last(lines, 0x54A)!![4]); assertNull(ClimateBus.last(lines, 0x625))
+    }
 }

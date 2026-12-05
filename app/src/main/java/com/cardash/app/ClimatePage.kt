@@ -124,8 +124,9 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val c = Climate.shown()
     val demo = Obd.status == ObdStatus.DEMO
     val body = Body.data
-    val facts = ClimateRules.facts(body?.fanOn, body?.acOn, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
-    val moving = ClimateRules.airMoving(body?.fanOn, c?.fan)
+    val facts = ClimateRules.facts(c?.fanOn ?: body?.fanOn, c?.ac ?: body?.acOn, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
+    val moving = ClimateRules.airMoving(c?.fanOn ?: body?.fanOn, c?.fan)
+    androidx.compose.runtime.DisposableEffect(Unit) { Climate.watching = true; onDispose { Climate.watching = false } }
     // demo mode steps through every air direction so each can be seen; otherwise only what the vehicle reported
     val step by produceState(0, demo) { while (demo) { delay(4000); value++ } }
     val mode = if (demo) ClimateRules.demoMode(step) else c?.mode
@@ -135,7 +136,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
         if (car.id == "armada") Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             // the Armada's own dash, seen from the seats, whole, so the windshield, the face vents and the footwells all show
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ZoneSide("Driver", c?.driverC, Modifier.width(150.dp), "Auto")
+                ZoneSide("Driver", c?.driverC, Modifier.width(150.dp), "Auto", c?.auto)
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(Modifier.aspectRatio(DASH_ASPECT)) {
@@ -144,11 +145,11 @@ fun ClimateOverlay(onClose: () -> Unit) {
                         }
                     }
                     Text(
-                        ClimateRules.airText(mode, moving, c?.fan != null || body?.fanOn != null),
+                        if (c?.off == true && !demo) "Climate is off" else ClimateRules.airText(mode, moving, c?.fan != null || c?.fanOn != null || body?.fanOn != null),
                         fontSize = 15.sp, color = if (mode != null && moving) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
-                ZoneSide("Passenger", c?.passengerC, Modifier.width(150.dp), "Dual")
+                ZoneSide("Passenger", c?.passengerC, Modifier.width(150.dp), "Dual", c?.dual)
             }
             RearRow(c?.rearC)
             Controls(car, c, body, facts, moving, demo, outside, mode)
@@ -207,12 +208,12 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (car.id == "armada") {
             // the buttons of the Armada's own panel; Auto and Dual are pushes of its two dials and sit under the temperatures
-            Switch("A/C", body?.acOn)
+            Switch("A/C", c?.ac ?: body?.acOn)
             Switch("Front defrost", mode?.defrost)
             Switch("Rear defrost", null)
             Switch("Recirculate", null)
             Switch("Mode", null)
-            Switch("Off", null)
+            Switch("Off", c?.off)
         } else {
             Switch("Auto", null)
             Switch("A/C", body?.acOn)
@@ -288,7 +289,7 @@ private fun DashAir(moving: Boolean, mode: AirMode?, driverC: Float?, passengerC
 
 /** A zone's set temperature, large and in the colour of its warmth, over the shapes of its plus and minus. */
 @Composable
-private fun ZoneSide(name: String, setC: Float?, modifier: Modifier, push: String? = null) {
+private fun ZoneSide(name: String, setC: Float?, modifier: Modifier, push: String? = null, pushOn: Boolean? = null) {
     val tint by animateColorAsState(setC?.let { Color(ClimateRules.tint(it)) } ?: Ghost, tween(600), label = "tint")
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(name, fontSize = 16.sp, color = Dim)
@@ -302,11 +303,12 @@ private fun ZoneSide(name: String, setC: Float?, modifier: Modifier, push: Strin
                 Icon(icon, null, Modifier.size(30.dp), tint = Color(0xFFD5DAE1))
             }
         }
-        // what pushing this zone's dial does on the vehicle's own panel; its state is not read yet, so it is ghosted
+        // what pushing this zone's dial does on the vehicle's own panel: lit when reported on, ghosted when not read
         if (push != null) Box(
-            Modifier.padding(top = 14.dp).width(146.dp).height(44.dp).alpha(0.38f).clip(RoundedCornerShape(14.dp)).background(Card).border(1.dp, Color(0xFF232A34), RoundedCornerShape(14.dp)),
+            Modifier.padding(top = 14.dp).width(146.dp).height(44.dp).alpha(if (pushOn == null) 0.38f else 1f).clip(RoundedCornerShape(14.dp)).background(if (pushOn == true) Color(0xFF12305E) else Card)
+                .border(1.dp, if (pushOn == true) Accent else Color(0xFF232A34), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text(push, fontSize = 15.sp, color = Dim, maxLines = 1) }
+        ) { Text(push, fontSize = 15.sp, color = if (pushOn == true) Color.White else Dim, maxLines = 1) }
     }
 }
 
