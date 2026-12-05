@@ -51,6 +51,17 @@ object Climate {
         } else if (++missed >= 3) read = null
     }
 
+    /** The rear window defrost, from its own message (35D). Null when not heard. */
+    var rearDefrost by mutableStateOf<Boolean?>(null)
+    private var rearMissed = 0
+    fun heardRear(lines: List<String>) {
+        val now = ClimateBus.rearDefrost(ClimateBus.last(lines, 0x35D))
+        if (now == null) { if (++rearMissed >= 3) rearDefrost = null; return }
+        rearMissed = 0
+        val was = rearDefrost; rearDefrost = now
+        if (was != null && was != now) { hotUntil = android.os.SystemClock.elapsedRealtime() + 15_000; pop = ClimatePop(listOf(if (now) "Rear defrost on" else "Rear defrost off"), read?.let { ClimateBus.summary(it) { c -> Fmt.temp(c) + "°" } } ?: "", ++popSeq) }
+    }
+
     /** What just changed on the vehicle's own controls, for the pop-up shown away from the Climate page. Null when nothing is showing. */
     var pop by mutableStateOf<ClimatePop?>(null)
     private var popSeq = 0
@@ -97,6 +108,9 @@ object ClimateBus {
         }
         return null
     }
+
+    /** [d] is message 35D. On when both of its rear-defrost bits are set, off when both are clear. */
+    fun rearDefrost(d: IntArray?): Boolean? = d?.let { when (it[0] and 0x06) { 0x06 -> true; 0x00 -> false; else -> null } }
 
     private fun setC(f: Int): Float? = if (f in 60..90) (f - 32) / 1.8f else null
 

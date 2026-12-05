@@ -179,4 +179,10 @@ class PagesTest {
         assertEquals("Driver 60°  ·  Passenger 64°  ·  Fan 2  ·  face vents  ·  A/C off", ClimateBus.summary(manual, t))
         assertEquals("Climate is off", ClimateBus.summary(st("F2 00 00 24 00 00 00 00"), t))
     }
+
+    @Test fun rearDefrostAsRecordedOnTheArmada() {
+        assertEquals(false, ClimateBus.rearDefrost(hex("C1 03 00 00 00 00 00 00"))); assertEquals(false, ClimateBus.rearDefrost(hex("C0 03 00 00 00 00 00 00")))
+        assertEquals(true, ClimateBus.rearDefrost(hex("C7 03 00 00 00 00 00 00"))); assertEquals(true, ClimateBus.rearDefrost(hex("C6 03 00 00 00 00 00 00")))
+        assertNull(ClimateBus.rearDefrost(hex("C2 03 00 00 00 00 00 00"))); assertNull(ClimateBus.rearDefrost(null))
+    }
 }

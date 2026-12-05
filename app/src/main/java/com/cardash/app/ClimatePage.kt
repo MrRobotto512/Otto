@@ -235,7 +235,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
             // the buttons of the Armada's own panel; Auto and Dual are pushes of its two dials and sit under the temperatures
             Switch("A/C", c?.ac ?: body?.acOn)
             Switch("Front defrost", mode?.defrost)
-            Switch("Rear defrost", null)
+            Switch("Rear defrost", if (demo) null else Climate.rearDefrost)
             Switch("Recirculate", c?.recirc)
             Switch("Mode", null)
             Switch("Off", c?.off)
