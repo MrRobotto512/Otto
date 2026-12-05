@@ -19,6 +19,7 @@ import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -188,6 +189,30 @@ private fun RearRow(rearC: Float?) {
     }
 }
 
+/**
+ * A setting changed on the vehicle's own controls while another page is showing: what changed, large, over the rest of
+ * the settings, at the top of the screen for four seconds after the last change. Tapping it opens the Climate page.
+ */
+@Composable
+fun ClimatePopup(modifier: Modifier) {
+    val p = Climate.pop ?: return
+    androidx.compose.runtime.LaunchedEffect(p.seq) { delay(4000); if (Climate.pop?.seq == p.seq) Climate.pop = null }
+    if (Ui.overlay == Overlay.CLIMATE) return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.padding(top = 14.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape)
+            .clickable { Climate.pop = null; Ui.overlay = Overlay.CLIMATE }.padding(horizontal = 26.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Air, null, Modifier.size(40.dp), tint = Accent)
+        Spacer(Modifier.width(18.dp))
+        Column {
+            Text(p.what.take(2).joinToString("  ·  "), fontSize = 32.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+            if (p.rest.isNotEmpty()) Text(p.rest, fontSize = 16.sp, color = Dim, maxLines = 1)
+        }
+    }
+}
+
 /** Width over height of the dash drawing. */
 private const val DASH_ASPECT = 937f / 552f
 
@@ -211,7 +236,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
             Switch("A/C", c?.ac ?: body?.acOn)
             Switch("Front defrost", mode?.defrost)
             Switch("Rear defrost", null)
-            Switch("Recirculate", null)
+            Switch("Recirculate", c?.recirc)
             Switch("Mode", null)
             Switch("Off", c?.off)
         } else {

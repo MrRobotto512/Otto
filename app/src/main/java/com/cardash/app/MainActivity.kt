@@ -173,6 +173,7 @@ private fun Root() {
                     .background(androidx.compose.ui.graphics.Color(0xE6B25E00), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 6.dp),
             )
             VideoLayer()
+            ClimatePopup(Modifier.align(androidx.compose.ui.Alignment.TopCenter))
             if (!Health.open) OttoWarning()
             if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
         }

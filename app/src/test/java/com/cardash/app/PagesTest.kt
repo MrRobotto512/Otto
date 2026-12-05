@@ -130,7 +130,7 @@ class PagesTest {
         var c = ClimateBus.decode(hex("3C 3E 7F 80 3C 3D 00 49"), hex("59 84 09 E4 00 00 00 00"))!!
         assertEquals(60f, c.driverC!! * 1.8f + 32f, 0.01f); assertEquals(61f, c.passengerC!! * 1.8f + 32f, 0.01f)
         assertEquals(AirMode.FACE, c.mode); assertEquals(true, c.auto); assertEquals(true, c.ac); assertEquals(true, c.dual); assertEquals(false, c.off); assertEquals(true, c.fanOn)
-        assertNull(c.fan) // the scale of the fan value is not confirmed
+        assertEquals(5, c.fan); assertEquals(false, c.recirc)
         // each direction MODE stepped through, A/C off
         val seen = listOf("10" to AirMode.FEET_DEFROST, "04" to AirMode.FACE, "08" to AirMode.FACE_FEET, "0C" to AirMode.FEET, "34" to AirMode.DEFROST)
         for ((b, m) in seen) assertEquals(m, ClimateBus.decode(null, hex("42 $b 04 E4 00 00 00 00"))!!.mode)
@@ -138,6 +138,10 @@ class PagesTest {
         assertEquals(false, c.ac); assertEquals(false, c.auto); assertEquals(false, c.dual); assertNull(c.driverC)
         // windshield defrost: the A/C bits are half set, so A/C is not claimed either way
         assertNull(ClimateBus.decode(null, hex("72 34 04 24 00 00 00 00"))!!.ac)
+        // the seven fan steps as recorded, lowest to highest, and the recirculate button
+        for ((i, raw) in listOf("02", "04", "06", "08", "0A", "0C", "0E").withIndex()) assertEquals(i + 1, ClimateBus.decode(null, hex("42 04 $raw E4 00 00 00 00"))!!.fan)
+        assertEquals(true, ClimateBus.decode(null, hex("42 04 04 D2 00 00 00 02"))!!.recirc)
+        assertNull(ClimateBus.decode(null, hex("42 04 1F C0 00 00 00 00"))!!.let { it.fan ?: it.recirc })
         // off: nothing but "off" is claimed
         c = ClimateBus.decode(hex("3C 3E 7F 80 3C 3D 00 49"), hex("F2 00 00 24 00 00 00 02"))!!
         assertEquals(true, c.off); assertNull(c.mode); assertNull(c.ac); assertEquals(false, c.fanOn)
@@ -151,5 +155,28 @@ class PagesTest {
     @Test fun climateLinesArePickedOutOfWhatWasHeard() {
         val lines = listOf("54A 3C 3E 7F 80 45 45 00 49", "54B 59 84 07 24 00 00 00 02", "54B 59 84 07", "540 60 40 00 05 00 80 24 00", "54B 5A 04 04 E4 00 00 00 00", "junk")
         assertEquals(0x5A, ClimateBus.last(lines, 0x54B)!![0]); assertEquals(0x45, ClimateBus.last(lines, 0x54A)!![4]); assertNull(ClimateBus.last(lines, 0x625))
+    }
+
+    @Test fun climatePopupSaysOnlyWhatAPersonChanged() {
+        val t = { c: Float -> "${Math.round(c * 1.8f + 32f)}°" }
+        fun st(b: String, a: String = "3C 3E 7F 80 3C 40 00 49") = ClimateBus.decode(hex(a), hex(b))!!
+        val manual = st("42 04 04 E4 00 00 00 00")
+        assertEquals(emptyList<String>(), ClimateBus.changes(null, manual, t)) // first reading
+        assertEquals(emptyList<String>(), ClimateBus.changes(manual, manual, t))
+        assertEquals(listOf("Fan 3"), ClimateBus.changes(manual, st("42 04 06 E4 00 00 00 00"), t))
+        assertEquals(listOf("Air to feet"), ClimateBus.changes(manual, st("42 0C 04 E4 00 00 00 00"), t))
+        assertEquals(listOf("A/C on"), ClimateBus.changes(manual, st("5A 04 04 E4 00 00 00 00"), t))
+        assertEquals(listOf("Recirculate on"), ClimateBus.changes(manual, st("42 04 04 D2 00 00 00 00"), t))
+        assertEquals(listOf("Dual off"), ClimateBus.changes(manual, st("42 04 04 24 00 00 00 00"), t))
+        assertEquals(listOf("Driver 61°"), ClimateBus.changes(manual, st("42 04 04 E4 00 00 00 00", "3C 3E 7F 80 3D 40 00 49"), t))
+        assertEquals(listOf("Climate off"), ClimateBus.changes(manual, st("F2 00 00 24 00 00 00 00"), t))
+        assertEquals(listOf("Climate on"), ClimateBus.changes(st("F2 00 00 24 00 00 00 00"), manual, t))
+        // in Auto the fan and the vents move by themselves: no pop-up for those, but a temperature still counts
+        val auto = st("59 84 09 E4 00 00 00 00")
+        assertEquals(emptyList<String>(), ClimateBus.changes(auto, st("59 88 07 E4 00 00 00 00"), t))
+        assertEquals(listOf("Passenger 70°"), ClimateBus.changes(auto, st("59 84 07 E4 00 00 00 00", "3C 3E 7F 80 3C 46 00 49"), t))
+        assertEquals("Auto on", ClimateBus.changes(manual, auto, t).first())
+        assertEquals("Driver 60°  ·  Passenger 64°  ·  Fan 2  ·  face vents  ·  A/C off", ClimateBus.summary(manual, t))
+        assertEquals("Climate is off", ClimateBus.summary(st("F2 00 00 24 00 00 00 00"), t))
     }
 }

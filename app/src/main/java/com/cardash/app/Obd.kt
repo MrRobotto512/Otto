@@ -655,7 +655,7 @@ object Obd {
             if (bodyFails < 5 && cycle % 3 == 1) {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }
-            if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.watching) 3 else 12) == 2) climateGlance()
+            if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.eager) 3 else 6) == 2) climateGlance()
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)
             last = now

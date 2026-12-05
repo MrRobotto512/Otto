@@ -9,8 +9,11 @@ class ClimateState(
     val driverC: Float?, val passengerC: Float?, val rearC: Float?, val fan: Int?, val mode: AirMode? = null,
     /** The fan is running, when that is known apart from its speed. */
     val fanOn: Boolean? = null,
-    val ac: Boolean? = null, val auto: Boolean? = null, val dual: Boolean? = null, val off: Boolean? = null,
+    val ac: Boolean? = null, val auto: Boolean? = null, val dual: Boolean? = null, val off: Boolean? = null, val recirc: Boolean? = null,
 )
+
+/** One pop-up: what changed, the rest of the settings in a line, and a number that is new for every change. */
+class ClimatePop(val what: List<String>, val rest: String, val seq: Int)
 
 /** Where the front air is sent. [face], [feet] and [defrost] are the outlets that blow in that setting. */
 enum class AirMode(val label: String, val face: Boolean, val feet: Boolean, val defrost: Boolean) {
@@ -40,8 +43,20 @@ object Climate {
     /** Lines heard in one short listen. Old settings are dropped after three listens in a row with nothing heard. */
     fun heard(lines: List<String>) {
         val s = ClimateBus.decode(ClimateBus.last(lines, 0x54A), ClimateBus.last(lines, 0x54B))
-        if (s != null) { missed = 0; read = s } else if (++missed >= 3) read = null
+        if (s != null) {
+            missed = 0
+            val what = ClimateBus.changes(read, s) { Fmt.temp(it) + "°" }
+            read = s
+            if (what.isNotEmpty()) { hotUntil = android.os.SystemClock.elapsedRealtime() + 15_000; pop = ClimatePop(what, ClimateBus.summary(s) { Fmt.temp(it) + "°" }, ++popSeq) }
+        } else if (++missed >= 3) read = null
     }
+
+    /** What just changed on the vehicle's own controls, for the pop-up shown away from the Climate page. Null when nothing is showing. */
+    var pop by mutableStateOf<ClimatePop?>(null)
+    private var popSeq = 0
+    @Volatile private var hotUntil = 0L
+    /** Listen often while the page is open or a control was just touched. */
+    val eager get() = watching || android.os.SystemClock.elapsedRealtime() < hotUntil
 
     /** Progress of the read test that looks for the page of the climate module holding the settings. */
     var status by mutableStateOf<String?>(null)
@@ -96,13 +111,47 @@ object ClimateBus {
         val on = off == false
         return ClimateState(
             driverC = if (inF) setC(a!![4]) else null, passengerC = if (inF) setC(a!![5]) else null, rearC = null,
-            fan = null, // the raw value moves with the fan but its scale is not confirmed on this truck
+            // stepping the fan from lowest to highest gave 02 04 06 08 0A 0C 0E for the dash's 1 to 7 bars; the odd
+            // values the automatic setting uses fall between two bars and are shown as the higher one
+            fan = b?.let { if (on && it[2] in 1..0x0E) (it[2] + 1) / 2 else if (it[2] == 0 || !on) 0 else null },
             mode = if (on) mode else null,
             fanOn = b?.let { on && it[2] > 0 },
             ac = if (on) when (b!![0] and 0x18) { 0x18 -> true; 0x00 -> false; else -> null } else null,
             auto = if (on && mode != null) b!![1] and 0x80 != 0 else null,
             dual = if (on) when (b!![3] and 0xC0) { 0xC0 -> true; 0x00 -> false; else -> null } else null,
+            // 24 is what the truck reported in windshield defrost, which always takes outside air; the button switched it to 12
+            recirc = if (on) when (b!![3] and 0x3F) { 0x12 -> true; 0x24 -> false; else -> null } else null,
             off = off,
         )
     }
+
+    /**
+     * What a person changed between two readings, in words, for the pop-up. Only a value that was read both times and
+     * differs counts, so the first reading says nothing. While Auto is on, the fan, the air direction and the A/C
+     * move by themselves and are not reported.
+     */
+    fun changes(old: ClimateState?, new: ClimateState, temp: (Float) -> String): List<String> {
+        if (old == null) return emptyList()
+        if (old.off != null && new.off != null && old.off != new.off) return listOf(if (new.off) "Climate off" else "Climate on")
+        if (new.off == true) return emptyList()
+        val out = ArrayList<String>()
+        fun <T> diff(a: T?, b: T?, say: (T) -> String) { if (a != null && b != null && a != b) out += say(b) }
+        diff(old.driverC, new.driverC) { "Driver " + temp(it) }
+        diff(old.passengerC, new.passengerC) { "Passenger " + temp(it) }
+        diff(old.auto, new.auto) { if (it) "Auto on" else "Auto off" }
+        if (new.auto != true) {
+            diff(old.fan, new.fan) { "Fan $it" }
+            diff(old.mode, new.mode) { "Air to ${it.label}" }
+            diff(old.ac, new.ac) { if (it) "A/C on" else "A/C off" }
+        }
+        diff(old.dual, new.dual) { if (it) "Dual on" else "Dual off" }
+        diff(old.recirc, new.recirc) { if (it) "Recirculate on" else "Recirculate off" }
+        return out
+    }
+
+    /** The settings in one line, leaving out anything not read. */
+    fun summary(s: ClimateState, temp: (Float) -> String): String = if (s.off == true) "Climate is off" else listOfNotNull(
+        s.driverC?.let { "Driver " + temp(it) }, s.passengerC?.let { "Passenger " + temp(it) },
+        if (s.auto == true) "Auto" else s.fan?.let { "Fan $it" }, s.mode?.label, s.ac?.let { if (it) "A/C on" else "A/C off" },
+    ).joinToString("  ·  ")
 }
