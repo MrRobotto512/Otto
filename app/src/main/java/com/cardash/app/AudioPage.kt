@@ -62,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -190,14 +191,17 @@ fun AudioOverlay(onClose: () -> Unit) {
     }
     val bg by animateColorAsState(wash, tween(700), label = "wash")
     Surface(Modifier.fillMaxSize(), color = bg, contentColor = Color.White) {
-        Row(Modifier.padding(horizontal = 24.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        // one grid: a header across the page, then two columns that start and end on the same lines, 12dp between everything
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 10.dp, bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.offset(x = (-12).dp)) { RoundIcon(Icons.Filled.Close, "Close", onClick = onClose) }
+            Text("Audio", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(24.dp))
+            Text(note ?: "", Modifier.weight(1f), fontSize = 15.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.width(300.dp).fillMaxHeight()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundIcon(Icons.Filled.Close, "Close", onClick = onClose)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Audio", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Spacer(Modifier.height(10.dp))
                 // swipe the cover: to the left for the next song, to the right for the one before
                 var pull by remember { mutableStateOf(0f) }
                 val slide by androidx.compose.animation.core.animateFloatAsState(pull, label = "pull")
@@ -220,21 +224,22 @@ fun AudioOverlay(onClose: () -> Unit) {
                 }
                 // what is playing sits under its cover, so the right side is all buttons
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    LevelBars(Media.playing)
-                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Track info needs notification access", fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         (Media.artist ?: installed.firstOrNull { it.pkg == Media.pkg }?.name)?.let { Text(it, fontSize = 17.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
+                    Spacer(Modifier.width(12.dp))
+                    LevelBars(Media.playing)
                 }
                 Progress(Modifier)
             }
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // the same controls as the music card, large: no pause button while a song plays
                 Row(Modifier.fillMaxWidth().weight(1.3f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (Media.canThumb) Big(Icons.Filled.ThumbDown, "Thumbs down", tint = if (Media.thumbed == -1) Bad else Color.White) { Media.thumb(false) }
                     else Big(Icons.Filled.SkipPrevious, "Previous") { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS) }
-                    if (Media.canReplay) Big(Icons.Filled.Replay, "Restart song") { Media.replay() }
+                    // four across: when paused, Play stands where Restart was
+                    if (Media.canReplay && Media.playing) Big(Icons.Filled.Replay, "Restart song") { Media.replay() }
                     if (!Media.playing) Big(Icons.Filled.PlayArrow, "Play", strong = true) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
                     Big(Icons.Filled.SkipNext, "Next") { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) }
                     if (Media.canThumb) Big(Icons.Filled.ThumbUp, "Thumbs up", tint = if (Media.thumbed == 1) Good else Color.White) { Media.thumb(true) }
@@ -251,7 +256,7 @@ fun AudioOverlay(onClose: () -> Unit) {
                         val shape = RoundedCornerShape(18.dp)
                         Row(
                             Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) Color(0x40FFFFFF) else Glass).then(if (on) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
-                                .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 10.dp),
+                                .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Apps.all.firstOrNull { it.pkg == a.pkg }?.let { Image(it.icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))) }
@@ -263,9 +268,10 @@ fun AudioOverlay(onClose: () -> Unit) {
                         }
                     }
                 }
-                FavoriteRow(Modifier.fillMaxWidth().weight(1.25f), note, { note = it }) { removing = it }
-                VolumeRow(ctx, Modifier.fillMaxWidth().weight(1f))
+                FavoriteRow(Modifier.fillMaxWidth().weight(1.2f), { note = it }) { removing = it }
+                VolumeRow(ctx, Modifier.fillMaxWidth().weight(0.8f))
             }
+        }
         }
     }
     removing?.let { f ->
@@ -283,7 +289,7 @@ fun AudioOverlay(onClose: () -> Unit) {
 @Composable
 private fun RowScope.Big(icon: ImageVector, label: String, strong: Boolean = false, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(if (strong) Color(0x59FFFFFF) else Glass).clickable(onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (strong) Color(0x59FFFFFF) else Glass).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(46.dp), tint = tint) }
 }
@@ -292,7 +298,7 @@ private fun RowScope.Big(icon: ImageVector, label: String, strong: Boolean = fal
 @Composable
 private fun LevelBars(playing: Boolean) {
     val t = rememberInfiniteTransition(label = "bars")
-    Row(Modifier.height(40.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.height(30.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(520, 760, 430, 640).forEachIndexed { i, ms ->
             val f by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "bar$i")
             Box(Modifier.width(6.dp).fillMaxHeight(if (playing) f else 0.15f).clip(RoundedCornerShape(3.dp)).background(if (playing) Color.White else Color(0x55FFFFFF)))
@@ -319,12 +325,12 @@ private fun Progress(modifier: Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FavoriteRow(modifier: Modifier, note: String?, say: (String?) -> Unit, askRemove: (Favorites.Item) -> Unit) {
+private fun FavoriteRow(modifier: Modifier, say: (String?) -> Unit, askRemove: (Favorites.Item) -> Unit) {
     val scope = rememberCoroutineScope()
     val tiles = Favorites.tiles(Prefs.favorites, Prefs.recentPlays)
     Column(modifier) {
-        Text(note ?: if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, lineHeight = 16.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (n in 0 until Favorites.MAX) {
                 val t = tiles.getOrNull(n)
                 val shape = RoundedCornerShape(18.dp)
@@ -333,7 +339,7 @@ private fun FavoriteRow(modifier: Modifier, note: String?, say: (String?) -> Uni
                         .then(if (t == null) Modifier else Modifier.combinedClickable(
                             onClick = { say("Starting ${t.first.query}…"); scope.launch { say(Music.play(Favorites.app(t.first), t.first.query)) } },
                             onLongClick = { if (t.second) askRemove(t.first) },
-                        )).padding(horizontal = 12.dp),
+                        )).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (t != null) {
@@ -363,12 +369,12 @@ private fun VolumeRow(ctx: Context, modifier: Modifier) {
         Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, 0)
             .takeIf { it.resolveActivity(ctx.packageManager) != null }
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.clip(RoundedCornerShape(18.dp)).background(Glass).padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         // the speaker is also the mute button
         Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0); muted = am.isStreamMute(AudioManager.STREAM_MUSIC)
         }, contentAlignment = Alignment.Center) {
-            Icon(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", Modifier.size(34.dp), tint = if (muted) Color(0xFFFFB74D) else Color.White)
+            Icon(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", Modifier.size(30.dp), tint = if (muted) Color(0xFFFFB74D) else Color.White)
         }
         // one long strip, a segment per volume step: tap a spot or slide along it
         fun at(x: Float, w: Int) = set(kotlin.math.ceil(x / w.coerceAtLeast(1) * max).toInt())
@@ -376,7 +382,7 @@ private fun VolumeRow(ctx: Context, modifier: Modifier) {
             .pointerInput(max) { detectTapGestures { at(it.x, size.width) } }
             .pointerInput(max) { detectHorizontalDragGestures { change, _ -> at(change.position.x, size.width) } },
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (i in 1..max) Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(if (i <= step && !muted) Color.White else Color(0x33FFFFFF)))
+            for (i in 1..max) Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(5.dp)).background(if (i <= step && !muted) Color.White else Color(0x33FFFFFF)))
         }
         Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             // the tablet's own equalizer when it has one, else its sound settings
