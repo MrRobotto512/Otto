@@ -22,6 +22,8 @@ android {
         versionName = "0.2"
         // Kept out of source control: set tomtom.key in local.properties
         buildConfigField("String", "GEMINI_KEY", "\"${localProps.getProperty("gemini.key", "")}\"")
+        // YouTube Data API key for "play the ... video": set youtube.key in local.properties. Blank = saved channels only.
+        buildConfigField("String", "YOUTUBE_KEY", "\"${localProps.getProperty("youtube.key", "")}\"")
         buildConfigField("String", "TOMTOM_KEY", "\"${localProps.getProperty("tomtom.key", "")}\"")
     }
     compileOptions {

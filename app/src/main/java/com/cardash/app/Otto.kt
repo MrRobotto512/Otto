@@ -258,6 +258,8 @@ object OttoActions {
             put(fn("media_control", "Control whatever music or audio app is playing.", Triple("action", "string", "One of: play, pause, next, previous, volume_up, volume_down, thumbs_up, thumbs_down (rate the current song; Pandora and YouTube Music)")))
             put(fn("now_playing", "What track is playing right now."))
             put(fn("play_song", "Start music in a music app without leaving the dashboard: a specific song, artist, album, station or playlist the driver names, or just the app itself. Use this whenever they ask to play or hear something in particular, or to start or play Pandora, Amazon Music or YouTube Music. Repeat the result it returns: it says what is actually playing.", Triple("query", "string", "What to play, e.g. \"Hotel California by the Eagles\", \"Khalid\", \"90s rock playlist\". Empty to just start the app playing"), Triple("app", "string", "One of: pandora, amazon music, youtube music. Empty unless the driver named an app"), required = emptyList()))
+            put(fn("show_video", "Show a video in a window on the dashboard: a saved live channel (Fox 7 news) or a video found on YouTube. Use for \"show me ...\", \"watch ...\", \"put on ... news\" and \"play the ... video\". Not for music with no video asked for: that is play_song. Repeat what it returns.", Triple("query", "string", "What to show, as the driver said it, e.g. \"Fox 7 live news\" or \"All I Want for Christmas video\"")))
+            put(fn("video_window", "Change the video window that is showing.", Triple("action", "string", "One of: full (full screen), small (back to the pop-up), close")))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
             put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEMES.joinToString(", ") { THEME_NAMES[it] })))
             put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
@@ -286,6 +288,8 @@ object OttoActions {
         "now_playing" -> Media.title?.let { "Playing ${it}${Media.artist?.let { ar -> " by $ar" } ?: ""}${if (Media.playing) "" else " (paused)"}." } ?: "Nothing is playing."
         "play_song" -> playSong(a.optString("query"), a.optString("app"))
         "open_app" -> openApp(a.optString("name"))
+        "show_video" -> Video.show(a.optString("query"))
+        "video_window" -> Video.window(a.optString("action"))
         "set_dashboard_style" -> {
             val i = THEMES.firstOrNull { THEME_NAMES[it].equals(a.optString("style").trim(), ignoreCase = true) } ?: -1
             if (i < 0) "Unknown style. Available: ${THEMES.joinToString(", ") { THEME_NAMES[it] }}." else { Prefs.theme = i; Prefs.save(); Ui.overlay = Overlay.NONE; "Dashboard style is now ${THEME_NAMES[i]}." }
@@ -598,6 +602,14 @@ object LocalBrain {
         fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
 
         Deals.answer(t)?.let { return it }
+
+        // the video window
+        if (Video.now != null) {
+            if (has("full screen", "fullscreen", "make it big")) return OttoActions.run("video_window", arg("action", "full"))
+            if (has("make it small", "small window", "pop up", "shrink")) return OttoActions.run("video_window", arg("action", "small"))
+            if (has("close the video", "close video", "stop the video", "turn off the video", "close it")) return OttoActions.run("video_window", arg("action", "close"))
+        }
+        if (VideoRules.channel(t) != null || (has(" video") && has("play", "show", "watch")) || t.startsWith("watch ")) return OttoActions.run("show_video", arg("query", t))
         Deals.asked(t)?.let { return OttoActions.run("restaurant_deals", arg("restaurant", it)) }
 
         // fuel
