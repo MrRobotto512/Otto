@@ -67,10 +67,10 @@ object Cars {
             manualCodes = ARMADA_MANUAL_CODES.split(' ').toSet(),
         ),
         // 3.5 L V6 mounted crossways: bank 1 is the row of cylinders against the firewall. Paint colour not given yet.
-        Car("maxima", "2010 Nissan Maxima", "Color not set", Color(0xFF9AA1AB), Color(0xFF5E646D), tankGal = 20f, mpg = 22f, redline = 6600, rpmMax = 7000,
+        Car("maxima", "2010 Nissan Maxima", "Grey", Color(0xFF8A9099), Color(0xFF50555D), tankGal = 20f, mpg = 22f, redline = 6600, rpmMax = 7000,
             litres = 3.5f, bank1Side = "firewall side", bank2Side = "radiator side", shape = "sedan", rearClimate = false),
         // the QX56's successor: same body, 5.6 L V8 and 7-speed automatic. Paint colour not given yet.
-        Car("qx80", "2019 Infiniti QX80", "Color not set", Color(0xFF9AA1AB), Color(0xFF5E646D), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, shape = "qx56"),
+        Car("qx80", "2019 Infiniti QX80", "Mineral black", Color(0xFF2B2D33), Color(0xFF121317), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, shape = "qx56"),
     )
 
     val current: Car get() = list.firstOrNull { it.id == Prefs.car } ?: list[0]
