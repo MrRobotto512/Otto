@@ -102,14 +102,8 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val facts = ClimateRules.facts(body?.fanOn, body?.acOn, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
     val moving = ClimateRules.airMoving(body?.fanOn, c?.fan)
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
-        Column(Modifier.padding(horizontal = 28.dp, vertical = 14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.Close, "Close", onClick = onClose)
-                Spacer(Modifier.width(8.dp))
-                Text("Climate", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                facts[4].value?.let { Text("Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "", fontSize = 15.sp, color = Dim) }
-            }
+        Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
+            // no header: the dock closes the page, and the outside temperature sits at the end of the fan row
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ZoneSide("Driver", c?.driverC, Modifier.width(230.dp))
                 Box(Modifier.weight(1f).fillMaxHeight().padding(top = 2.dp), contentAlignment = Alignment.Center) {
@@ -131,6 +125,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
                     repeat(7) { i -> Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(if (i < lit) Accent else Color(0xFF1B2129))) }
                 }
                 Text(facts[1].value?.let { if (it.startsWith("Speed")) "Fan ${c?.fan}" else "Fan ${it.lowercase()}" } ?: "Fan —", fontSize = 15.sp, color = if (facts[1].value == null) Ghost else Color.White, modifier = Modifier.width(76.dp))
+                facts[4].value?.let { Text("Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "", fontSize = 15.sp, color = Dim, maxLines = 1) }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Switch("Auto", null)
