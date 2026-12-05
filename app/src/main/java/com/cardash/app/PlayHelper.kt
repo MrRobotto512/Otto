@@ -151,7 +151,25 @@ class PlayHelper : AccessibilityService() {
         if (root?.packageName == MESSENGER) walk(root, 0)
         if (!ending) { main.postDelayed({ shrinkCall(from) }, 400); return }
         android.util.Log.i("PlayHelper", "Messenger: call screen up after $waited ms (buttons: ${seen.distinct().take(12).joinToString("; ")}), going home")
-        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME); CallCover.hideSoon(1100) }, 500)
+        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME); CallCover.hideSoon(1100); main.postDelayed({ growCall(0) }, 1700) }, 500)
+    }
+
+    /**
+     * Messenger's call window opens small. This spreads two fingers on it, the same pinch a person would make, so it
+     * grows to the largest size Android allows. It is the only gesture the helper ever makes, and it is made once,
+     * on the call window, right after a call Otto placed.
+     */
+    private fun growCall(tries: Int) {
+        val pip = runCatching { windows.firstOrNull { it.isInPictureInPictureMode } }.getOrNull()
+        if (pip == null) { if (tries < 10) main.postDelayed({ growCall(tries + 1) }, 300) else android.util.Log.i("PlayHelper", "Messenger: no call window found to enlarge"); return }
+        val r = Rect(); pip.getBoundsInScreen(r)
+        val screen = (getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).currentWindowMetrics.bounds
+        val p = CallRules.pinch(r.left, r.top, r.right, r.bottom, screen.width(), screen.height())
+        fun stroke(x0: Float, y0: Float, x1: Float, y1: Float) =
+            android.accessibilityservice.GestureDescription.StrokeDescription(android.graphics.Path().apply { moveTo(x0, y0); lineTo(x1, y1) }, 0, 500)
+        val g = android.accessibilityservice.GestureDescription.Builder().addStroke(stroke(p[0], p[1], p[2], p[3])).addStroke(stroke(p[4], p[5], p[6], p[7])).build()
+        val sent = runCatching { dispatchGesture(g, null, null) }.getOrDefault(false)
+        android.util.Log.i("PlayHelper", "Messenger: call window ${r.width()}x${r.height()}, enlarge gesture sent=$sent")
     }
     private fun lookForCall() {
         if (callUntil == 0L) return

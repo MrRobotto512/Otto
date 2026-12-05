@@ -204,6 +204,11 @@ class PagesTest {
         assertNull(CallRules.wanted("call ben")); assertNull(CallRules.wanted("play the video")); assertNull(CallRules.wanted("video call"))
         assertTrue(CallRules.endsCall("End call")); assertTrue(CallRules.endsCall("Hang up")); assertTrue(CallRules.endsCall(" Leave "))
         assertFalse(CallRules.endsCall("Video call")); assertFalse(CallRules.endsCall("Audio call")); assertFalse(CallRules.endsCall("Send"))
+        // the call window as it opened on the tablet, bottom right of a 2560 by 1600 screen
+        val p = CallRules.pinch(2150, 865, 2518, 1519, 2560, 1600)
+        assertTrue(p[0] > 2150 && p[1] > 865 && p[4] < 2518 && p[5] < 1519) // both fingers start inside the window
+        assertTrue(p[2] < p[0] - 400 && p[3] < p[1] - 700) // one moves far up and left
+        assertTrue(p[6] >= p[4] && p[6] <= 2520f && p[7] >= p[5] && p[7] <= 1560f) // the other stays on the screen
         val back = CallRules.unpack(CallRules.pack(list) + "\nbroken\n|x\n")
         assertEquals(3, back.size); assertEquals("Ben Stone", back[2].name); assertEquals("c", back[2].id)
         assertEquals(CallRules.MAX, CallRules.unpack((1..9).joinToString("\n") { "P$it|$it" }).size)

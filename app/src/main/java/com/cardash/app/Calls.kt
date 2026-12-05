@@ -82,6 +82,22 @@ object CallRules {
     /** Whether a button's label is the one that ends a call, which is how the call screen is told from the conversation. */
     fun endsCall(label: String): Boolean = Regex("^(end|leave|hang up|end call|leave call|end video call|hang up call)$", RegexOption.IGNORE_CASE).matches(label.trim())
 
+    /**
+     * The two finger paths that enlarge the call window at ([l], [t])-([r], [b]) on a screen [w] by [h]: both start
+     * inside the window, a fifth of the way out from its middle, and move apart along its diagonal, each stopping
+     * 40 pixels short of the screen's edge. Returned as x0, y0, x1, y1 for one finger, then the other. A finger that
+     * has no room to move outward stays where it started.
+     */
+    fun pinch(l: Int, t: Int, r: Int, b: Int, w: Int, h: Int): FloatArray {
+        val cx = (l + r) / 2f; val cy = (t + b) / 2f; val dx = (r - l) * 0.2f; val dy = (b - t) * 0.2f
+        val ax = cx - dx; val ay = cy - dy; val bx = cx + dx; val by = cy + dy
+        val reach = 8f // how many times its start distance each finger tries to travel
+        return floatArrayOf(
+            ax, ay, minOf(ax, maxOf(40f, cx - dx * reach)), minOf(ay, maxOf(40f, cy - dy * reach)),
+            bx, by, maxOf(bx, minOf(w - 40f, cx + dx * reach)), maxOf(by, minOf(h - 40f, cy + dy * reach)),
+        )
+    }
+
     fun pack(list: List<Person>) = list.joinToString("\n") { it.name.replace("|", " ").replace("\n", " ") + "|" + it.id }
     fun unpack(text: String): List<Person> = text.split('\n').mapNotNull { l ->
         val name = l.substringBefore('|').trim(); val id = l.substringAfter('|', "").trim()

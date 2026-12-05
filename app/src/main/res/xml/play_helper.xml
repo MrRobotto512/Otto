@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Scoped to YouTube Music, Pandora and Messenger only: the helper cannot see or touch any other app. -->
+<!-- Scoped to YouTube Music, Pandora and Messenger only: the helper cannot see or touch any other app.
+     It can make one gesture: the pinch that enlarges Messenger's call window after a call Otto placed (PlayHelper.growCall). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagIncludeNotImportantViews|flagReportViewIds"
+    android:accessibilityFlags="flagIncludeNotImportantViews|flagReportViewIds|flagRetrieveInteractiveWindows"
+    android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/play_helper_description"
     android:notificationTimeout="250"
