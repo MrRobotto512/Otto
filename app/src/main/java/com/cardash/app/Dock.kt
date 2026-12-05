@@ -466,8 +466,8 @@ private fun ColumnScope.BusPage(ctx: Context) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (!Obd.live && !recording) "Connect the OBD adapter first (or turn on demo mode to try it)." else Can.status,
-                fontSize = 15.sp, lineHeight = 19.sp, color = if (capturing) Warn else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                if (!recording && Climate.testNote != null) Climate.testNote!! else if (!Obd.live && !recording) "Connect the OBD adapter first (or turn on demo mode to try it)." else Can.status,
+                fontSize = if (Climate.asking) 18.sp else 15.sp, lineHeight = if (Climate.asking) 22.sp else 19.sp, fontWeight = if (Climate.asking) FontWeight.SemiBold else FontWeight.Normal, color = if (capturing || Climate.asking) Warn else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (recording) Text("$tick readings  ·  ${Can.ids} sources" + if (Can.countdown > 0) "  ·  ${Can.countdown} s" else "", fontSize = 13.sp, color = Dim)
         }
@@ -476,30 +476,24 @@ private fun ColumnScope.BusPage(ctx: Context) {
                 Text(Tires.status ?: "Tire read test", fontSize = 14.sp, maxLines = 1)
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton({ Climate.probe() }, enabled = Obd.live && Obd.status != ObdStatus.DEMO && !recording && !Climate.busy && !Tires.busy, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
-                Text(Climate.status ?: "Climate read test", fontSize = 14.sp, maxLines = 1)
+            // the three climate tests: every page read (C11), listen only (C12), vent doors (C13)
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                val free = Obd.live && Obd.status != ObdStatus.DEMO && !recording && !Climate.busy && !Tires.busy
+                OutlinedButton({ menu = true }, enabled = free, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
+                    Text(if (Climate.busy) "Climate test running" else Climate.status ?: "Climate tests", fontSize = 14.sp, maxLines = 1)
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Read test: every page of the climate module", fontSize = 16.sp) }, { menu = false; Climate.probe() })
+                    DropdownMenuItem({ Text("Listen test: nothing is sent, about 25 seconds", fontSize = 16.sp) }, { menu = false; Climate.listen() })
+                    DropdownMenuItem({ Text("Vent door test: set each air direction when asked", fontSize = 16.sp) }, { menu = false; Climate.vents() })
+                }
             }
             Spacer(Modifier.width(8.dp))
         }
         if (canAsk) OutlinedButton({ Can.listenOnly = !Can.listenOnly }, enabled = !recording, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) {
             Text(if (Can.listenOnly) "Mode: listen only" else "Mode: ask modules", fontSize = 14.sp)
         }
-    }
-    // the two climate tests (checklist C12, C13): one only listens, the other only reads
-    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        val free = Obd.live && Obd.status != ObdStatus.DEMO && !recording && !Climate.busy && !Tires.busy
-        OutlinedButton({ Climate.listen() }, enabled = free, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Climate listen test", fontSize = 14.sp, maxLines = 1) }
-        Spacer(Modifier.width(8.dp))
-        if (Cars.current.id == "armada") {
-            OutlinedButton({ Climate.vents() }, enabled = free, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Vent door test", fontSize = 14.sp, maxLines = 1) }
-            Spacer(Modifier.width(8.dp))
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(
-            Climate.testNote ?: "Listen test: nothing is sent. Vent door test: read-only; set each air direction when it asks.",
-            Modifier.weight(1f), fontSize = if (Climate.asking) 18.sp else 14.sp, fontWeight = if (Climate.asking) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (Climate.asking) Warn else if (Climate.testNote != null) Color.White else Dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
     }
     // signals the app already reads from this vehicle's body computer without any recording: they are not "not tried"
     val body = Body.data

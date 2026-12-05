@@ -194,7 +194,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
     }
     Text(
         listOfNotNull(
-            if (demo) "Demo mode: made-up settings, stepping through each air direction." else null,
+            if (demo) "Demo: made-up settings, each air direction in turn." else null,
             "Ghosted: not reported yet.",
             "Display only: Otto does not change the climate.",
             Climate.status,
