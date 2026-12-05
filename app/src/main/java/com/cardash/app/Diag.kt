@@ -64,6 +64,12 @@ object Diag {
     /** While true the OBD loop reads fuel trims and oxygen sensors every cycle instead of now and then. */
     val fast get() = open || testRunning
     @Volatile private var testRunning = false
+    /** While true the OBD loop reads only engine speed and battery voltage, several times a second (battery and alternator tests). */
+    @Volatile var quick = false
+        private set
+    /** When the current test instruction went up, for the demo truck to act it out. */
+    @Volatile var testPhaseAt = 0L
+        private set
 
     private var file: File? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -219,15 +225,18 @@ object Diag {
     var testResult by mutableStateOf<TestResult?>(null)
     private var testJob: Job? = null
 
-    fun stopTest() { testJob?.cancel(); testJob = null; testRunning = false; testPhase = ""; testProgress = 0f }
+    fun stopTest() { testJob?.cancel(); testJob = null; testRunning = false; quick = false; testPhase = ""; testProgress = 0f }
 
     fun runTest(code: String, kind: TestKind) {
         stopTest()
         testFor = code; testResult = null
         testRunning = true
+        quick = kind == TestKind.BATTERY || kind == TestKind.ALTERNATOR
         testJob = scope.launch {
             try {
                 testResult = when (kind) {
+                    TestKind.BATTERY -> batteryTest().also { log(kind, it) }
+                    TestKind.ALTERNATOR -> alternatorTest().also { log(kind, it) }
                     TestKind.FUEL_TRIM -> fuelTrimTest(code)
                     TestKind.CATALYST -> catalystTest(code)
                     TestKind.MISFIRE -> misfireTest(code)
@@ -236,15 +245,56 @@ object Diag {
                     TestKind.O2_HEATER -> heaterTest(code)
                     TestKind.NETWORK -> networkTest(code)
                 }
-            } finally { testRunning = false; testPhase = ""; testProgress = 0f }
+            } finally { testRunning = false; quick = false; testPhase = ""; testProgress = 0f }
         }
+    }
+
+    /** A finished battery or alternator test goes in the Events list with its figures, so results can be compared over the months. */
+    private fun log(kind: TestKind, r: TestResult) {
+        runCatching { Health.note("test", kind.title, r.findings.joinToString(" · ") { "${it.label} ${it.value}" } + " | " + r.conclusion.substringBefore(". ") + ".") }
+    }
+
+    private fun mid(v: List<Float>): Float? = v.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+
+    private suspend fun batteryTest(): TestResult {
+        val rest = collect("Key on, engine off. Lights and fan off. Hold still.", 30) { (it.rpm ?: 0f) < 50f && it.voltage != null }
+        testPhase = "Start the engine now."; testPhaseAt = SystemClock.elapsedRealtime(); testProgress = 0f
+        var low: Float? = null
+        var running = 0
+        var last: VehicleData? = null
+        val t0 = SystemClock.elapsedRealtime()
+        // until the engine has plainly caught, or a minute has passed without a start
+        while (running < 6 && SystemClock.elapsedRealtime() - t0 < 60_000) {
+            if (!Obd.live) throw kotlinx.coroutines.CancellationException("disconnected")
+            val d = Obd.data
+            if (d !== last) {
+                d.voltage?.let { low = minOf(low ?: it, it) }
+                running = if ((d.rpm ?: 0f) > 400f) running + 1 else 0
+            }
+            last = d
+            testProgress = (SystemClock.elapsedRealtime() - t0) / 60_000f
+            delay(50)
+        }
+        val started = running >= 6
+        val after = if (started) collect("Engine running. Hold still.", 30) { (it.rpm ?: 0f) > 400f && it.voltage != null } else emptyList()
+        return Electrical.battery(Electrical.Battery(mid(rest.mapNotNull { it.voltage }), low.takeIf { started }, mid(after.mapNotNull { it.voltage }), Weather.tempC?.let { (it as Number).toFloat() }))
+    }
+
+    private suspend fun alternatorTest(): TestResult {
+        val atIdle = { d: VehicleData -> (d.rpm ?: 0f) in 450f..1100f && d.voltage != null }
+        val idle = collect("Engine at idle, in Park. Headlights, rear defrost and fan off.", 40, atIdle)
+        // the first readings after the switches go on are the voltage settling, so only the later ones count
+        val load = collect("Now switch on the headlights, rear defrost and the fan on high. Stay at idle.", 90, atIdle).takeLast(40)
+        val rev = collect("Loads still on: hold 2,000 rpm in Park.", 60) { (it.rpm ?: 0f) in 1700f..2600f && it.voltage != null }.takeLast(40)
+        val rv = rev.mapNotNull { it.voltage }
+        return Electrical.alternator(Electrical.Alternator(mid(idle.mapNotNull { it.voltage }), mid(load.mapNotNull { it.voltage }), mid(rv), if (rv.isEmpty()) null else rv.max() - rv.min()))
     }
 
     /** Waits for [want] samples that satisfy [ok], reporting progress. Samples are taken as the data changes. */
     private suspend fun collect(phase: String, want: Int, ok: (VehicleData) -> Boolean): List<VehicleData> {
         val out = ArrayList<VehicleData>()
         var last: VehicleData? = null
-        testPhase = phase; testProgress = 0f
+        testPhase = phase; testPhaseAt = SystemClock.elapsedRealtime(); testProgress = 0f
         while (out.size < want) {
             val d = Obd.data
             if (!Obd.live) throw kotlinx.coroutines.CancellationException("disconnected")
@@ -286,6 +336,7 @@ object Diag {
         val ob = if (i1 != null && i2 != null) (if (i1 * sign > i2 * sign) 1 else 2).let { "Bank $it (${bankSide(it)})" } else "One bank"
         // causes are listed in the guide in this order: 0 vacuum leak, 1 MAF, 2 fuel delivery, 3 bank-specific, 4 exhaust leak / sensor
         return when {
+            idleWorst < 8f && revWorst < 8f && code.startsWith("TEST:") -> TestResult(f, "Fuel mixture is in range on both banks, at idle and at 2,500 rpm. Nothing here points to a vacuum leak, a fuel-delivery fault or a misreading air-flow sensor.", emptyList())
             idleWorst < 8f && revWorst < 8f -> TestResult(f, "Trims are in range on both banks right now, so the $word condition is not present at this moment. Use the freeze frame to see the load and temperature it set at, and re-test under those conditions.", listOf(0, 2, 1, 3, 4))
             rich -> TestResult(f, "The computer is pulling fuel (${pct(-idleWorst)} at idle). Look for excess fuel or under-reported air: leaking injector, fuel pressure too high, purge valve stuck open, or a contaminated air-flow sensor.", listOf(2, 1, 3, 4, 0))
             oneBank && idleWorst - revWorst > 6f -> TestResult(f, "$ob only, and correction falls as revs rise: unmetered air on that bank. Smoke-test its intake runners and gasket.", listOf(0, 3, 4, 2, 1))

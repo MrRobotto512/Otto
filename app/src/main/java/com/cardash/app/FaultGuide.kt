@@ -7,6 +7,8 @@ enum class TestKind(val title: String, val blurb: String, /** can run for a code
     WARMUP("Warm-up test", "Compares coolant temperature with how long the engine has been running. A good thermostat has the engine past 70 °C within about ten minutes."),
     EVAP("EVAP test", "Reads the computer's last leak-test and purge-flow results with their limits, and checks whether conditions allow the monitor to run again."),
     O2_HEATER("Sensor heater test", "Reads the computer's own heater test for the sensor this code names, with its limits, and compares it with the same sensor on the other bank."),
+    BATTERY("Battery test", "Reads the battery at rest with the key on and the engine off, then the lowest voltage while you start the engine, then the voltage just after. A healthy battery rests at 12.4 V or more and holds about 9.6 V while cranking (less in the cold). Start with the engine off."),
+    ALTERNATOR("Alternator test", "Reads charging voltage at idle, then at idle with the headlights, rear defrost and fan on high, then at 2,000 rpm with them still on. These trucks lower the voltage on purpose at light load, so only the readings under load are judged. Engine running, in Park."),
     NETWORK("Network test", "Checks battery voltage, which modules answered the last scan and which ones logged a network code, to separate a past low-voltage event from a module that is offline.", true),
 }
 

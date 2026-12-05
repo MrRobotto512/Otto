@@ -142,6 +142,53 @@ oxygen sensor signal 0.1–0.9 V; battery running 12.5 V or more (marginal below
 module answering. All Generic except the computer's own pass/fail test results (heater and leak tests), which are
 reported exactly as the computer gives them.
 
+### 5b. Battery test and alternator test (Fault finder, Tests tab)
+
+Run by hand at any time; no fault code is needed. Both judge voltage only: neither measures current, so neither is a
+capacity test, and every verdict says so. Every verdict also says that the reading is taken at the diagnostic plug,
+which can sit a few tenths under the battery posts (problem 10), so a borderline result wants a meter. While either
+test runs the app reads only engine speed and voltage, several times a second, so a cranking dip of about a second
+is seen; the very first instant of the starter's draw is not. Each finished test is saved in the Events list with
+its figures. The rules are in `Electrical.kt`, which has no other job, and every row below is a test in
+`ElectricalTest.kt`. All limits are Generic +Replay: workshop practice, not either vehicle's manual.
+
+**Battery test.** Key on, engine off (30 readings); then "start the engine now" (lowest reading until the engine has
+run above 400 rpm for six readings, or one minute); then 30 readings running.
+
+| What is seen | Verdict |
+|---|---|
+| Rest under 12.2 V | Discharged. Not judged on its cranking: charge fully, rest an hour, test again |
+| Rest 12.2 to 12.4 V, cranking fine | Partly charged: run the alternator test |
+| Lowest while cranking at or above the limit | Pass |
+| Up to 0.6 V under the limit | Weak |
+| More than 0.6 V under the limit | Fails under load |
+| Just after starting, not 0.3 V above rest | Added note: run the alternator test |
+| Engine start not seen | Verdict on rest only, and says the load part did not run |
+
+The cranking limit follows the outside temperature when the weather is known: 9.6 V at 21 °C or warmer (and when not
+known), 9.4 V from 10 °C, 9.1 V from -1 °C, 8.9 V from -7 °C, 8.7 V from -12 °C, 8.5 V colder.
+
+**Alternator test.** At idle in Park with everything off (40 readings); at idle after switching on headlights, rear
+defrost and the fan on high (90 readings, the last 40 used); holding 2,000 rpm with them still on (60 readings, the
+last 40 used). The app cannot tell whether the loads were switched on, and says so.
+
+| What is seen | Verdict |
+|---|---|
+| Any reading over 15.6 V | Overcharging |
+| 2,000 rpm with loads under 12.6 V | Not charging |
+| 2,000 rpm with loads under 13.0 V | Not keeping up |
+| 2,000 rpm with loads under 13.5 V | Weak |
+| Any reading over 15.1 V | On the high side, not a failure |
+| 13.5 V or more at 2,000 rpm, under 12.6 V at idle with loads | Low output at idle |
+| 13.5 V or more at 2,000 rpm, 12.6 V or more at idle with loads | Pass |
+| Voltage moving more than 0.5 V while held at 2,000 rpm | Added note: slipping belt or failed diode |
+
+The figure at idle with the loads off is shown but never judged, because these trucks lower the voltage on purpose
+at light load. Switching the loads on is what makes the truck ask for full charging, which is why the test does it.
+
+**Also on the Tests tab, unchanged:** the fuel trim, warm-up and network tests, which could already be run from a
+code and can now be run without one.
+
 ### 5a. Misfire investigation (part of the Fault finder misfire test)
 
 The test cannot prove a cause. It ranks the likely groups from the evidence below, gives the reason for each, and

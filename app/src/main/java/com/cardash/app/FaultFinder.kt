@@ -46,6 +46,7 @@ fun FaultFinder(onClose: () -> Unit) {
     var snap by remember { mutableStateOf<Snapshot?>(null) }
     var page by remember { mutableIntStateOf(0) }
     var m06 by remember { mutableStateOf(false) }
+    var tests by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (Diag.scan == null && Obd.live) Diag.startScan() }
     DisposableEffect(Unit) { onDispose { Diag.stopTest() } }
@@ -79,10 +80,11 @@ fun FaultFinder(onClose: () -> Unit) {
                 Column(Modifier.weight(0.31f).fillMaxHeight().panel().padding(10.dp)) {
                     val faults = scan?.faults.orEmpty()
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06, Modifier.weight(1f)) { fault = null; snap = null; m06 = false }
+                        Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06 && !tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false }
                         val bad = Diag.mode06.count { !it.pass }
-                        Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; m06 = true }
+                        Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
                     }
+                    Tab("Tests", "Battery, alternator and more, no code needed", Icons.Filled.BatteryChargingFull, tests) { fault = null; snap = null; m06 = false; tests = true }
                     Label("CODES (${faults.size})")
                     val per = if (Diag.snapshots.isEmpty()) 3 else 2
                     val pages = (faults.size + per - 1) / per
@@ -92,7 +94,7 @@ fun FaultFinder(onClose: () -> Unit) {
                         faults.drop(pg * per).take(per).forEach { f ->
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (f == fault) Accent.copy(alpha = 0.28f) else Row0)
-                                    .clickable { fault = f; snap = null; m06 = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(f.code, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -109,7 +111,7 @@ fun FaultFinder(onClose: () -> Unit) {
                     if (Diag.snapshots.isNotEmpty()) {
                         Label("CAPTURED EVENTS (${Diag.snapshots.size})")
                         Diag.snapshots.take(2).forEach { s ->
-                            Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false }
+                            Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false; tests = false }
                         }
                     }
                 }
@@ -119,6 +121,7 @@ fun FaultFinder(onClose: () -> Unit) {
                     when {
                         f != null -> FaultDetail(f, scan) { confirmClear = true }
                         s != null -> SnapshotView(s)
+                        tests -> TestsView()
                         m06 -> Mode06View(scan != null)
                         else -> Overview(scan)
                     }
@@ -139,6 +142,62 @@ fun FaultFinder(onClose: () -> Unit) {
         },
         dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
     )
+}
+
+/** Tests that need no fault code, with what each one looks at. */
+private val STANDALONE = listOf(
+    TestKind.BATTERY to "Rest and cranking voltage", TestKind.ALTERNATOR to "Charging under load",
+    TestKind.FUEL_TRIM to "Mixture at idle and 2,500 rpm", TestKind.WARMUP to "Thermostat", TestKind.NETWORK to "Modules and voltage",
+)
+
+/** The tests that can be run at any time: pick one, follow the instruction on screen, read the verdict. */
+@Composable
+private fun TestsView() {
+    var kind by remember { mutableStateOf(TestKind.BATTERY) }
+    val key = "TEST:" + kind.name
+    val result = Diag.testResult.takeIf { Diag.testFor == key }
+    val busy = Diag.testPhase.isNotEmpty()
+    val running = busy && Diag.testFor == key
+    val d = Obd.data
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(0.36f).fillMaxHeight().panel().padding(10.dp)) {
+            Text("TESTS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
+            STANDALONE.forEach { (k, sub) ->
+                val icon = when (k) { TestKind.BATTERY -> Icons.Filled.BatteryChargingFull; TestKind.ALTERNATOR -> Icons.Filled.Bolt; TestKind.FUEL_TRIM -> Icons.Filled.LocalGasStation; TestKind.WARMUP -> Icons.Filled.Thermostat; else -> Icons.Filled.Hub }
+                Tab(k.title, sub, icon, k == kind) { if (!busy) kind = k }
+            }
+        }
+        Column(Modifier.weight(0.64f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (running) OutlinedButton({ Diag.stopTest() }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("Stop", fontSize = 15.sp) }
+                else Button({ Diag.runTest(key, kind) }, enabled = Obd.live && !busy, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) { Text(if (result != null) "Run again" else "Run test", fontSize = 15.sp) }
+            }
+            when {
+                running -> {
+                    Text(Diag.testPhase, fontSize = 22.sp, fontWeight = FontWeight.Medium, lineHeight = 27.sp, modifier = Modifier.padding(top = 10.dp, bottom = 10.dp))
+                    LinearProgressIndicator(progress = { Diag.testProgress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
+                    Text("Readings are only taken while the truck is doing what is asked.", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
+                    KV("Battery now", d.voltage?.let { String.format(Locale.US, "%.1f V", it) } ?: "—")
+                    KV("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
+                }
+                result != null -> {
+                    Spacer(Modifier.height(6.dp))
+                    result.findings.forEach { KV(it.label, it.value, levelColor(it.level), it.spec) }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        result.conclusion, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFFFFE2B0),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A2A12)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+                else -> {
+                    Text(kind.blurb, fontSize = 15.sp, color = Color(0xFFD5DAE1), lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                    if (!Obd.live) Text("Connect the adapter first (or turn on demo mode to try it).", fontSize = 14.sp, color = Warn)
+                    else if (Obd.status == ObdStatus.DEMO) Text("Demo mode: the readings will be made up.", fontSize = 14.sp, color = Warn)
+                }
+            }
+        }
+    }
 }
 
 @Composable
