@@ -33,6 +33,15 @@ object Climate {
     fun probe() { if (Obd.live && Obd.status != ObdStatus.DEMO && !busy) { busy = true; status = "Climate read…"; Obd.requestClimateSweep() } }
     fun done(text: String) { status = text; busy = false }
 
+    /** Progress and result of the listen test and the vent door test (checklist C12, C13). */
+    var testNote by mutableStateOf<String?>(null)
+    /** True while the vent door test is asking for an air direction, so the page can make the request stand out. */
+    var asking by mutableStateOf(false)
+    private fun free() = Obd.live && Obd.status != ObdStatus.DEMO && !busy
+    fun listen() { if (free()) { busy = true; testNote = "Climate listen: starting…"; Obd.requestClimateListen() } }
+    fun vents() { if (free()) { busy = true; testNote = "Vent door test: starting…"; Obd.requestVentDoors() } }
+    fun testDone(text: String) { testNote = text; asking = false; busy = false }
+
     private val DEMO = ClimateState(22.2f, 21.1f, 21.1f, 3)
 
     fun shown(): ClimateState? = if (Obd.status == ObdStatus.DEMO) DEMO else read

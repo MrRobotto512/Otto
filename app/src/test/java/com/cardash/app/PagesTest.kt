@@ -91,4 +91,26 @@ class PagesTest {
         assertTrue(AirMode.FEET_DEFROST.feet && AirMode.FEET_DEFROST.defrost && !AirMode.FEET_DEFROST.face)
         assertEquals(AirMode.FACE, ClimateRules.demoMode(5))
     }
+
+    @Test fun climateListenReadsMonitorLines() {
+        assertEquals(0x54A, ClimateTests.frameId("54A 3C 3E 7F 80 48 48 00 5A"))
+        assertNull(ClimateTests.frameId("BUFFER FULL"))
+        assertNull(ClimateTests.frameId("54A"))
+        assertNull(ClimateTests.frameId("SEARCHING..."))
+        assertTrue(ClimateTests.listenSummary(mapOf(0x54A to 12, 0x54B to 12), 40).contains("found 54A 54B (settings are broadcast)"))
+        assertTrue(ClimateTests.listenSummary(mapOf(0x35D to 3), 40).endsWith("found 35D"))
+        assertTrue(ClimateTests.listenSummary(emptyMap(), 40).contains("none of the climate messages among 40"))
+        assertTrue(ClimateTests.listenSummary(emptyMap(), 0).contains("proves nothing"))
+    }
+
+    @Test fun ventDoorTestReadsThePage() {
+        val p = ClimateTests.page("015\r0: 61 02 00 00 B0 80\r1: 10 12 78 5A 00 00 00\r2: 33 80 80 80 CC 00 00\r")
+        assertEquals(0x61, p!![0])
+        assertEquals(0x33, p[ClimateTests.MODE_BYTE])
+        assertEquals(0xCC, p[ClimateTests.DEFROST_BYTE])
+        assertNull(ClimateTests.page("NO DATA"))
+        assertNull(ClimateTests.settled(listOf(1, 2, 3)))
+        assertEquals(51, ClimateTests.settled(listOf(200, 150, 90, 52, 51, 51, 50, 51)))
+        assertEquals("mode door 1.0 — V", ClimateTests.doorSummary(listOf(List(6) { 51 }, emptyList())))
+    }
 }

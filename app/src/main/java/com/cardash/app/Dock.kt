@@ -485,6 +485,22 @@ private fun ColumnScope.BusPage(ctx: Context) {
             Text(if (Can.listenOnly) "Mode: listen only" else "Mode: ask modules", fontSize = 14.sp)
         }
     }
+    // the two climate tests (checklist C12, C13): one only listens, the other only reads
+    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val free = Obd.live && Obd.status != ObdStatus.DEMO && !recording && !Climate.busy && !Tires.busy
+        OutlinedButton({ Climate.listen() }, enabled = free, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Climate listen test", fontSize = 14.sp, maxLines = 1) }
+        Spacer(Modifier.width(8.dp))
+        if (Cars.current.id == "armada") {
+            OutlinedButton({ Climate.vents() }, enabled = free, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Vent door test", fontSize = 14.sp, maxLines = 1) }
+            Spacer(Modifier.width(8.dp))
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(
+            Climate.testNote ?: "Listen test: nothing is sent. Vent door test: read-only; set each air direction when it asks.",
+            Modifier.weight(1f), fontSize = if (Climate.asking) 18.sp else 14.sp, fontWeight = if (Climate.asking) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (Climate.asking) Warn else if (Climate.testNote != null) Color.White else Dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
     // signals the app already reads from this vehicle's body computer without any recording: they are not "not tried"
     val body = Body.data
     val builtIn: Map<String, Boolean?> = if (Cars.current.id == "armada") mapOf(

@@ -214,6 +214,8 @@ object Obd {
     fun requestTransProbe() { pending += "TPROBE" }
     fun requestBodySweep() { pending += "BSWEEP" }
     fun requestClimateSweep() { pending += "CSWEEP" }
+    fun requestClimateListen() { pending += "CLISTEN" }
+    fun requestVentDoors() { pending += "VDOORS" }
 
     private suspend fun run(ctx: Context) {
         var misses = 0
@@ -405,6 +407,102 @@ object Obd {
             val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
             return if (saved) "Climate read: $hits pages saved" else "Climate read: $hits pages, not saved"
         }
+        fun stamp() = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+        /** Listens to the network for [ms] and returns the lines heard. Nothing is transmitted. */
+        fun monitor(ms: Long): List<String> {
+            val i = inp ?: throw IOException("Not connected")
+            val o = out ?: throw IOException("Not connected")
+            val lines = ArrayList<String>(); val sb = StringBuilder()
+            while (i.available() > 0) i.read()
+            o.write("ATMA\r".toByteArray()); o.flush()
+            val end = SystemClock.elapsedRealtime() + ms
+            try {
+                while (SystemClock.elapsedRealtime() < end) {
+                    if (i.available() > 0) {
+                        val b = i.read()
+                        if (b < 0) throw IOException("Adapter disconnected")
+                        when (val ch = b.toChar()) {
+                            '\r', '\n' -> { if (sb.isNotEmpty()) { if (lines.size < 4000) lines += sb.toString(); sb.clear() } }
+                            // the adapter dropped out of monitoring (usually its buffer filled): start it again
+                            '>' -> { sb.clear(); o.write("ATMA\r".toByteArray()); o.flush() }
+                            else -> sb.append(ch)
+                        }
+                    } else Thread.sleep(2)
+                }
+            } finally {
+                // any character ends monitoring
+                o.write("\r".toByteArray()); o.flush()
+                val stop = SystemClock.elapsedRealtime() + 1500
+                while (SystemClock.elapsedRealtime() < stop) { if (i.available() > 0) { if (i.read() == '>'.code) break } else Thread.sleep(5) }
+            }
+            return lines
+        }
+        /**
+         * Listen test (checklist C12): hears whether the climate computer broadcasts its settings and whether a head
+         * unit sends button presses, by listening for six message ids, then for anything at all so that hearing none
+         * of them means something. Listen-only: the adapter transmits nothing. Every line heard is saved to a file.
+         */
+        fun climateListen(): String {
+            val sb = StringBuilder("Climate listen test, ${Cars.current.name}. Nothing was sent.\n")
+            val counts = HashMap<Int, Int>()
+            for (c in listOf("ATH1", "ATS1", "ATD0", "ATCAF0")) cmd(c)
+            fun pass(title: String, filter: String, mask: String, ms: Long): List<String> {
+                cmd("ATCF$filter"); cmd("ATCM$mask")
+                val l = monitor(ms)
+                sb.append("-- ").append(title).append(": ").append(l.size).append(" lines\n")
+                l.take(600).forEach { sb.append(it).append('\n') }
+                return l
+            }
+            Climate.testNote = "Listening… change the driver temperature one step now"
+            val heard = pass("540 to 54F", "540", "7F0", 14000) + pass("35D", "35D", "7FF", 3000) + pass("625", "625", "7FF", 3000)
+            for (l in heard) ClimateTests.frameId(l)?.let { if (it in ClimateTests.LISTEN_IDS) counts[it] = (counts[it] ?: 0) + 1 }
+            Climate.testNote = "Listening to everything for a moment…"
+            val all = pass("everything", "000", "000", 3000).mapNotNull { ClimateTests.frameId(it) }.toSet()
+            val result = ClimateTests.listenSummary(counts, all.size)
+            sb.append(result).append("\nKinds heard in the last pass: ").append(all.sorted().joinToString(" ") { String.format("%03X", it) }).append('\n')
+            val f = Can.logDir?.let { File(it, "${Cars.current.id}-climate-listen-${stamp()}.txt") }
+            val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
+            return result + if (saved) "" else " (not saved)"
+        }
+        /**
+         * Vent door test (checklist C13): names each air direction in turn and, while the driver sets it, reads the
+         * climate page the recorder already reads (21 02), which carries the mode-door and defrost-door positions.
+         * Read-only: nothing is written to the module. Every reading is saved to a file.
+         */
+        fun ventDoors(): String {
+            val sb = StringBuilder("ms,step,reply\n")
+            val t0 = SystemClock.elapsedRealtime()
+            val mode = ArrayList<List<Int>>(); val defrost = ArrayList<List<Int>>()
+            var n = 0
+            module("744", "764") {
+                var opened = false
+                for ((k, step) in ClimateTests.STEPS.withIndex()) {
+                    val m = ArrayList<Int>(); val d = ArrayList<Int>()
+                    val end = SystemClock.elapsedRealtime() + 12000
+                    Climate.asking = true
+                    while (SystemClock.elapsedRealtime() < end) {
+                        Climate.testNote = "Set the air to ${step.label.uppercase()} now  ·  ${(end - SystemClock.elapsedRealtime()) / 1000 + 1} s  ·  step ${k + 1} of ${ClimateTests.STEPS.size}"
+                        val r = cmd("2102", 1500)
+                        var p = ClimateTests.page(r)
+                        // the module answers its pages only once its diagnostic session is open, as the recorder does
+                        if (p == null && !opened) { cmd(Body.SESSION); opened = true; p = ClimateTests.page(cmd("2102", 1500)) }
+                        if (p != null && p.size > ClimateTests.DEFROST_BYTE) {
+                            m += p[ClimateTests.MODE_BYTE]; d += p[ClimateTests.DEFROST_BYTE]; n++
+                            sb.append(SystemClock.elapsedRealtime() - t0).append(',').append(step.name).append(',').append(p.joinToString("") { String.format("%02X", it) }).append('\n')
+                        }
+                        Thread.sleep(150)
+                    }
+                    mode += m; defrost += d
+                }
+            }
+            Climate.asking = false
+            if (n == 0) return "Vent door test: the climate module did not answer"
+            val result = ClimateTests.doorSummary(mode)
+            sb.append("# ").append(result).append("\n# defrost door ").append(ClimateTests.doorSummary(defrost).removePrefix("mode door ")).append('\n')
+            val f = Can.logDir?.let { File(it, "armada-ventdoors-${stamp()}.csv") }
+            val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
+            return "Vent doors: $n readings" + (if (saved) " saved, " else " not saved, ") + result
+        }
         /** Monitor test results (mode 06), asked of the engine computer directly so no other module's answer mixes in. */
         fun readMode06(): List<M06> {
             if (pn != '6') return emptyList()
@@ -477,6 +575,12 @@ object Obd {
                 "M06" -> Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
                 "BSWEEP" -> Tires.done(runCatching { bodySweep() }.getOrElse { "The read test stopped: ${it.message}" })
                 "CSWEEP" -> Climate.done(runCatching { climateSweep() }.getOrElse { "Climate read stopped: ${it.message}" })
+                "VDOORS" -> Climate.testDone(runCatching { ventDoors() }.getOrElse { "Vent door test stopped: ${it.message}" })
+                "CLISTEN" -> {
+                    Climate.testDone(runCatching { climateListen() }.getOrElse { "Climate listen stopped: ${it.message}" })
+                    // the adapter was left set up for listening: start the link again from scratch
+                    throw IOException("Reconnecting after the listen test")
+                }
                 "TPROBE" -> {
                     Trans.probeDone(transProbe())
                     // the adapter is now set up for the other diagnostic line: start the link again from scratch
