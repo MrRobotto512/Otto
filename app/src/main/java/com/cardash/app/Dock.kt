@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-enum class Overlay { NONE, APPS, VEHICLE, SETTINGS }
+enum class Overlay { NONE, APPS, VEHICLE, SETTINGS, CLIMATE, AUDIO }
 
 /** Bottom bar: screens, pinned apps, media and volume. */
 @Composable
@@ -66,16 +66,18 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
         DockButton(Icons.Filled.Map, "Map", overlay == Overlay.NONE, accent) { onOverlay(Overlay.NONE) }
         DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS, accent) { toggle(Overlay.APPS) }
         DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE, accent) { toggle(Overlay.VEHICLE) }
+        DockButton(Icons.Filled.AcUnit, "Climate", overlay == Overlay.CLIMATE, accent) { toggle(Overlay.CLIMATE) }
+        DockButton(Icons.Filled.LibraryMusic, "Audio", overlay == Overlay.AUDIO, accent) { toggle(Overlay.AUDIO) }
         DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS, accent) { toggle(Overlay.SETTINGS) }
 
         Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
 
         val pinned = Prefs.pinned.mapNotNull { p -> Apps.all.firstOrNull { it.pkg == p } }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             pinned.forEach { app ->
                 Image(
                     app.icon, app.label,
-                    Modifier.size(52.dp).clip(RoundedCornerShape(13.dp)).clickable { Apps.launch(ctx, app.pkg) },
+                    Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).clickable { Apps.launch(ctx, app.pkg) },
                     // Toned down so a row of bright app logos does not outshine the instruments.
                     alpha = 0.82f,
                     colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.3f) }),
@@ -89,7 +91,7 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
 @Composable
 private fun DockButton(icon: ImageVector, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Column(
-        Modifier.width(70.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        Modifier.width(61.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, label, Modifier.size(30.dp), tint = if (selected) accent else Color(0xFFD5DAE1))
@@ -140,7 +142,7 @@ private fun MediaWidget() {
 }
 
 @Composable
-private fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

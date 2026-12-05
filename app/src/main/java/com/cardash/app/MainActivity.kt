@@ -162,6 +162,8 @@ private fun Root() {
             Arrive(overlay == Overlay.APPS) { AppsOverlay { overlay = Overlay.NONE } }
             Arrive(overlay == Overlay.VEHICLE) { VehicleOverlay { overlay = Overlay.NONE } }
             Arrive(overlay == Overlay.SETTINGS) { SettingsOverlay { overlay = Overlay.NONE } }
+            Arrive(overlay == Overlay.CLIMATE) { ClimateOverlay { overlay = Overlay.NONE } }
+            Arrive(overlay == Overlay.AUDIO) { AudioOverlay { overlay = Overlay.NONE } }
             MomentLayer(Modifier.align(androidx.compose.ui.Alignment.Center))
             ResumeOffer(Modifier.align(androidx.compose.ui.Alignment.Center))
             // a demo drive says so for as long as it lasts: the position on the map is made up

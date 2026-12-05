@@ -262,7 +262,7 @@ object OttoActions {
             put(fn("video_window", "Change the video window that is showing.", Triple("action", "string", "One of: full (full screen), small (back to the pop-up), close")))
             put(fn("open_app", "Open an installed app by name (Spotify, YouTube Music, Waze, Phone...).", Triple("name", "string", "App name")))
             put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEMES.joinToString(", ") { THEME_NAMES[it] })))
-            put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings")))
+            put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings, climate, audio")))
             put(fn("vehicle_status", "Live readings from the car (speed, rpm, coolant, fuel, battery, boost...) and the health check. Use for any question about the car's condition."))
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
@@ -296,6 +296,8 @@ object OttoActions {
         }
         "show_screen" -> when (a.optString("screen").lowercase()) {
             "vehicle" -> { Ui.overlay = Overlay.VEHICLE; "Showing the vehicle screen." }
+            "climate" -> { Ui.overlay = Overlay.CLIMATE; "Showing climate." }
+            "audio", "music" -> { Ui.overlay = Overlay.AUDIO; "Showing audio." }
             "apps" -> { Ui.overlay = Overlay.APPS; "Showing apps." }
             "settings" -> { Ui.overlay = Overlay.SETTINGS; "Showing settings." }
             else -> { Ui.overlay = Overlay.NONE; "Showing the map." }
@@ -648,6 +650,8 @@ object LocalBrain {
         THEMES.map { THEME_NAMES[it] }.firstOrNull { has("${it.lowercase()} style", "${it.lowercase()} theme", "${it.lowercase()} layout", "${it.lowercase()} mode", "switch to ${it.lowercase()}") }
             ?.let { return OttoActions.run("set_dashboard_style", arg("style", it)) }
         if (has("show the map", "show map", "back to the map", "go home", "close that")) return OttoActions.run("show_screen", arg("screen", "map"))
+        if (has("show climate", "show the climate", "climate page", "climate screen")) return OttoActions.run("show_screen", arg("screen", "climate"))
+        if (has("show audio", "show the audio", "audio page", "audio screen", "music page", "music screen")) return OttoActions.run("show_screen", arg("screen", "audio"))
         if (has("show settings", "open settings")) return OttoActions.run("show_screen", arg("screen", "settings"))
         if (has("show apps", "show my apps", "app drawer")) return OttoActions.run("show_screen", arg("screen", "apps"))
         if (has("trouble code", "fault code", "check engine", "scan", "diagnos")) return OttoActions.run("scan_trouble_codes", NONE)
