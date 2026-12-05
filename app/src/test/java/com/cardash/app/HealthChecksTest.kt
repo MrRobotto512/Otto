@@ -203,6 +203,13 @@ class HealthChecksTest {
         // each vehicle is costed at the grade it takes
         assertEquals(true, Cars.list.first { it.id == "armada" }.premium)
         assertEquals(true, Cars.list.first { it.id == "qx56" }.premium)
+        // four vehicles, each with its own name to match a decoded VIN against
+        assertEquals(4, Cars.list.map { it.id }.toSet().size)
+        assertEquals(4, Cars.list.map { it.name.substringAfterLast(' ').lowercase() }.toSet().size)
+        val maxima = Cars.list.first { it.id == "maxima" }
+        assertEquals(3.5f, maxima.litres); assertEquals("firewall side", maxima.bank1Side); assertEquals(false, maxima.rearClimate)
+        assertEquals(null, Trans.box(maxima))
+        assertEquals(7, Trans.box(Cars.list.first { it.id == "qx80" })!!.ratios.size)
         // premium unless the driver has said regular is in the tank
         assertEquals(true, Fuel.premiumFor(takesPremium = true, other = false))
         assertEquals(false, Fuel.premiumFor(takesPremium = true, other = true))

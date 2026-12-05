@@ -348,13 +348,17 @@ request is not known yet.
 
 ## 8. Per-vehicle status
 
-| | 2009 Armada | 2012 QX56 | Next vehicle |
-|---|---|---|---|
-| Drives recorded | 3 (1 in full) | 0 | 0 |
-| Limits from its own service manual | None | None | None |
-| Gear table for transmission checks | Yes, top gear measured | To confirm | Needs entering |
-| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. parking lights, fog lights. Not found: hood, reverse (neither is reported by this computer) | Not checked | Not checked |
-| Checks proven on the vehicle | Flare (half), top gear (half), doors (half) | None | None |
+| | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |
+|---|---|---|---|---|
+| Drives recorded | 3 (1 in full) | 0 | 0 | 0 |
+| Limits from its own service manual | None | None | None | None |
+| Gear table for transmission checks | Yes, top gear measured | To confirm | The QX56's table (same 7-speed), to confirm | None: it has a CVT, so the gear, flare and lock-up checks are off |
+| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. parking lights, fog lights. Not found: hood, reverse (neither is reported by this computer) | Not checked | Not checked | Not checked |
+| Checks proven on the vehicle | Flare (half), top gear (half), doors (half) | None | None | None |
+
+The 2019 QX80 and 2010 Maxima were added on 2026-12-04 from published figures only (tank, engine size, redline,
+typical mpg); neither has been connected. Every limit on them is the generic one. The Maxima's engine sits crossways,
+so its banks are named firewall side (bank 1) and radiator side (bank 2), and it has no rear climate zone.
 
 Adding a vehicle should mean filling in one sheet: its limits with a source for each, its gear table, and which body
 signals are decoded. Until a line is filled in, that check stays at level 0 for that vehicle.

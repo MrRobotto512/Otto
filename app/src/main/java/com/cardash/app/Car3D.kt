@@ -53,7 +53,16 @@ private class St(val x: Float, val belt: Float, val top: Float, val wTop: Float)
 
 private class Spec(val halfWidth: Float, val stations: List<St>, val pillars: List<Float>, val axles: List<Float>, val wheelR: Float)
 
-private fun specFor(id: String): Spec = if (id == "armada") Spec(
+private fun specFor(id: String): Spec = if (id == "sedan") Spec(
+    // a low four-door saloon with a separate boot, sized as the 2010 Maxima
+    halfWidth = 0.93f,
+    stations = listOf(
+        St(-2.42f, 0.78f, 0.84f, 0.80f), St(-2.25f, 0.98f, 1.04f, 0.84f), St(-1.55f, 1.00f, 1.06f, 0.84f),
+        St(-0.95f, 0.98f, 1.42f, 0.72f), St(-0.20f, 0.97f, 1.47f, 0.74f), St(0.45f, 0.95f, 1.40f, 0.72f),
+        St(1.15f, 0.92f, 0.98f, 0.84f), St(2.00f, 0.84f, 0.90f, 0.84f), St(2.30f, 0.74f, 0.80f, 0.78f), St(2.42f, 0.60f, 0.66f, 0.70f),
+    ),
+    pillars = listOf(-0.85f, -0.15f, 0.40f), axles = listOf(-1.42f, 1.36f), wheelR = 0.34f,
+) else if (id == "armada") Spec(
     // 2009 Nissan Armada: upright and square, with the roof stepping up over the rear doors
     halfWidth = 1.00f,
     stations = listOf(
@@ -86,7 +95,7 @@ private fun ring(s: St, hw: Float): List<V> {
 private fun mirror(v: V) = V(v.x, v.y, -v.z)
 
 private fun buildMesh(car: Car): List<Face> {
-    val spec = specFor(car.id)
+    val spec = specFor(car.shape)
     val hw = spec.halfWidth
     val glass = Color(0xFF141920)
     val trim = Color(0xFF1B1E23)

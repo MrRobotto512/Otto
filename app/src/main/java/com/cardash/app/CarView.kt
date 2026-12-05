@@ -152,10 +152,10 @@ private fun ColumnScope.ClimateCard(car: Car, line: String, muted: Boolean) {
         Row(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Zone("Driver", c?.driverC, null)
             Zone("Passenger", c?.passengerC, null)
-            Zone("Rear", c?.rearC, Climate.rearNote(car.id))
+            if (car.rearClimate) Zone("Rear", c?.rearC, Climate.rearNote(car.id))
         }
         Text(
-            when { demo -> "Demo mode: made-up settings"; c == null -> "Set temperatures are not read from this truck yet"; else -> "Set temperatures, as the truck reports them" },
+            when { demo -> "Demo mode: made-up settings"; c == null -> "Set temperatures are not read from this vehicle yet"; else -> "Set temperatures, as the vehicle reports them" },
             fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
         )
     }

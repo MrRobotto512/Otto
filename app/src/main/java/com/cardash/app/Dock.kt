@@ -309,26 +309,24 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         )
                     }
                     SetTab.VEHICLE -> {
-                        Text("Which vehicle is the tablet in?", fontSize = 16.sp, color = Dim)
-                        Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Cars.list.forEach { c ->
+                        Text("Which vehicle is the tablet in? Picked automatically when the adapter reports the VIN.", fontSize = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Cars.list.chunked(2).forEach { pair -> Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            pair.forEach { c ->
                                 val sel = Prefs.car == c.id
                                 Row(
                                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (sel) Color(0xFF12305E) else Card)
-                                        .clickable { Prefs.car = c.id; Prefs.save() }.padding(14.dp),
+                                        .clickable { Prefs.car = c.id; Prefs.save() }.padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(c.body))
+                                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(c.body))
                                     Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${c.colorName}  ·  ${c.tankGal.toInt()} gal  ·  redline ${c.redline}", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
+                                    Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text("${c.tankGal.toInt()} gal", fontSize = 12.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(horizontal = 8.dp))
                                     if (sel) Icon(Icons.Filled.Check, "Selected", tint = Accent)
                                 }
                             }
-                        }
-                        Text("Picked automatically when the adapter reports the car's VIN.", fontSize = 13.sp, color = Dim)
+                        } }
+                        Spacer(Modifier.height(6.dp))
                         Toggle("Turbocharged engine", "Show boost readouts. Leave off for non-turbo cars", Prefs.turbo) { Prefs.turbo = it; Prefs.save() }
                         Toggle("Spoken health check", "One line at start-up, and when something needs attention. Urgent warnings are always spoken", Prefs.healthVoice) { Prefs.healthVoice = it; Prefs.save() }
                         Toggle("Chimes", "A soft tone when a warning arrives, on arrival, and when Otto hears his name. Music dips for it", Prefs.chimes) { Prefs.chimes = it; Prefs.save(); if (it) Chime.play(Chime.NOTE) }

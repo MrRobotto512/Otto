@@ -51,7 +51,7 @@ object Trans {
     fun box(car: Car): Box? = when (car.id) {
         // this truck has the 3.357 axle: the transmission's own road speed and output shaft speed agree on it
         "armada" -> Box("5-speed automatic", listOf(3.827f, 2.368f, 1.520f, 1.000f, 0.834f), listOf(3.357f, 2.937f), 828f)
-        "qx56" -> Box("7-speed automatic", listOf(4.887f, 3.170f, 2.027f, 1.412f, 1.000f, 0.864f, 0.775f), listOf(2.937f, 3.357f), 838f)
+        "qx56", "qx80" -> Box("7-speed automatic", listOf(4.887f, 3.170f, 2.027f, 1.412f, 1.000f, 0.864f, 0.775f), listOf(2.937f, 3.357f), 838f)
         else -> null
     }
 

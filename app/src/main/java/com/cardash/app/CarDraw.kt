@@ -114,7 +114,7 @@ private val AMBER = Color(0xFFFFA726)
  */
 @Composable
 fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
-    val art = if (car.id == "qx56") QX56 else ARMADA
+    val art = if (car.shape == "armada") ARMADA else QX56
     val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
     var auto by remember(car.id) { mutableStateOf(false) }
     var byHand by remember(car.id) { mutableStateOf<Boolean?>(null) }
@@ -140,7 +140,7 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
  */
 @Composable
 fun TruckFromAbove(car: Car, body: BodyData?, modifier: Modifier, psi: List<Float>? = null, line: Color = LINE, paint: Color = car.body.copy(alpha = 0.30f)) {
-    val art = if (car.id == "qx56") QX56 else ARMADA
+    val art = if (car.shape == "armada") ARMADA else QX56
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val len = minOf(maxHeight, maxWidth * art.topRatio)
         Box(Modifier.size(len / art.topRatio, len), contentAlignment = Alignment.Center) {

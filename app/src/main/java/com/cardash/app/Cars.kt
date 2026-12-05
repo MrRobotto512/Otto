@@ -35,8 +35,13 @@ class Car(
     val views: List<Int> = emptyList(),
     /** Engine displacement, litres: sets what a normal air-flow reading is. */
     val litres: Float = 5.6f,
-    /** Bank 1 (the cylinder 1 side) is on the passenger side of the engine bay; false = driver side. */
-    val bank1Passenger: Boolean = true,
+    /** Where bank 1 (the cylinder 1 side) and bank 2 sit in the engine bay, in words. */
+    val bank1Side: String = "passenger side",
+    val bank2Side: String = "driver side",
+    /** Which of the stored drawings stands for this vehicle: "armada", "qx56" or "sedan". */
+    val shape: String = id,
+    /** Has a rear climate zone of its own. */
+    val rearClimate: Boolean = true,
     /** Online service manual for this engine family: the folder holding one page per trouble code, and the codes it has. */
     val manualDtc: String? = null,
     val manualCodes: Set<String> = emptySet(),
@@ -61,6 +66,11 @@ object Cars {
             manualDtc = "https://charm.li/Nissan-Datsun/2009/Armada%202WD%20V8-5.6L%20%28VK56DE%29%20Flex%20Fuel/Repair%20and%20Diagnosis/A%20L%20L%20%20Diagnostic%20Trouble%20Codes%20%28%20DTC%20%29/Testing%20and%20Inspection/",
             manualCodes = ARMADA_MANUAL_CODES.split(' ').toSet(),
         ),
+        // 3.5 L V6 mounted crossways: bank 1 is the row of cylinders against the firewall. Paint colour not given yet.
+        Car("maxima", "2010 Nissan Maxima", "Color not set", Color(0xFF9AA1AB), Color(0xFF5E646D), tankGal = 20f, mpg = 22f, redline = 6600, rpmMax = 7000,
+            litres = 3.5f, bank1Side = "firewall side", bank2Side = "radiator side", shape = "sedan", rearClimate = false),
+        // the QX56's successor: same body, 5.6 L V8 and 7-speed automatic. Paint colour not given yet.
+        Car("qx80", "2019 Infiniti QX80", "Color not set", Color(0xFF9AA1AB), Color(0xFF5E646D), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, shape = "qx56"),
     )
 
     val current: Car get() = list.firstOrNull { it.id == Prefs.car } ?: list[0]

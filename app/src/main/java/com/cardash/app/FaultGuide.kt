@@ -119,7 +119,7 @@ private val MAKER_TEXT = mapOf(
 )
 
 /** Which side of the engine bay a bank is on, for the selected truck. */
-fun bankSide(bank: Int): String = if ((bank == 1) == Cars.current.bank1Passenger) "passenger side" else "driver side"
+fun bankSide(bank: Int): String = if (bank == 1) Cars.current.bank1Side else Cars.current.bank2Side
 
 /** "bank 1" becomes "passenger-side bank 1", so nobody has to remember which is which. */
 private fun withSides(text: String) = text.replace(Regex("[Bb]ank ([12])")) { m -> "${bankSide(m.groupValues[1].toInt()).replace(' ', '-')} bank ${m.groupValues[1]}" }

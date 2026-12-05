@@ -29,5 +29,5 @@ object Climate {
     fun shown(): ClimateState? = if (Obd.status == ObdStatus.DEMO) DEMO else read
 
     /** How the rear zone is set on this truck. */
-    fun rearNote(carId: String): String? = when (carId) { "armada" -> "Knob"; "qx56" -> "Digital controls"; else -> null }
+    fun rearNote(carId: String): String? = when (carId) { "armada" -> "Knob"; "qx56", "qx80" -> "Digital controls"; else -> null }
 }

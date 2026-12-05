@@ -94,7 +94,8 @@ object Diag {
             ModuleDef("Module 74C", "74C", "76C", "17FF00"), ModuleDef("Module 747", "747", "767", "17FF00"),
         )
         // 2012 QX56: UDS request, reply is (code hi, code mid, code lo, status) each
-        "qx56" -> listOf(
+        // the 2019 QX80 is asked the same way as the QX56 it replaced; not yet tried on it
+        "qx56", "qx80" -> listOf(
             ModuleDef("Transmission", "7E1", "7E9", "1902AF"), ModuleDef("ABS / stability", "740", "760", "1902FF"),
             ModuleDef("Body control", "745", "765", "1902FF"), ModuleDef("Instrument cluster", "743", "763", "19023B"),
             ModuleDef("Climate control", "744", "764", "1902FF"), ModuleDef("IPDM engine room", "74D", "76D", "1902FF"),
