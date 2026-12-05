@@ -177,7 +177,7 @@ private fun TestsView() {
                     ) {
                         Icon(icon, null, Modifier.size(19.dp), tint = Color(0xFFD5DAE1))
                         Spacer(Modifier.width(10.dp))
-                        Text(k.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(k.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (Diag.testResult != null && Diag.testFor == "TEST:" + k.name) Icon(Icons.Filled.Check, "Run", Modifier.size(16.dp), tint = Dim)
                     }
                 }

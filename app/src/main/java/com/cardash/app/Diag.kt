@@ -64,6 +64,8 @@ object Diag {
     /** While true the OBD loop reads fuel trims and oxygen sensors every cycle instead of now and then. */
     val fast get() = open || testRunning
     @Volatile private var testRunning = false
+    /** A hand-run test is in progress. Tests ask for lamps and the fan to be switched, so no "Headlights on" card is shown over their instructions. */
+    val testing get() = testRunning
     /** While true the OBD loop reads only engine speed and battery voltage, several times a second (battery and alternator tests). */
     val quick get() = quickMode != 0
     /** Which pair of readings the quick loop takes: 1 engine speed and voltage, 2 and throttle, 3 and air flow. 0 = the normal loop. */

@@ -803,7 +803,7 @@ object Obd {
             val phT = (SystemClock.elapsedRealtime() - Diag.testPhaseAt) / 1000f
             // the battery and alternator tests: a made-up engine-off rest, a start with its dip, and charging under load
             val demoVolts = Diag.testPhase.let { p -> when {
-                p.contains("engine off") -> 12.5f
+                p.contains("engine off") || p.contains("slowly") -> 12.5f
                 p.contains("Start the engine") -> if (phT < 3f) 12.5f else if (phT < 4.4f) 10.3f else 14.0f
                 p.contains("fan off") -> 13.1f
                 p.contains("fan on high") -> 13.7f
