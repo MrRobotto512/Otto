@@ -2,6 +2,7 @@ package com.cardash.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PagesTest {
@@ -79,5 +80,15 @@ class PagesTest {
         assertEquals(0, AudioRules.swipe(-100f, 600f))
         assertEquals(0, AudioRules.swipe(100f, 600f))
         assertEquals(0, AudioRules.swipe(500f, 0f))
+    }
+
+    @Test fun airDirectionIsNamedOnlyWhenRead() {
+        assertEquals("Air to face vents and feet", ClimateRules.airText(AirMode.FACE_FEET, true, true))
+        assertEquals("Fan off  ·  set to windshield defrost", ClimateRules.airText(AirMode.DEFROST, false, true))
+        assertEquals("Set to feet", ClimateRules.airText(AirMode.FEET, false, false))
+        assertTrue(ClimateRules.airText(null, true, true).startsWith("Fan is on"))
+        assertTrue(ClimateRules.airText(null, false, false).contains("not read"))
+        assertTrue(AirMode.FEET_DEFROST.feet && AirMode.FEET_DEFROST.defrost && !AirMode.FEET_DEFROST.face)
+        assertEquals(AirMode.FACE, ClimateRules.demoMode(5))
     }
 }

@@ -5,7 +5,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** What the climate system reports. A null is a thing that was not read: nothing is filled in or guessed. */
-class ClimateState(val driverC: Float?, val passengerC: Float?, val rearC: Float?, val fan: Int?)
+class ClimateState(val driverC: Float?, val passengerC: Float?, val rearC: Float?, val fan: Int?, val mode: AirMode? = null)
+
+/** Where the front air is sent. [face], [feet] and [defrost] are the outlets that blow in that setting. */
+enum class AirMode(val label: String, val face: Boolean, val feet: Boolean, val defrost: Boolean) {
+    FACE("face vents", true, false, false),
+    FACE_FEET("face vents and feet", true, true, false),
+    FEET("feet", false, true, false),
+    FEET_DEFROST("feet and windshield", false, true, true),
+    DEFROST("windshield defrost", false, false, true),
+}
 
 /**
  * Three-zone climate: driver, passenger and rear, on both trucks. The QX56 has digital rear controls; the Armada's

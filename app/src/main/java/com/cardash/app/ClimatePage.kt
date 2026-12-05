@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,6 +90,21 @@ object ClimateRules {
     /** How many of the seven fan bars are lit: the module's speed when it is read, none when only on/off is known. */
     fun fanBars(fanSpeed: Int?): Int = (fanSpeed ?: 0).coerceIn(0, 7)
 
+    /**
+     * The line under the dash drawing: where the air is going. Outlets are named only when the vehicle reported the
+     * setting; a fan known to be running with no setting read says exactly that.
+     */
+    fun airText(mode: AirMode?, moving: Boolean, fanKnown: Boolean): String = when {
+        mode != null && moving -> "Air to ${mode.label}"
+        mode != null && fanKnown -> "Fan off  ·  set to ${mode.label}"
+        mode != null -> "Set to ${mode.label}"
+        moving -> "Fan is on  ·  which vents is not read on this vehicle yet"
+        else -> "Which vents are blowing is not read on this vehicle yet"
+    }
+
+    /** The air direction demo mode shows at a given step: each one in turn. */
+    fun demoMode(step: Int): AirMode = AirMode.entries[((step % AirMode.entries.size) + AirMode.entries.size) % AirMode.entries.size]
+
     /** Air is drawn moving only when the fan is known to be running. */
     fun airMoving(fanOn: Boolean?, fanSpeed: Int?): Boolean = if (fanSpeed != null) fanSpeed > 0 else fanOn == true
 }
@@ -108,22 +126,31 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val body = Body.data
     val facts = ClimateRules.facts(body?.fanOn, body?.acOn, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
     val moving = ClimateRules.airMoving(body?.fanOn, c?.fan)
+    // demo mode steps through every air direction so each can be seen; otherwise only what the vehicle reported
+    val step by produceState(0, demo) { while (demo) { delay(4000); value++ } }
+    val mode = if (demo) ClimateRules.demoMode(step) else c?.mode
     val outside = facts[4].value?.let { "Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "" }
     val rear = if (car.rearClimate) "Rear" + (Climate.rearNote(car.id)?.let { " · $it" } ?: "") + (c?.rearC?.let { "  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "") else null
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
-        if (car.id == "armada") {
-            // the Armada's own dash, seen from the seats: temperatures on the windshield, air from the four face vents
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val w = maxWidth; val h = w / DASH_ASPECT; val drop = 16.dp
-                Image(painterResource(R.drawable.armada_dash), null, Modifier.offset(y = drop).size(w, h), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.92f)
-                Box(Modifier.offset(y = drop).size(w, h)) { DashAir(moving, c?.driverC, c?.passengerC, c?.fan) }
-                outside?.let { Text(it, fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp)) }
-                DashZone("Driver", c?.driverC, Modifier.offset(x = w * 0.26f - 150.dp, y = 6.dp).width(300.dp))
-                DashZone("Passenger", c?.passengerC, Modifier.offset(x = w * 0.74f - 150.dp, y = 6.dp).width(300.dp))
-                // the controls sit over the footwell, on a fade so the drawing does not show through them
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(190.dp).background(Brush.verticalGradient(0f to Color.Transparent, 0.38f to Color(0xF20A0C10), 1f to Color(0xFF0A0C10))))
-                Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 28.dp).padding(bottom = 14.dp)) { Controls(car, c, body, facts, moving, demo, rear) }
+        if (car.id == "armada") Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
+            // the Armada's own dash, seen from the seats, whole, so the windshield, the face vents and the footwells all show
+            Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ZoneSide("Driver", c?.driverC, Modifier.width(150.dp))
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.aspectRatio(DASH_ASPECT)) {
+                            Image(painterResource(R.drawable.armada_dash), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.92f)
+                            DashAir(moving, mode, c?.driverC, c?.passengerC, c?.fan)
+                        }
+                    }
+                    Text(
+                        ClimateRules.airText(mode, moving, c?.fan != null || body?.fanOn != null) + (rear?.let { "      $it" } ?: ""),
+                        fontSize = 15.sp, color = if (mode != null && moving) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ZoneSide("Passenger", c?.passengerC, Modifier.width(150.dp))
             }
+            Controls(car, c, body, facts, moving, demo, outside, mode)
         } else Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             // no header: the dock closes the page, and the outside temperature sits at the end of the fan row
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +164,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
                 }
                 ZoneSide("Passenger", c?.passengerC, Modifier.width(230.dp))
             }
-            Controls(car, c, body, facts, moving, demo, outside)
+            Controls(car, c, body, facts, moving, demo, outside, mode)
         }
     }
 }
@@ -147,7 +174,7 @@ private const val DASH_ASPECT = 937f / 552f
 
 /** The fan bar, the row of switches and the small print: the same on every vehicle. [aside] is a short note at the end of the fan row. */
 @Composable
-private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<ClimateFact>, moving: Boolean, demo: Boolean, aside: String?) {
+private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<ClimateFact>, moving: Boolean, demo: Boolean, aside: String?, mode: AirMode?) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.Air, null, Modifier.size(24.dp), tint = if (moving) Color.White else Ghost)
         Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -161,14 +188,14 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
         Switch("Auto", null)
         Switch("A/C", body?.acOn)
         Switch("Recirculate", null)
-        Switch("Front defrost", null)
+        Switch("Front defrost", mode?.defrost)
         Switch("Rear defrost", null)
         if (car.rearClimate) Switch("Rear air", null)
     }
     Text(
         listOfNotNull(
-            if (demo) "Demo mode: made-up settings." else null,
-            "Ghosted controls: not reported by this vehicle yet.",
+            if (demo) "Demo mode: made-up settings, stepping through each air direction." else null,
+            "Ghosted: not reported yet.",
             "Display only: Otto does not change the climate.",
             Climate.status,
         ).joinToString("  "),
@@ -176,54 +203,56 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
     )
 }
 
-/** A zone's set temperature on the windshield of the dash drawing, between the faint shapes of its minus and plus. */
-@Composable
-private fun DashZone(name: String, setC: Float?, modifier: Modifier) {
-    val tint by animateColorAsState(setC?.let { Color(ClimateRules.tint(it)) } ?: Ghost, tween(600), label = "tint")
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(name, fontSize = 14.sp, lineHeight = 16.sp, color = Dim)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // the shapes of the controls planned later; they do nothing yet, and are drawn faint to say so
-            Box(Modifier.size(46.dp).alpha(0.3f).clip(CircleShape).border(1.dp, Color(0xFF3A4150), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Remove, null, Modifier.size(24.dp), tint = Color(0xFFD5DAE1)) }
-            Row(verticalAlignment = Alignment.Top) {
-                Text(setC?.let { Fmt.temp(it) } ?: "—", fontSize = 70.sp, lineHeight = 74.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
-                if (setC != null) Text("°", fontSize = 34.sp, color = tint, modifier = Modifier.padding(top = 8.dp))
-            }
-            Box(Modifier.size(46.dp).alpha(0.3f).clip(CircleShape).border(1.dp, Color(0xFF3A4150), CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, Modifier.size(24.dp), tint = Color(0xFFD5DAE1)) }
-        }
-    }
-}
-
 /**
- * Air on the dash drawing: the four face vents glow and air runs out of them toward the seats, the driver's two in
- * the colour of the driver's set temperature and the passenger's two in theirs (a neutral tone when not read).
- * Drawn only when the fan is known to be running; faster with a higher fan speed. Places are fractions of the drawing.
+ * Air on the dash drawing, from the outlets that are blowing and no others: up the windshield for defrost, out of the
+ * four face vents, and down into the footwells. The driver's side is in the colour of the driver's set temperature and
+ * the passenger's in theirs (a neutral tone when not read); defrost air is drawn neutral. Nothing is drawn unless the
+ * fan is known to be running and the vehicle reported where the air is sent. Faster with a higher fan speed.
+ * Places are fractions of the drawing.
  */
 @Composable
-private fun DashAir(moving: Boolean, driverC: Float?, passengerC: Float?, fan: Int?) {
-    if (!moving) return
+private fun DashAir(moving: Boolean, mode: AirMode?, driverC: Float?, passengerC: Float?, fan: Int?) {
+    if (!moving || mode == null) return
     val t = rememberInfiniteTransition(label = "air")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2200 - (fan ?: 3).coerceIn(1, 7) * 220, easing = LinearEasing), RepeatMode.Restart), label = "phase")
     val left by animateColorAsState(driverC?.let { Color(ClimateRules.tint(it)) } ?: Neutral, tween(600), label = "l")
     val right by animateColorAsState(passengerC?.let { Color(ClimateRules.tint(it)) } ?: Neutral, tween(600), label = "r")
+    val face by androidx.compose.animation.core.animateFloatAsState(if (mode.face) 1f else 0f, tween(500), label = "face")
+    val feet by androidx.compose.animation.core.animateFloatAsState(if (mode.feet) 1f else 0f, tween(500), label = "feet")
+    val defrost by androidx.compose.animation.core.animateFloatAsState(if (mode.defrost) 1f else 0f, tween(500), label = "defrost")
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width; val h = size.height
-        val dash = h * 0.022f
-        val effect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 1.5f), -phase * dash * 2.5f)
-        // each vent: its box in the drawing, and which way its air leans on the way to the seats
+        val dash = h * 0.024f
+        val effect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 1.4f), -phase * dash * 2.4f)
+        fun line(x0: Float, y0: Float, cx: Float, cy: Float, x1: Float, y1: Float, color: Color, a: Float) {
+            if (a <= 0.01f) return
+            val p = Path().apply { moveTo(x0 * w, y0 * h); quadraticBezierTo(cx * w, cy * h, x1 * w, y1 * h) }
+            drawPath(p, color.copy(alpha = 0.92f * a), style = Stroke(h * 0.011f, cap = StrokeCap.Round, pathEffect = effect))
+        }
+        // a face vent: its box in the drawing glows, and its air leans toward the seat it serves
         fun vent(x0: Float, y0: Float, x1: Float, y1: Float, lean: Float, color: Color) {
-            drawRoundRect(color.copy(alpha = 0.28f), Offset(x0 * w, y0 * h), androidx.compose.ui.geometry.Size((x1 - x0) * w, (y1 - y0) * h), androidx.compose.ui.geometry.CornerRadius(h * 0.012f))
+            if (face <= 0.01f) return
+            drawRoundRect(color.copy(alpha = 0.34f * face), Offset(x0 * w, y0 * h), androidx.compose.ui.geometry.Size((x1 - x0) * w, (y1 - y0) * h), androidx.compose.ui.geometry.CornerRadius(h * 0.012f))
             val cx = (x0 + x1) / 2; val by = y1 + 0.012f
             for (i in 0..2) {
-                val sx = x0 + (x1 - x0) * (0.2f + 0.3f * i); val ex = cx + lean * (0.035f + 0.04f * i)
-                val p = Path().apply { moveTo(sx * w, by * h); quadraticBezierTo(sx * w, (by + 0.09f) * h, ex * w, (by + 0.17f) * h) }
-                drawPath(p, color.copy(alpha = 0.9f), style = Stroke(h * 0.008f, cap = StrokeCap.Round, pathEffect = effect))
+                val sx = x0 + (x1 - x0) * (0.2f + 0.3f * i); val ex = cx + lean * (0.03f + 0.035f * i)
+                line(sx, by, sx, by + 0.08f, ex, by + 0.15f, color, face)
             }
         }
         vent(0.023f, 0.353f, 0.077f, 0.543f, 1f, left)
         vent(0.414f, 0.332f, 0.454f, 0.444f, -1f, left)
         vent(0.613f, 0.326f, 0.652f, 0.435f, 1f, right)
         vent(0.924f, 0.322f, 0.969f, 0.480f, -1f, right)
+        // defrost: up the windshield from the top of the dash, fanning outward
+        for (i in 0..6) {
+            val x = 0.17f + 0.11f * i; val out = (x - 0.5f) * 0.18f
+            line(x, 0.165f, x, 0.10f, x + out, 0.025f, Neutral, defrost)
+        }
+        // feet: down into each footwell from under the dash
+        for (i in 0..2) {
+            val dx = 0.19f + 0.065f * i; line(dx, 0.70f, dx, 0.80f, dx - 0.02f + 0.02f * i, 0.93f, left, feet)
+            val px = 0.68f + 0.065f * i; line(px, 0.66f, px, 0.76f, px - 0.02f + 0.02f * i, 0.89f, right, feet)
+        }
     }
 }
 
