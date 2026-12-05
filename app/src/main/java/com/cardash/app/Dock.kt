@@ -341,6 +341,10 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         OutlinedButton({ open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) {
                             Text(if (Media.hasAccess) "Track info access: on" else "Allow track info (notification access)", fontSize = 17.sp)
                         }
+                        Spacer(Modifier.height(10.dp))
+                        var channels by remember { mutableStateOf(false) }
+                        OutlinedButton({ channels = true }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Video channels: " + (Prefs.channels.joinToString(", ") { it.name }.ifEmpty { "none" }), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        if (channels) VideoChannelsDialog { channels = false }
                     }
                 }
             }

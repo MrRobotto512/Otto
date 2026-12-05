@@ -609,7 +609,7 @@ object LocalBrain {
             if (has("make it small", "small window", "pop up", "shrink")) return OttoActions.run("video_window", arg("action", "small"))
             if (has("close the video", "close video", "stop the video", "turn off the video", "close it")) return OttoActions.run("video_window", arg("action", "close"))
         }
-        if (VideoRules.channel(t) != null || (has(" video") && has("play", "show", "watch")) || t.startsWith("watch ")) return OttoActions.run("show_video", arg("query", t))
+        if (VideoRules.channel(t, Prefs.channels) != null || (has(" video") && has("play", "show", "watch")) || t.startsWith("watch ")) return OttoActions.run("show_video", arg("query", t))
         Deals.asked(t)?.let { return OttoActions.run("restaurant_deals", arg("restaurant", it)) }
 
         // fuel

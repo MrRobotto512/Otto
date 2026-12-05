@@ -51,6 +51,9 @@ object Prefs {
     var chimes by mutableStateOf(true)
     /** Vehicles (by id) the driver says are running the other grade from their profile just now. */
     var otherGrade by mutableStateOf(setOf<String>())
+    /** Live video channels opened by name. Starts as the built-in list. */
+    var channels by mutableStateOf(VideoRules.CHANNELS)
+    fun saveChannels(list: List<VideoRules.Channel>) { channels = list; sp.edit().putString("channels", VideoRules.pack(list)).apply() }
     /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */
     var voiceName by mutableStateOf<String?>(null)
     var voiceRate by mutableStateOf(1f)
@@ -93,6 +96,7 @@ object Prefs {
         healthVoice = sp.getBoolean("healthVoice", true)
         avoidTolls = sp.getBoolean("avoidTolls", false)
         gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)
+        sp.getString("channels", null)?.let { channels = VideoRules.unpack(it) }
         otherGrade = (sp.getString("otherGrade", "") ?: "").split(",").filter { it.isNotBlank() }.toSet()
         voiceName = sp.getString("voiceName", null); voiceRate = sp.getFloat("voiceRate", 1f)
         cloudVoice = sp.getBoolean("onlineVoice", false); cloudVoiceName = sp.getString("cloudVoiceName", null) ?: "Sulafat"

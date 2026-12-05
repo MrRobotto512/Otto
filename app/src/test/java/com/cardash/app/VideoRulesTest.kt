@@ -32,4 +32,17 @@ class VideoRulesTest {
         assertTrue(VideoRules.validId("dQw4w9WgXcQ")); assertFalse(VideoRules.validId("x\"><script>")); assertFalse(VideoRules.validId(""))
         assertTrue(VideoRules.embedPage("dQw4w9WgXcQ").contains("youtube.com/embed/dQw4w9WgXcQ?autoplay=1"))
     }
+    @Test fun `typed addresses are made secure or refused`() {
+        assertEquals("https://www.kxan.com/live", VideoRules.cleanUrl(" www.kxan.com/live "))
+        assertEquals("https://kvue.com/watch", VideoRules.cleanUrl("http://kvue.com/watch"))
+        assertEquals("https://example.com:8443/tv", VideoRules.cleanUrl("example.com:8443/tv"))
+        for (bad in listOf("", "news", "javascript:alert(1)", "file:///sdcard/x.html", "intent://x#Intent;end", "two words.com", "abc:")) assertEquals(bad, null, VideoRules.cleanUrl(bad))
+    }
+    @Test fun `saved channels survive being stored`() {
+        val list = listOf(VideoRules.Channel("Fox 7", "https://www.fox7austin.com/live"), VideoRules.Channel("KXAN | Austin", "https://www.kxan.com/live"))
+        val back = VideoRules.unpack(VideoRules.pack(list))
+        assertEquals(listOf("Fox 7", "KXAN   Austin"), back.map { it.name }); assertEquals(list.map { it.url }, back.map { it.url })
+        assertEquals(0, VideoRules.unpack("").size); assertEquals(0, VideoRules.unpack("Bad|javascript:x").size)
+        assertEquals("KXAN   Austin", VideoRules.channel("show me kxan austin live", back)?.name)
+    }
 }

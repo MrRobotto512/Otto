@@ -29,6 +29,30 @@ object VideoRules {
         .replace(Regex("\\s+(?:music )?video\\s*$", RegexOption.IGNORE_CASE), "")
         .trim(' ', '.', '?', '!')
 
+    /** At most this many saved channels: the list is shown on one page. */
+    const val MAX_CHANNELS = 5
+
+    /** A typed web address made ready to open, or null when it is not one. Only secure (https) pages are opened. */
+    fun cleanUrl(typed: String): String? {
+        val t = typed.trim()
+        val u = when {
+            t.startsWith("https://", ignoreCase = true) -> "https://" + t.substring(8)
+            t.startsWith("http://", ignoreCase = true) -> "https://" + t.substring(7)
+            t.contains("://") || t.contains(':') && t.substringAfter(':').firstOrNull()?.isDigit() != true -> return null
+            else -> "https://$t"
+        }
+        val host = u.removePrefix("https://").substringBefore('/').substringBefore('?')
+        if (u.any { it.isWhitespace() } || !Regex("[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(?::\\d+)?").matches(host)) return null
+        return u
+    }
+
+    /** Saved channels as one line of text each ("name|address"), and back. Bad lines are dropped. */
+    fun pack(list: List<Channel>) = list.joinToString("\n") { it.name.replace("|", " ").replace("\n", " ") + "|" + it.url }
+    fun unpack(text: String): List<Channel> = text.split('\n').mapNotNull { l ->
+        val name = l.substringBefore('|').trim(); val url = cleanUrl(l.substringAfter('|', ""))
+        if (name.isEmpty() || url == null) null else Channel(name, url)
+    }.take(MAX_CHANNELS)
+
     fun wantsLive(query: String) = Regex("\\blive\\b", RegexOption.IGNORE_CASE).containsMatchIn(query)
 
     /** Moving means either speed source says more than a crawl. No speed known at all counts as not moving. */
@@ -42,16 +66,21 @@ object VideoRules {
         "src=\"https://www.youtube.com/embed/$id?autoplay=1&playsinline=1&rel=0\" allow=\"autoplay; encrypted-media; fullscreen\" referrerpolicy=\"strict-origin-when-cross-origin\"></iframe></body></html>"
 
     /**
-     * Run in a station's page: once its player has appeared, the box holding the player is pinned over the whole
-     * window, so the site's header and headlines are not what is shown. The player's own controls and adverts stay
-     * inside it. Styling only; nothing is read from the page or sent anywhere. Gives up after 40 seconds.
+     * Run in a station's page: once its player has appeared, everything on the page except the player is hidden and
+     * the player is stretched over the whole window, so the site's header and headlines are not what is shown. The
+     * player's own controls and adverts stay inside it, and its sound is switched on, since stations start muted.
+     * Nothing is read from the page or sent anywhere.
+     * Gives up after 40 seconds.
      */
     const val FILL = "(function(){if(window.__otto)return;window.__otto=1;var n=0;var t=setInterval(function(){n++;var v=document.querySelector('video');" +
         "if(v){var r=v.getBoundingClientRect();if(r.width>50){var p=v;while(p.parentElement&&p.parentElement!==document.body){var q=p.parentElement.getBoundingClientRect();" +
-        "if(Math.abs(q.width-r.width)>4||Math.abs(q.height-r.height)>4)break;p=p.parentElement}" +
-        "p.style.cssText+=';position:fixed!important;top:0!important;left:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:#000!important;margin:0!important;max-width:none!important;padding:0!important';" +
-        "var s=document.createElement('style');s.textContent='video{width:100%!important;height:100%!important;object-fit:contain!important}';document.documentElement.appendChild(s);clearInterval(t)}}" +
-        "if(n>40)clearInterval(t)},1000)})()"
+        "if(Math.abs(q.width-r.width)>4||Math.abs(q.height-r.height)>4)break;p=p.parentElement;if(p!==v)p.setAttribute('data-otto','i')}p.setAttribute('data-otto','p');" +
+        "var a=p;while(a.parentElement){var m=a.parentElement;for(var i=0;i<m.children.length;i++){var c=m.children[i];if(c!==a&&!/^(SCRIPT|STYLE|LINK|HEAD)$/.test(c.tagName))c.setAttribute('data-otto','x')}" +
+        "a=m;if(a===document.documentElement)break;a.setAttribute('data-otto','a')}" +
+        "var s=document.createElement('style');s.textContent='[data-otto=x]{display:none!important}[data-otto=a],[data-otto=p],[data-otto=i]{display:block!important;position:static!important;margin:0!important;padding:0!important;border:0!important;" +
+        "width:100%!important;max-width:none!important;min-width:0!important;height:var(--otto-h)!important;max-height:none!important;min-height:0!important;overflow:hidden!important;transform:none!important;float:none!important;background:#000!important}" +
+        "[data-otto=p],[data-otto=i]{position:relative!important}[data-otto] video{width:100%!important;height:100%!important;object-fit:contain!important}html{overflow:hidden!important}';" +
+        "document.documentElement.appendChild(s);var z=function(){document.documentElement.style.setProperty('--otto-h',window.innerHeight+'px')};z();window.addEventListener('resize',z);window.scrollTo(0,0);var k=0;var u=setInterval(function(){k++;try{var w=document.querySelector('video');if(w&&w.muted)w.muted=false}catch(e){}if(k>15)clearInterval(u)},1000);clearInterval(t)}}if(n>40)clearInterval(t)},1000)})()"
 
     fun validId(id: String) = Regex("[A-Za-z0-9_-]{6,20}").matches(id)
 }

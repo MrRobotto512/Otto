@@ -69,7 +69,7 @@ object Video {
 
     suspend fun show(query: String): String {
         if (query.isBlank()) return "Say what to show."
-        val ch = VideoRules.channel(query)
+        val ch = VideoRules.channel(query, Prefs.channels)
         val item = if (ch != null) Item(ch.name, ch.url, null) else {
             val key = BuildConfig.YOUTUBE_KEY
             if (key.isEmpty()) return "Video search is not set up yet: it needs a YouTube search key. Saved channels work without one."
@@ -161,6 +161,51 @@ fun BoxScope.VideoLayer() {
             }
         }
     }
+}
+
+/** Settings: the saved channels, with one to add. Kept to one page. */
+@Composable
+fun VideoChannelsDialog(onClose: () -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf<String?>(null) }
+    val list = Prefs.channels
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        confirmButton = { androidx.compose.material3.TextButton(onClose) { Text("Done", fontSize = 16.sp) } },
+        title = { Text("Video channels") },
+        text = {
+            Column {
+                Text("Say \"show me\" and a channel's name to open its page in the video window.", fontSize = 14.sp, color = Color(0xFFAAB2BD))
+                if (list.isEmpty()) Text("No channels saved.", fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
+                list.forEach { c ->
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(c.url.removePrefix("https://"), fontSize = 12.sp, color = Color(0xFFAAB2BD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        androidx.compose.material3.TextButton({ Prefs.saveChannels(list - c) }) { Text("Remove", fontSize = 14.sp) }
+                    }
+                }
+                if (list.size < VideoRules.MAX_CHANNELS) {
+                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedTextField(name, { name = it.take(24); problem = null }, Modifier.weight(0.8f), singleLine = true, label = { Text("Name") })
+                        androidx.compose.material3.OutlinedTextField(address, { address = it.take(200); problem = null }, Modifier.weight(1.4f), singleLine = true, label = { Text("Web address") })
+                        OutlinedButton({
+                            val url = VideoRules.cleanUrl(address)
+                            problem = when {
+                                name.isBlank() -> "Give it a name to say."
+                                url == null -> "That is not a web address."
+                                VideoRules.channel(name, list) != null -> "A channel with that name is already saved."
+                                else -> { Prefs.saveChannels(list + VideoRules.Channel(name.trim(), url)); name = ""; address = ""; null }
+                            }
+                        }) { Text("Add", fontSize = 15.sp) }
+                    }
+                    problem?.let { Text(it, fontSize = 13.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp)) }
+                } else Text("That is the most that can be saved. Remove one to add another.", fontSize = 13.sp, color = Color(0xFFAAB2BD), modifier = Modifier.padding(top = 8.dp))
+            }
+        },
+    )
 }
 
 private fun kotlinx.coroutines.CoroutineScope.launchClose() { launch { Video.close() } }
