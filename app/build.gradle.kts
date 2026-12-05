@@ -5,6 +5,10 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// A copy for other people carries no keys: build it with -PpublicBuild. Each person enters their own in Settings, Keys.
+val publicBuild = project.hasProperty("publicBuild")
+fun builtKey(name: String): String = if (publicBuild) "" else localProps.getProperty(name, "")
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -21,10 +25,10 @@ android {
         versionCode = 1
         versionName = "0.2"
         // Kept out of source control: set tomtom.key in local.properties
-        buildConfigField("String", "GEMINI_KEY", "\"${localProps.getProperty("gemini.key", "")}\"")
+        buildConfigField("String", "GEMINI_KEY", "\"${builtKey("gemini.key")}\"")
         // YouTube Data API key for "play the ... video": set youtube.key in local.properties. Blank = saved channels only.
-        buildConfigField("String", "YOUTUBE_KEY", "\"${localProps.getProperty("youtube.key", "")}\"")
-        buildConfigField("String", "TOMTOM_KEY", "\"${localProps.getProperty("tomtom.key", "")}\"")
+        buildConfigField("String", "YOUTUBE_KEY", "\"${builtKey("youtube.key")}\"")
+        buildConfigField("String", "TOMTOM_KEY", "\"${builtKey("tomtom.key")}\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -50,5 +54,7 @@ dependencies {
     // Offline speech recognition for the "Hey Otto" wake word
     implementation("net.java.dev.jna:jna:5.13.0@aar")
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
+    // QR scanner for entering a key: runs in Google Play services, so Otto needs no camera permission
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     testImplementation("junit:junit:4.13.2")
 }

@@ -71,7 +71,7 @@ object Video {
         if (query.isBlank()) return "Say what to show."
         val ch = VideoRules.channel(query, Prefs.channels)
         val item = if (ch != null) Item(ch.name, ch.url, null) else {
-            val key = BuildConfig.YOUTUBE_KEY
+            val key = Keys.youtube
             if (key.isEmpty()) return "Video search is not set up yet: it needs a YouTube search key. Saved channels work without one."
             val q = VideoRules.search(query)
             val found = try {

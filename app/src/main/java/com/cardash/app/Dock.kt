@@ -212,23 +212,24 @@ private fun pairedDevices(ctx: Context): List<Triple<String, String, Boolean>> =
 
 private enum class SetTab(val label: String, val icon: ImageVector) {
     DISPLAY("Display", Icons.Filled.Dashboard), MAP("Map", Icons.Filled.Map), OTTO("Otto", Icons.Filled.Mic),
-    VEHICLE("Vehicle", Icons.Filled.DirectionsCar), ADAPTER("OBD adapter", Icons.Filled.Bluetooth), BUS("Bus recorder", Icons.Filled.Sensors), CALLS("Calls", Icons.Filled.VideoCall), SYSTEM("System", Icons.Filled.Settings),
+    VEHICLE("Vehicle", Icons.Filled.DirectionsCar), ADAPTER("OBD adapter", Icons.Filled.Bluetooth), BUS("Bus recorder", Icons.Filled.Sensors), CALLS("Calls", Icons.Filled.VideoCall), KEYS("Keys", Icons.Filled.VpnKey), SYSTEM("System", Icons.Filled.Settings),
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsOverlay(onClose: () -> Unit) {
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(SetTab.DISPLAY) }
+    var tab by remember { mutableStateOf(if (Keys.openPage) SetTab.KEYS else SetTab.DISPLAY) }
+    LaunchedEffect(Unit) { Keys.openPage = false }
     fun open(action: String) = runCatching { ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 
     OverlayPanel("Settings", onClose) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-            Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SetTab.entries.forEach { t ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (tab == t) Color(0xFF12305E) else Color.Transparent)
-                            .clickable { tab = t }.padding(horizontal = 14.dp, vertical = 9.dp),
+                            .clickable { tab = t }.padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(t.icon, null, Modifier.size(24.dp), tint = if (tab == t) Accent else Color(0xFFD5DAE1))
@@ -238,7 +239,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                 }
             }
             // the adapter and bus pages lay themselves out to fill the height; the others scroll when they are longer than the screen
-            val fills = tab == SetTab.ADAPTER || tab == SetTab.BUS || tab == SetTab.CALLS
+            val fills = tab == SetTab.ADAPTER || tab == SetTab.BUS || tab == SetTab.CALLS || tab == SetTab.KEYS
             Column(Modifier.weight(1f).fillMaxHeight().then(if (fills) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp))) {
                 when (tab) {
                     SetTab.DISPLAY -> {
@@ -337,6 +338,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.ADAPTER -> AdapterPage(ctx) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
                     SetTab.BUS -> BusPage(ctx)
                     SetTab.CALLS -> CallsPage(ctx)
+                    SetTab.KEYS -> KeysPage(ctx)
                     SetTab.SYSTEM -> {
                         Spacer(Modifier.height(4.dp))
                         OutlinedButton({ open(Settings.ACTION_HOME_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Make Otto the home screen", fontSize = 17.sp) }

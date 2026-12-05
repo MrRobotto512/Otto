@@ -221,4 +221,26 @@ class PagesTest {
         assertFalse(MapRules.full(searchOpen = true, pins = true, routing = true, musicBig = false)) // a route has started: everything comes back
         assertFalse(MapRules.full(searchOpen = true, pins = false, routing = false, musicBig = true))
     }
+
+    @Test fun enteredKeysAreTidiedAndJudged() {
+        assertEquals("abcDEF123_-xyz4567", KeyRules.clean("  \"abcDEF123_-xyz4567\"\n"))
+        assertEquals("abcDEF123_-xyz4567", KeyRules.clean("https://example.com/x?foo=1&key=abcDEF123_-xyz4567&z=2"))
+        assertEquals(null, KeyRules.problem("abcDEF123_-xyz4567"))
+        assertTrue(KeyRules.problem("") != null)
+        assertTrue(KeyRules.problem("short") != null)
+        assertTrue(KeyRules.problem("abcDEF123 xyz/4567+more") != null)
+        assertEquals("••••4567", KeyRules.mask("abcDEF123_-xyz4567"))
+        assertFalse(KeyRules.mask("abc").contains("abc"))
+    }
+
+    @Test fun aServiceAnswerBecomesAPlainVerdictWithoutTheKey() {
+        assertEquals(true, KeyRules.verdict(200, "{}", "k").ok)
+        val refused = KeyRules.verdict(403, "{\"error\":{\"code\":403,\"message\":\"Key SECRETKEY1234567 is not allowed\"}}", "SECRETKEY1234567")
+        assertEquals(false, refused.ok)
+        assertFalse(refused.text.contains("SECRETKEY1234567"))
+        assertTrue(refused.text.contains("not allowed"))
+        assertEquals(false, KeyRules.verdict(400, "", "k").ok)
+        assertEquals(null, KeyRules.verdict(429, "", "k").ok) // over the allowance says nothing about the key
+        assertEquals(null, KeyRules.verdict(500, "", "k").ok)
+    }
 }

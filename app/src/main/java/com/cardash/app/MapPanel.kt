@@ -581,7 +581,7 @@ class MapCtl {
         val s = style ?: return
         s.getLayer("traffic")?.let { s.removeLayer(it) }
         s.getSource("traffic-src")?.let { s.removeSource(it) }
-        val key = BuildConfig.TOMTOM_KEY
+        val key = Keys.tomtom
         if (!on || key.isEmpty()) return
         val flavor = if (dark) "relative0-dark" else "relative0"
         val tiles = TileSet("2.1.0", "https://api.tomtom.com/traffic/map/4/tile/flow/$flavor/{z}/{x}/{y}.png?tileSize=512&key=$key&t=${trafficGen++}")

@@ -93,7 +93,7 @@ object Deals {
                 val c = URL("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent").openConnection() as HttpURLConnection
                 try {
                     c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6000; c.readTimeout = 25000
-                    c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY)
+                    c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("x-goog-api-key", Keys.gemini)
                     c.outputStream.use { it.write(body.toString().toByteArray()) }
                     val code = c.responseCode
                     code to (if (code == 200) c.inputStream.bufferedReader().use { it.readText() } else "")

@@ -463,7 +463,7 @@ object Nav {
         }
     }
 
-    private val key get() = BuildConfig.TOMTOM_KEY
+    private val key get() = Keys.tomtom
     private var lastFetch = 0L
 
     private val AHEAD_QUERIES = listOf("gas station", "restaurant", "coffee shop")

@@ -90,6 +90,7 @@ object Prefs {
     fun init(ctx: Context) {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("cardash", Context.MODE_PRIVATE)
+        Keys.init(ctx)
         obdMac = sp.getString("obdMac", null)
         obdName = sp.getString("obdName", null)
         obdBle = sp.getBoolean("obdBle", false)

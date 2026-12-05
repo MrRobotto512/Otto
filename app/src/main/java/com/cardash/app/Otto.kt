@@ -759,7 +759,7 @@ object CloudVoice {
             c.requestMethod = "POST"; c.doOutput = true
             c.connectTimeout = 4000; c.readTimeout = 8000
             c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY)
+            c.setRequestProperty("x-goog-api-key", Keys.gemini)
             val body = JSONObject()
                 .put("model", MODEL)
                 .put("stream", true)
@@ -870,7 +870,7 @@ object CloudVoice {
 
 /** Gemini (free tier) brain: natural conversation, deciding which actions to call. */
 object Gemini {
-    val enabled get() = BuildConfig.GEMINI_KEY.isNotEmpty()
+    val enabled get() = Keys.gemini.isNotEmpty()
 
     // Fast free-tier models, best first; later ones are used if an earlier one is unavailable or rate-limited.
     private val MODELS = listOf("gemini-3.5-flash-lite", "gemini-3.6-flash")
@@ -895,7 +895,7 @@ object Gemini {
             c.requestMethod = "POST"; c.doOutput = true
             c.connectTimeout = 6000; c.readTimeout = 20000
             c.setRequestProperty("Content-Type", "application/json")
-            c.setRequestProperty("x-goog-api-key", BuildConfig.GEMINI_KEY)
+            c.setRequestProperty("x-goog-api-key", Keys.gemini)
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
             if (code != 200) throw HttpError(code, c.errorStream?.bufferedReader()?.use { it.readText() }?.take(300) ?: "")

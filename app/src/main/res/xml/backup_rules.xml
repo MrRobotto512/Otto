@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The entered service keys never leave the tablet in a backup. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="otto_keys.xml" />
+</full-backup-content>

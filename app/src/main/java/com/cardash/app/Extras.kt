@@ -57,8 +57,8 @@ object Weather {
                 code = c.getInt("weather_code")
                 isDay = c.optInt("is_day", 1) == 1
             }
-            if (BuildConfig.TOMTOM_KEY.isNotEmpty()) runCatching {
-                val a = JSONObject(Nav.httpGet("https://api.tomtom.com/search/2/reverseGeocode/$at.json?key=${BuildConfig.TOMTOM_KEY}"))
+            if (Keys.tomtom.isNotEmpty()) runCatching {
+                val a = JSONObject(Nav.httpGet("https://api.tomtom.com/search/2/reverseGeocode/$at.json?key=${Keys.tomtom}"))
                     .getJSONArray("addresses").getJSONObject(0).getJSONObject("address")
                 val town = a.optString("municipality")
                 val state = a.optString("countrySubdivisionCode").ifBlank { a.optString("countrySubdivision") }
@@ -211,13 +211,13 @@ object SpeedLimit {
 
     /** Called on every GPS fix; only asks the service after the car has moved on, to stay inside the free quota. */
     fun maybeUpdate(l: Location) {
-        if (BuildConfig.TOMTOM_KEY.isEmpty() || busy) return
+        if (Keys.tomtom.isEmpty() || busy) return
         val now = SystemClock.elapsedRealtime()
         val moved = haversine(lastLat, lastLon, l.latitude, l.longitude)
         if (lastAt != 0L && (now - lastAt < 10_000 || (moved < 120 && now - lastAt < 120_000))) return
         lastAt = now; lastLat = l.latitude; lastLon = l.longitude
         busy = true
-        var url = String.format(Locale.US, "https://api.tomtom.com/search/2/reverseGeocode/%.5f,%.5f.json?returnSpeedLimit=true&radius=40&key=%s", l.latitude, l.longitude, BuildConfig.TOMTOM_KEY)
+        var url = String.format(Locale.US, "https://api.tomtom.com/search/2/reverseGeocode/%.5f,%.5f.json?returnSpeedLimit=true&radius=40&key=%s", l.latitude, l.longitude, Keys.tomtom)
         // The travel direction helps pick the right road at junctions and next to frontage roads.
         if (l.hasBearing() && l.hasSpeed() && l.speed > 2f) url += "&heading=" + l.bearing.toInt()
         scope.launch {
