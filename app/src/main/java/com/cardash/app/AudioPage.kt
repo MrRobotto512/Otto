@@ -62,6 +62,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -341,29 +344,28 @@ private fun VolumeRow(ctx: Context, modifier: Modifier) {
         Intent(android.media.audiofx.AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).putExtra(android.media.audiofx.AudioEffect.EXTRA_AUDIO_SESSION, 0)
             .takeIf { it.resolveActivity(ctx.packageManager) != null }
     }
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Pad(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", if (muted) Color(0xFFFFB74D) else Color.White) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        // the speaker is also the mute button
+        Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0); muted = am.isStreamMute(AudioManager.STREAM_MUSIC)
+        }, contentAlignment = Alignment.Center) {
+            Icon(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", Modifier.size(34.dp), tint = if (muted) Color(0xFFFFB74D) else Color.White)
         }
-        Pad(Icons.Filled.Remove, "Quieter") { set(step - 1) }
-        // one bar per volume step; a tap on a bar sets it
-        Row(Modifier.weight(1f).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (i in 1..max) Box(Modifier.weight(1f).fillMaxHeight().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { set(i) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.fillMaxWidth().height(18.dp).clip(RoundedCornerShape(4.dp)).background(if (i <= step && !muted) Color.White else Color(0x33FFFFFF)))
-            }
+        // one long strip, a segment per volume step: tap a spot or slide along it
+        fun at(x: Float, w: Int) = set(kotlin.math.ceil(x / w.coerceAtLeast(1) * max).toInt())
+        Row(Modifier.weight(1f).fillMaxHeight()
+            .pointerInput(max) { detectTapGestures { at(it.x, size.width) } }
+            .pointerInput(max) { detectHorizontalDragGestures { change, _ -> at(change.position.x, size.width) } },
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (i in 1..max) Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(6.dp)).background(if (i <= step && !muted) Color.White else Color(0x33FFFFFF)))
         }
-        Pad(Icons.Filled.Add, "Louder") { set(step + 1) }
-        Pad(Icons.Filled.Tune, if (panel != null) "Equalizer" else "Sound settings") {
+        Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             // the tablet's own equalizer when it has one, else its sound settings
             val ok = panel != null && runCatching { (ctx as? android.app.Activity)?.startActivityForResult(panel, 0) ?: ctx.startActivity(panel.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
             if (!ok) runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }, contentAlignment = Alignment.Center) {
+            Icon(Icons.Filled.Tune, if (panel != null) "Equalizer" else "Sound settings", Modifier.size(26.dp), tint = Color(0xB3FFFFFF))
         }
     }
 }
 
-@Composable
-private fun Pad(icon: ImageVector, label: String, tint: Color = Color.White, onClick: () -> Unit) {
-    Box(Modifier.width(76.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(Glass).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, Modifier.size(32.dp), tint = tint)
-    }
-}
