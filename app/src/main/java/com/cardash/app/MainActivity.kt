@@ -136,6 +136,7 @@ private fun Root() {
     val slotInset = if (Prefs.theme == 2 || Prefs.theme == 6) 2.dp else 0.dp
     val rawMap: @Composable (Modifier) -> Unit = { m -> MapSlot(m, corner, slotInset) }
     var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
     val inset = Prefs.theme == 7
     // Tesla (7), Trio (8) and Glass (9) have no music/map swap.
@@ -144,7 +145,7 @@ private fun Root() {
     val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow() }) {
+        Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
                 2 -> FancyLayout(map)
                 6 -> AeroLayout(map)
@@ -158,7 +159,7 @@ private fun Root() {
                     map(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp, end = 8.dp).clip(RoundedCornerShape(22.dp)))
                 }
             } }
-            MapOverlay(origin)
+            MapOverlay(origin, area)
             Arrive(overlay == Overlay.APPS) { AppsOverlay { overlay = Overlay.NONE } }
             Arrive(overlay == Overlay.VEHICLE) { VehicleOverlay { overlay = Overlay.NONE } }
             Arrive(overlay == Overlay.SETTINGS) { SettingsOverlay { overlay = Overlay.NONE } }

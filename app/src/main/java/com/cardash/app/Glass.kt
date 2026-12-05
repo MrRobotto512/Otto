@@ -180,8 +180,8 @@ fun GlassLayout(map: @Composable (Modifier) -> Unit) {
     // Tell the map to keep its own controls (search, zoom, turn banner) and the car marker clear of the panels.
     DisposableEffect(Unit) {
         MapPad.start = GlassSide + 10.dp; MapPad.top = GlassStrip + 10.dp
-        MapHost.decor = { GlassPanels() }
-        onDispose { MapPad.start = 0.dp; MapPad.top = 0.dp; MapHost.decor = null }
+        MapHost.decor = { GlassPanels() }; MapHost.decorMoves = true
+        onDispose { MapPad.start = 0.dp; MapPad.top = 0.dp; MapHost.decor = null; MapHost.decorMoves = false }
     }
     map(Modifier.fillMaxSize().background(Color(0xFF0B0F17)))
 }
@@ -196,7 +196,14 @@ private fun BoxScope.GlassPanels() {
     val (kmh, source) = shownSpeed()
     val side = GlassSide
     val strip = GlassStrip
-    run {
+    // while somewhere is being looked for the map has the whole screen: the side panels slide off to the left and the
+    // strip off the top, and both slide back, the strip a beat after the side, once a route starts or the search closes
+    val show = !Ui.mapFull
+    androidx.compose.animation.AnimatedVisibility(
+        show,
+        enter = androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(480)) { -it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(480)),
+        exit = androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(300)) { -it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300)),
+    ) { Box(Modifier.fillMaxHeight()) {
         Box(Modifier.fillMaxHeight().width(side + 90.dp).background(Brush.horizontalGradient(listOf(Color(0xB30B0F17), Color.Transparent))))
         Column(Modifier.fillMaxHeight().width(side + 10.dp).padding(start = 10.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Speed first, on the driver's side, with the posted limit beside it.
@@ -204,8 +211,14 @@ private fun BoxScope.GlassPanels() {
             if (mediaIdle) IdleMediaBar(Modifier.fillMaxWidth().height(60.dp).glass(), Ice) else GlassMedia(Modifier.fillMaxWidth())
             GlassVehicle(d, mediaIdle, Modifier.weight(1f).fillMaxWidth())
         }
+    } }
+    androidx.compose.animation.AnimatedVisibility(
+        show, Modifier.align(Alignment.TopStart),
+        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(480, delayMillis = 140)) { -it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(480, delayMillis = 140)),
+        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(300)) { -it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(300)),
+    ) {
         Row(
-            Modifier.align(Alignment.TopStart).padding(start = side + 20.dp, top = 10.dp, end = 10.dp).fillMaxWidth().height(strip)
+            Modifier.padding(start = side + 20.dp, top = 10.dp, end = 10.dp).fillMaxWidth().height(strip)
                 .glass(warm = true).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

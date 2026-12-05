@@ -53,6 +53,8 @@ val LocalRawMap = staticCompositionLocalOf<@Composable (Modifier) -> Unit> { {} 
 
 /** Where the live map should sit right now. Whichever [MapSlot] is on screen reports its position here. */
 object MapHost {
+    /** True when the layout's panels animate themselves away and back while the map is full screen. */
+    var decorMoves by mutableStateOf(false)
     var rect by mutableStateOf<Rect?>(null)
     var corner by mutableStateOf(20.dp)
     /** Extra drawing a style wants on top of the map (HUD brackets etc.). */
@@ -83,14 +85,18 @@ fun MiniMap(modifier: Modifier) = MapSlot(modifier, 16.dp, 2.dp)
 
 /** Draws the one live map at the current slot, animating position and size. [origin] is the parent's window position. */
 @Composable
-fun MapOverlay(origin: Offset) {
-    val target = MapHost.rect ?: return
-    val r by animateRectAsState(target, tween(320), label = "map")
+fun MapOverlay(origin: Offset, area: androidx.compose.ui.unit.IntSize = androidx.compose.ui.unit.IntSize.Zero) {
+    val slot = MapHost.rect ?: return
+    // looking for somewhere: the map glides out to the whole area above the dock, and back to its slot afterwards
+    val full = Ui.mapFull && area.width > 0
+    val target = if (full) Rect(origin.x, origin.y, origin.x + area.width, origin.y + area.height) else slot
+    val r by animateRectAsState(target, tween(420), label = "map")
+    val corner by androidx.compose.animation.core.animateDpAsState(if (full) 0.dp else MapHost.corner, tween(420), label = "corner")
     val density = LocalDensity.current
     Box(
         Modifier.offset { IntOffset((r.left - origin.x).roundToInt(), (r.top - origin.y).roundToInt()) }
             .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
-            .clip(RoundedCornerShape(MapHost.corner)),
+            .clip(RoundedCornerShape(corner)),
     ) {
         MapPanel(Modifier.fillMaxSize())
         if (Ui.mediaFocus) {
@@ -104,7 +110,13 @@ fun MapOverlay(origin: Offset) {
                 Spacer(Modifier.width(6.dp))
                 Text("Map", fontSize = 13.sp, color = Color.White)
             }
-        } else MapHost.decor?.invoke(this)
+        } else MapHost.decor?.let { decor ->
+            // a layout's own panels on the map: Glass slides its own away and back, the others fade
+            if (MapHost.decorMoves) decor(this)
+            else androidx.compose.animation.AnimatedVisibility(!full, Modifier.matchParentSize(), enter = androidx.compose.animation.fadeIn(tween(450, delayMillis = 150)), exit = androidx.compose.animation.fadeOut(tween(200))) {
+                Box(Modifier.fillMaxSize()) { decor(this) }
+            }
+        }
     }
 }
 private fun clock(ms: Long): String {

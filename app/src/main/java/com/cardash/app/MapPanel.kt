@@ -100,9 +100,22 @@ private val PaletteCyber = MapPalette(
 )
 
 /** Space a full-screen style asks the map to keep clear of its own controls and the car marker (the Glass style's panels). */
+/** When the map takes the whole screen. Tested in PagesTest.kt. */
+object MapRules {
+    /** While somewhere is being looked for and no route is running. Not while music has the big slot: the map is then only a small button. */
+    fun full(searchOpen: Boolean, pins: Boolean, routing: Boolean, musicBig: Boolean) = (searchOpen || pins) && !routing && !musicBig
+}
+
 object MapPad {
-    var start by mutableStateOf(0.dp)
-    var top by mutableStateOf(0.dp)
+    private var askedStart by mutableStateOf(0.dp)
+    private var askedTop by mutableStateOf(0.dp)
+    /** Room a layout asks the map to leave for its panels. None while the map has the whole screen and the panels are away. */
+    var start: androidx.compose.ui.unit.Dp
+        get() = if (Ui.mapFull) 0.dp else askedStart
+        set(v) { askedStart = v }
+    var top: androidx.compose.ui.unit.Dp
+        get() = if (Ui.mapFull) 0.dp else askedTop
+        set(v) { askedTop = v }
     /** True while the layout shows the speed limit beside its own speed readout, so the map does not repeat it. */
     val limitInCluster get() = limitHolders > 0
     /** How many things on screen are showing the limit themselves. Counted, because one style's panel can leave after the next one has arrived. */
@@ -769,7 +782,8 @@ internal fun SearchBox() {
     var results by remember { mutableStateOf(listOf<Place>()) }
     var focused by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf(false) }
+    var open by Ui::searchOpen
+    DisposableEffect(Unit) { onDispose { Ui.searchOpen = false } }
     val focus = LocalFocusManager.current
 
     LaunchedEffect(query) {
@@ -855,7 +869,7 @@ internal fun SearchBox() {
             list.take(5).forEach { p ->
                 HorizontalDivider(color = Chrome.line)
                 Row(
-                    Modifier.fillMaxWidth().clickable { query = ""; focus.clearFocus(); Nav.navigateTo(p) }
+                    Modifier.fillMaxWidth().clickable { query = ""; focus.clearFocus(); open = false; Nav.navigateTo(p) }
                         .padding(horizontal = 18.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -39,6 +39,13 @@ object Ui {
     var overlay by mutableStateOf(Overlay.NONE)
     /** true = music has the big slot and the map sits in the small one. */
     var mediaFocus by mutableStateOf(false)
+    /** The map's search box is open. */
+    var searchOpen by mutableStateOf(false)
+    /**
+     * Looking for somewhere: the search box is open or its results are pinned on the map, and no route has started.
+     * While this holds the map has the whole screen above the dock, and the other panels are away.
+     */
+    val mapFull get() = MapRules.full(searchOpen, Nav.results.isNotEmpty(), Nav.route != null, mediaFocus)
     /** Vehicle screen: false = overview, true = diagnostics page. */
     var vehicleDiag by mutableStateOf(false)
 }

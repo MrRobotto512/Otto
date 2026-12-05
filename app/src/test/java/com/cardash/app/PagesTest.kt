@@ -213,4 +213,12 @@ class PagesTest {
         assertEquals(3, back.size); assertEquals("Ben Stone", back[2].name); assertEquals("c", back[2].id)
         assertEquals(CallRules.MAX, CallRules.unpack((1..9).joinToString("\n") { "P$it|$it" }).size)
     }
+
+    @Test fun mapHasTheWholeScreenOnlyWhileLookingForSomewhere() {
+        assertTrue(MapRules.full(searchOpen = true, pins = false, routing = false, musicBig = false))
+        assertTrue(MapRules.full(searchOpen = false, pins = true, routing = false, musicBig = false))
+        assertFalse(MapRules.full(searchOpen = false, pins = false, routing = false, musicBig = false))
+        assertFalse(MapRules.full(searchOpen = true, pins = true, routing = true, musicBig = false)) // a route has started: everything comes back
+        assertFalse(MapRules.full(searchOpen = true, pins = false, routing = false, musicBig = true))
+    }
 }
