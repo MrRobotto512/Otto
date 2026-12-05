@@ -504,7 +504,10 @@ private fun ColumnScope.BusPage(ctx: Context) {
         "Parking lights" to body?.learned?.get("Parking lights"), "Fog lights" to body?.learned?.get("Fog lights"), "Brake pedal" to body?.learned?.get("Brake pedal"), "Lock button" to body?.learned?.get("Lock button"), "Unlock button" to body?.learned?.get("Unlock button"),
     ) else emptyMap()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Can.ALL.chunked(4).forEach { line ->
+        // signals already working (read without a recording, or put on the dashboard) are left off the page
+        val todo = Can.ALL.filter { BusRules.listed(it, Can.findings[it] != null, it in builtIn, it in Can.used, Can.current == it) }
+        if (todo.isEmpty()) Text("Every signal on this vehicle is already read. Nothing left to record.", fontSize = 16.sp, color = Dim, modifier = Modifier.padding(top = 12.dp))
+        todo.chunked(4).forEach { line ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 line.forEach { label ->
                     val found = Can.findings[label]
@@ -535,6 +538,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
                         )
                     }
                 }
+                repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -542,7 +546,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
         val s = sel
         val found = s?.let { Can.findings[it] }
         if (s == null || found.isNullOrEmpty()) Text(
-            "Start with everything closed and off. Tap a switch, then work it three times. Green ones are already read.",
+            "Everything closed and off. Tap a switch, then work it three times. Working signals are not listed.",
             fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         ) else {
             val b = found.first()
@@ -599,4 +603,11 @@ private fun OttoVoice() {
             }
         }
     }
+}
+
+/** Which signals the bus recorder still lists. Tested in PagesTest.kt. */
+object BusRules {
+    /** Listed unless it already works: read without any recording, or recorded and put on the dashboard. The one being recorded always stays. */
+    fun listed(label: String, recorded: Boolean, builtIn: Boolean, used: Boolean, recordingNow: Boolean): Boolean =
+        recordingNow || !((builtIn && !recorded) || used)
 }

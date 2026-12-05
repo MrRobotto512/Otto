@@ -1,6 +1,7 @@
 package com.cardash.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,5 +113,13 @@ class PagesTest {
         assertNull(ClimateTests.settled(listOf(1, 2, 3)))
         assertEquals(51, ClimateTests.settled(listOf(200, 150, 90, 52, 51, 51, 50, 51)))
         assertEquals("mode door 1.0 — V", ClimateTests.doorSummary(listOf(List(6) { 51 }, emptyList())))
+    }
+
+    @Test fun busRecorderListsOnlyWhatIsNotWorkingYet() {
+        assertFalse(BusRules.listed("Driver door", recorded = false, builtIn = true, used = false, recordingNow = false))
+        assertFalse(BusRules.listed("Tailgate", recorded = true, builtIn = true, used = true, recordingNow = false))
+        assertTrue(BusRules.listed("Fan speed", recorded = true, builtIn = false, used = false, recordingNow = false))
+        assertTrue(BusRules.listed("Hood", recorded = false, builtIn = false, used = false, recordingNow = false))
+        assertTrue(BusRules.listed("Tailgate", recorded = true, builtIn = true, used = true, recordingNow = true))
     }
 }
