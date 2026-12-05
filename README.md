@@ -47,6 +47,20 @@ hands-free. It is limited to YouTube Music's own screen and only acts for a few 
 for a song, when it presses the Play button on the top search result. Without it, Otto opens the song and
 you tap Play yourself.
 
+Install unknown apps (only if you use Settings, System, "Check for updates"): lets Otto hand a release it
+downloaded from this project's GitHub releases to Android. Android still asks before installing.
+
+## Updating
+
+Settings, System, "Check for updates" looks at this project's GitHub releases, downloads a later one, checks the
+file against the size and SHA-256 GitHub lists, and hands it to Android to install. It runs only when tapped and
+sends nothing about the tablet. A copy you built yourself is signed with your own key, so a release cannot
+install over it; Otto says so rather than failing silently.
+
+## License
+
+MIT; see `LICENSE`.
+
 ## Fonts
 
 Orbitron and Rajdhani are used under the SIL Open Font License; see `OFL-orbitron.txt` and `OFL-rajdhani.txt`.

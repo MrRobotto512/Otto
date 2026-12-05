@@ -17,6 +17,8 @@
     <!-- Key-off sleep: a short wake to look at the adapter's voltage, and the link coming back after a restart. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Settings, System, "Check for updates": lets Otto hand a downloaded release to Android, which still asks the owner -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
@@ -68,6 +70,9 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false" />
         <service
             android:name=".MediaListener"
             android:exported="true"

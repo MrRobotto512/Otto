@@ -292,4 +292,30 @@ class PagesTest {
         for (i in 1 until WakeRules.LEVELS.size) assertTrue(WakeRules.minConfidence(i) < WakeRules.minConfidence(i - 1))
         assertEquals(WakeRules.minConfidence(4), WakeRules.minConfidence(99), 1e-9)
     }
+
+    @Test fun updaterOffersOnlyALaterReleaseFromThisProject() {
+        val base = UpdateRules.FILES
+        fun rel(tag: String, draft: Boolean = false, url: String = base + tag + "/Otto.apk", name: String = "Otto.apk") =
+            UpdateRelease(tag, draft, listOf(UpdateFile("notes.txt", base + tag + "/notes.txt", 10, null), UpdateFile(name, url, 100, null)))
+        assertEquals(listOf(0, 10, 1), UpdateRules.version("v0.10.1")); assertEquals(null, UpdateRules.version("nightly")); assertEquals(null, UpdateRules.version("v0.3-beta")); assertEquals(null, UpdateRules.version("v1.-2"))
+        assertTrue(UpdateRules.compare(listOf(0, 10), listOf(0, 9)) > 0); assertEquals(0, UpdateRules.compare(listOf(0, 2), listOf(0, 2, 0)))
+        // the highest version wins whatever order GitHub lists them in
+        assertEquals("0.10", UpdateRules.latest(listOf(rel("v0.9"), rel("v0.10"), rel("v0.2")))?.version)
+        // drafts, odd tags, releases with no APK and files hosted elsewhere are passed over
+        assertEquals("0.3", UpdateRules.latest(listOf(rel("v0.9", draft = true), rel("nightly"), rel("v0.8", name = "Otto.zip"), rel("v0.7", url = "https://example.com/Otto.apk"), rel("v0.3")))?.version)
+        assertEquals(null, UpdateRules.latest(emptyList()))
+        assertFalse(UpdateRules.trusted("https://github.com/someone-else/Otto/releases/download/v9/Otto.apk"))
+        assertFalse(UpdateRules.trusted(base + "../../../other/x.apk")); assertFalse(UpdateRules.trusted("http://github.com/MrRobotto512/Otto/releases/download/v1/Otto.apk"))
+        val pick = UpdateRules.latest(listOf(rel("v0.3")))!!
+        assertTrue(UpdateRules.newer(pick, "0.2")); assertFalse(UpdateRules.newer(pick, "0.3")); assertFalse(UpdateRules.newer(pick, "0.4")); assertFalse(UpdateRules.newer(pick, "dev"))
+    }
+
+    @Test fun updaterRefusesADownloadThatDoesNotMatch() {
+        val sha = "ab".repeat(32)
+        assertEquals(sha, UpdateRules.digest("sha256:" + sha.uppercase())); assertEquals(null, UpdateRules.digest("md5:abcd")); assertEquals(null, UpdateRules.digest("sha256:abcd")); assertEquals(null, UpdateRules.digest(null))
+        assertEquals(null, UpdateRules.problem(100, 100, sha, sha)); assertEquals(null, UpdateRules.problem(100, 100, sha, null))
+        assertTrue(UpdateRules.problem(99, 100, sha, sha)!!.contains("incomplete"))
+        assertTrue(UpdateRules.problem(100, 100, "cd".repeat(32), sha)!!.contains("does not match"))
+        assertEquals("97 MB", UpdateRules.sizeText(101_658_038))
+    }
 }

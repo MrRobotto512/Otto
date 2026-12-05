@@ -354,6 +354,8 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.KEYS -> KeysPage(ctx)
                     SetTab.SYSTEM -> {
                         Spacer(Modifier.height(4.dp))
+                        UpdateRow(ctx)
+                        Spacer(Modifier.height(10.dp))
                         OutlinedButton({ open(Settings.ACTION_HOME_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Make Otto the home screen", fontSize = 17.sp) }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton({ open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) {
