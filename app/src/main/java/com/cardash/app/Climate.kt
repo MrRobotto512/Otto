@@ -11,11 +11,18 @@ class ClimateState(val driverC: Float?, val passengerC: Float?, val rearC: Float
  * Three-zone climate: driver, passenger and rear, on both trucks. The QX56 has digital rear controls; the Armada's
  * rear control is a plain knob, which may never report a figure.
  *
- * Neither truck's climate data is decoded yet (truck checklist C8 and E5), so nothing sets [read] and the card says
- * so. Demo mode shows made-up settings so the card can be seen.
+ * Neither truck's climate settings are decoded yet, so nothing sets [read] and the card says so. The Armada's one
+ * recorded page (2102) turned out to be sensor and flap feedback; the read test here looks for the others (checklist C11). Demo mode shows made-up settings so the card can be seen.
  */
 object Climate {
     var read by mutableStateOf<ClimateState?>(null)
+
+    /** Progress of the read test that looks for the page of the climate module holding the settings. */
+    var status by mutableStateOf<String?>(null)
+    var busy by mutableStateOf(false)
+
+    fun probe() { if (Obd.live && Obd.status != ObdStatus.DEMO && !busy) { busy = true; status = "Climate read…"; Obd.requestClimateSweep() } }
+    fun done(text: String) { status = text; busy = false }
 
     private val DEMO = ClimateState(22.2f, 21.1f, 21.1f, 3)
 

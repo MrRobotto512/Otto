@@ -213,6 +213,7 @@ object Obd {
     fun requestMode06() { pending += "M06" }
     fun requestTransProbe() { pending += "TPROBE" }
     fun requestBodySweep() { pending += "BSWEEP" }
+    fun requestClimateSweep() { pending += "CSWEEP" }
 
     private suspend fun run(ctx: Context) {
         var misses = 0
@@ -383,6 +384,27 @@ object Obd {
             val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
             return if (saved) "Read test done: $hits answers saved" else "Read test done: $hits answers, but they could not be saved"
         }
+        /**
+         * Read test for finding where the climate settings are reported: asks the climate module for each of its
+         * live-data pages in turn (21 xx, the same kind of read request as the one page the bus recorder already
+         * reads) and saves every answer to a file. No session change is asked for and nothing is written.
+         */
+        fun climateSweep(): String {
+            val sb = StringBuilder("Climate module read test\n")
+            var hits = 0
+            module("744", "764") {
+                for (id in 1..0xFF) {
+                    val r = cmd(String.format("21%02X", id), 1200).trim().replace('\r', '|').replace('\n', '|')
+                    val ok = r.replace(" ", "").contains(String.format("61%02X", id))
+                    if (ok) hits++
+                    sb.append(String.format("21%02X", id)).append(if (ok) " OK " else " -- ").append(r).append('\n')
+                    if (id % 16 == 0) Climate.status = "Climate read… ${id * 100 / 255}%"
+                }
+            }
+            val f = Can.logDir?.let { File(it, "armada-climate-sweep-" + java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date()) + ".txt") }
+            val saved = f != null && runCatching { f.writeText(sb.toString()) }.isSuccess
+            return if (saved) "Climate read: $hits pages saved" else "Climate read: $hits pages, not saved"
+        }
         /** Monitor test results (mode 06), asked of the engine computer directly so no other module's answer mixes in. */
         fun readMode06(): List<M06> {
             if (pn != '6') return emptyList()
@@ -454,6 +476,7 @@ object Obd {
                 "SCAN" -> { var r: ScanResult? = null; try { r = fullScan() } finally { Diag.finishScan(r) } }
                 "M06" -> Diag.gotMode06(runCatching { readMode06() }.getOrDefault(emptyList()))
                 "BSWEEP" -> Tires.done(runCatching { bodySweep() }.getOrElse { "The read test stopped: ${it.message}" })
+                "CSWEEP" -> Climate.done(runCatching { climateSweep() }.getOrElse { "Climate read stopped: ${it.message}" })
                 "TPROBE" -> {
                     Trans.probeDone(transProbe())
                     // the adapter is now set up for the other diagnostic line: start the link again from scratch
