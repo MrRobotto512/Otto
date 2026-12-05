@@ -268,6 +268,7 @@ readings. Nothing is sent to the vehicle for this. Found on the truck on 2026-12
 | Fan speed | 54B byte 2 | Recorded stepping lowest to highest: 02 04 06 08 0A 0C 0E for the dash's 1 to 7 bars. Odd values (the automatic setting uses them) show as the higher bar; above 0E shows nothing |
 | Recirculate | 54B byte 3, lower six bits | 12 = on, 24 = off, anything else nothing. 24 is what windshield defrost reported, which always takes outside air; the light itself is still to be checked (C14) |
 | Air moving | 54B byte 2 above zero and not off | |
+| Rear temperature dial | Climate module page 21 02, byte 11 | **Asked for, not listened for**: Otto sends the climate module the read request the Bus recorder already uses, every few seconds (more often with the Climate page open). Nothing is written. 00 at full cold, FF at full hot, about 7D in the middle, recorded 2026-12-05 in one sweep of the dial. Shown as a position on a cold-to-hot bar, not as degrees: the dial has no numbers. No pop-up for it. After five unanswered requests it is not asked again until reconnect |
 | Rear window defrost | 35D byte 0, bits 0x06 | Both set = on, both clear = off. Recorded 2026-12-05 with the button worked on, off, on, off. Listened for on every third listen, so it can lag the others by a few seconds |
 
 **Pop-up.** When a setting changes and the Climate page is not open, a small panel at the top of the screen says
@@ -279,8 +280,8 @@ often for fifteen seconds so the next press shows quickly. Away from the Climate
 five seconds to show.
 
 Left out on purpose until checked on the truck: the outside
-temperature in 54A, and the rear panel (working its fan, direction and temperature controls changed nothing on the
-network in a recording of everything on 2026-12-05, so it is probably not broadcast). If neither message is heard three times running, the
+temperature in 54A, and the rear fan and rear air direction (working them changed nothing on the network in a recording of
+everything on 2026-12-05, and nothing clear on page 21 02; the module's other pages have not been looked at). If neither message is heard three times running, the
 page goes back to dashes rather than showing old settings. If the engine readings stop answering after a listen,
 the listening is switched off until Otto is restarted and the adapter is reconnected.
 

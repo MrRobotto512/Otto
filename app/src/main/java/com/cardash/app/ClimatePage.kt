@@ -152,7 +152,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
                 }
                 ZoneSide("Passenger", c?.passengerC, Modifier.width(150.dp), "Dual", c?.dual)
             }
-            RearRow(c?.rearC)
+            RearRow(c?.rearC, if (demo) null else Climate.rearDial)
             Controls(car, c, body, facts, moving, demo, outside, mode)
         } else Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             // no header: the dock closes the page, and the outside temperature sits at the end of the fan row
@@ -178,14 +178,24 @@ fun ClimateOverlay(onClose: () -> Unit) {
  * temperature can be shown, and only once it is read; the rest are ghosted shapes of what the panel has.
  */
 @Composable
-private fun RearRow(rearC: Float?) {
+private fun RearRow(rearC: Float?, dial: Float?) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Rear", fontSize = 15.sp, color = Dim, modifier = Modifier.width(44.dp))
         val items = listOf("Fan  —" to false, (rearC?.let { "Temp  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "Temp  —") to (rearC != null), "Upper vents" to false, "Upper and floor" to false, "Floor" to false, "Rear control" to false)
-        for ((label, known) in items) Box(
+        for ((n, item) in items.withIndex()) if (n == 1 && dial != null && rearC == null) Row(
+            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Color(0xFF232A34), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // the dial has no numbers, so its place between cold and hot is shown, not a temperature
+            Text("Temp", fontSize = 14.sp, color = Color.White)
+            BoxWithConstraints(Modifier.weight(1f).padding(start = 10.dp).height(10.dp)) {
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF63B3FF), Color(0xFF3A4150), Color(0xFFFF6B5A)))))
+                Box(Modifier.offset(x = (maxWidth - 6.dp) * dial.coerceIn(0f, 1f), y = (-4).dp).width(6.dp).height(18.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
+            }
+        } else { val (label, known) = item; Box(
             Modifier.weight(1f).height(40.dp).alpha(if (known) 1f else 0.38f).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Color(0xFF232A34), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
-        ) { Text(label, fontSize = 14.sp, color = if (known) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text(label, fontSize = 14.sp, color = if (known) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
 }
 

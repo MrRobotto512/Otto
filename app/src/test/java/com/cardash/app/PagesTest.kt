@@ -185,4 +185,10 @@ class PagesTest {
         assertEquals(true, ClimateBus.rearDefrost(hex("C7 03 00 00 00 00 00 00"))); assertEquals(true, ClimateBus.rearDefrost(hex("C6 03 00 00 00 00 00 00")))
         assertNull(ClimateBus.rearDefrost(hex("C2 03 00 00 00 00 00 00"))); assertNull(ClimateBus.rearDefrost(null))
     }
+
+    @Test fun rearTemperatureDialFromTheClimatePage() {
+        fun pg(b11: String) = ClimateTests.page("6102a579ac80f1f27e3200${b11}00e5a5f89628000000ffffffffffff")
+        assertEquals(0f, ClimateBus.rearDial(pg("00"))!!, 0.001f); assertEquals(1f, ClimateBus.rearDial(pg("FF"))!!, 0.001f); assertEquals(0.49f, ClimateBus.rearDial(pg("7D"))!!, 0.01f)
+        assertNull(ClimateBus.rearDial(null)); assertNull(ClimateBus.rearDial(intArrayOf(0x61, 0x02, 1, 2))); assertNull(ClimateBus.rearDial(IntArray(20) { 0x7F }))
+    }
 }

@@ -265,7 +265,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); Body.data = null; Climate.read = null; Climate.rearDefrost = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
+            data = VehicleData(); Body.data = null; Climate.read = null; Climate.rearDefrost = null; Climate.rearDial = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
             if (off && !asleep) { sleptAt = SystemClock.elapsedRealtime(); sleepLink(true) }
             if (asleep) continue
             delay(4000)
@@ -454,6 +454,12 @@ object Obd {
                 throw IOException("Reconnecting: the adapter did not return from listening")
             }
         }
+        /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
+        fun pollRearDial(): Boolean = module("744", "764") {
+            val v = ClimateBus.rearDial(ClimateTests.page(cmd("2102", 1500)))
+            Climate.rearDial = v
+            v != null
+        }
         /**
          * Listen test (checklist C12): hears whether the climate computer broadcasts its settings and whether a head
          * unit sends button presses, by listening for six message ids, then for anything at all so that hearing none
@@ -576,6 +582,7 @@ object Obd {
 
         var cycle = 0
         var glances = 0
+        var rearFails = if (pn == '6' && Cars.current.id == "armada") 0 else 99
         var fails = 0
         var last = SystemClock.elapsedRealtime()
         while (true) {
@@ -657,6 +664,7 @@ object Obd {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }
             if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.eager) 3 else 6) == 2) climateGlance(glances++ % 3 == 2)
+            if (rearFails < 5 && cycle % (if (Climate.eager) 4 else 16) == 3) { if (pollRearDial()) rearFails = 0 else rearFails++ }
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)
             last = now

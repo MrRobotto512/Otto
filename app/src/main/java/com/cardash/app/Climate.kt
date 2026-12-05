@@ -62,6 +62,9 @@ object Climate {
         if (was != null && was != now) { hotUntil = android.os.SystemClock.elapsedRealtime() + 15_000; pop = ClimatePop(listOf(if (now) "Rear defrost on" else "Rear defrost off"), read?.let { ClimateBus.summary(it) { c -> Fmt.temp(c) + "°" } } ?: "", ++popSeq) }
     }
 
+    /** Where the rear temperature dial is set, 0 = full cold to 1 = full hot, from the climate module's page. Null when not read. */
+    var rearDial by mutableStateOf<Float?>(null)
+
     /** What just changed on the vehicle's own controls, for the pop-up shown away from the Climate page. Null when nothing is showing. */
     var pop by mutableStateOf<ClimatePop?>(null)
     private var popSeq = 0
@@ -111,6 +114,9 @@ object ClimateBus {
 
     /** [d] is message 35D. On when both of its rear-defrost bits are set, off when both are clear. */
     fun rearDefrost(d: IntArray?): Boolean? = d?.let { when (it[0] and 0x06) { 0x06 -> true; 0x00 -> false; else -> null } }
+
+    /** [page] is the climate module's reply to 21 02, from its 0x61 byte. The rear temperature dial is byte 11: 00 full cold, FF full hot. */
+    fun rearDial(page: IntArray?): Float? = page?.takeIf { it.size > 11 && it[0] == 0x61 && it[1] == 0x02 }?.let { it[11] / 255f }
 
     private fun setC(f: Int): Float? = if (f in 60..90) (f - 32) / 1.8f else null
 
