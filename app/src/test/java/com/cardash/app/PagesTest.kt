@@ -72,4 +72,12 @@ class PagesTest {
         assertEquals(false, ClimateRules.airMoving(null, null)); assertEquals(true, ClimateRules.airMoving(true, null)); assertEquals(false, ClimateRules.airMoving(true, 0)); assertEquals(true, ClimateRules.airMoving(null, 2))
         assertEquals(0, ClimateRules.fanBars(null)); assertEquals(3, ClimateRules.fanBars(3)); assertEquals(7, ClimateRules.fanBars(12))
     }
+
+    @Test fun swipeOnTheCover() {
+        assertEquals(-1, AudioRules.swipe(-200f, 600f))
+        assertEquals(1, AudioRules.swipe(150f, 600f))
+        assertEquals(0, AudioRules.swipe(-100f, 600f))
+        assertEquals(0, AudioRules.swipe(100f, 600f))
+        assertEquals(0, AudioRules.swipe(500f, 0f))
+    }
 }

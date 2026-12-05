@@ -62,6 +62,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +80,9 @@ import kotlinx.coroutines.launch
 
 /** The sums behind the audio page that do not need Android. Tested in PagesTest.kt. */
 object AudioRules {
+    /** What a sideways pull on the cover means once let go: -1 next song, 1 the one before, 0 nothing. A quarter of the cover's width is far enough. */
+    fun swipe(pulled: Float, width: Float): Int = if (width <= 0f) 0 else if (pulled <= -width / 4) -1 else if (pulled >= width / 4) 1 else 0
+
     /**
      * Where the song is now: the last position the player reported, moved on by the time since, while it plays.
      * Null when the player gave no length, so no bar is drawn from a guess.
@@ -194,8 +198,22 @@ fun AudioOverlay(onClose: () -> Unit) {
                     Text("Audio", fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(10.dp))
+                // swipe the cover: to the left for the next song, to the right for the one before
+                var pull by remember { mutableStateOf(0f) }
+                val slide by androidx.compose.animation.core.animateFloatAsState(pull, label = "pull")
                 Crossfade(art, animationSpec = tween(500), label = "art") { a ->
-                    Box(Modifier.size(300.dp).clip(RoundedCornerShape(22.dp)).background(Color(0x33000000)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(300.dp).graphicsLayer { translationX = slide; alpha = 1f - (kotlin.math.abs(slide) / size.width).coerceIn(0f, 0.6f) }
+                        .pointerInput(Unit) {
+                            detectHorizontalDragGestures(
+                                onDragEnd = {
+                                    val far = AudioRules.swipe(pull, size.width.toFloat())
+                                    pull = 0f
+                                    if (far < 0) Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) else if (far > 0 && !Media.canThumb) Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                                },
+                                onDragCancel = { pull = 0f },
+                            ) { _, dx -> pull = (pull + dx).coerceIn(-size.width * 0.6f, size.width * 0.6f) }
+                        }
+                        .background(Color(0x33000000)), contentAlignment = Alignment.Center) {
                         if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                         else Icon(Icons.Filled.MusicNote, null, Modifier.size(110.dp), tint = Color(0x55FFFFFF))
                     }
