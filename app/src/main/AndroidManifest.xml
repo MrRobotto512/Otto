@@ -36,7 +36,7 @@
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
-        android:label="CarDash"
+        android:label="Otto"
         android:theme="@style/Theme.CarDash">
         <activity
             android:name=".MainActivity"
@@ -69,7 +69,7 @@
         <service
             android:name=".MediaListener"
             android:exported="true"
-            android:label="CarDash media controls"
+            android:label="Otto media controls"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -78,7 +78,7 @@
         <service
             android:name=".PlayHelper"
             android:exported="true"
-            android:label="CarDash: play in YouTube Music"
+            android:label="Otto: play in YouTube Music"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

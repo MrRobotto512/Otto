@@ -35,7 +35,7 @@ class ObdService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Vehicle link", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Shows that CarDash is connected to the OBD adapter"
+                description = "Shows that Otto is connected to the OBD adapter"
                 setShowBadge(false)
             }
         )
@@ -69,7 +69,7 @@ class ObdService : Service() {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("CarDash vehicle link")
+            .setContentTitle("Otto vehicle link")
             .setContentText("${Prefs.obdName ?: "OBD adapter"}: $status")
             .setContentIntent(open)
             .setOngoing(true)

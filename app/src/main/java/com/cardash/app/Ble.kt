@@ -155,7 +155,7 @@ object BleScan {
         if (scanning) return
         val perm = if (Build.VERSION.SDK_INT >= 31) Manifest.permission.BLUETOOTH_SCAN else Manifest.permission.ACCESS_FINE_LOCATION
         if (ctx.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
-            message = "Allow \"Nearby devices\" for CarDash, then scan again."; Otto.requestPermission?.invoke(perm); return
+            message = "Allow \"Nearby devices\" for Otto, then scan again."; Otto.requestPermission?.invoke(perm); return
         }
         val scanner = (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter?.bluetoothLeScanner
         if (scanner == null) { message = "Bluetooth is off."; return }

@@ -132,7 +132,7 @@ fun FaultFinder(onClose: () -> Unit) {
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Clear engine codes?") },
-        text = { Text("Do this after the repair. It turns off the check-engine light, erases the freeze frame and resets the readiness monitors. CarDash then watches for the code to return and tells you when the monitors have re-run.") },
+        text = { Text("Do this after the repair. It turns off the check-engine light, erases the freeze frame and resets the readiness monitors. Otto then watches for the code to return and tells you when the monitors have re-run.") },
         confirmButton = {
             TextButton({
                 confirmClear = false
@@ -440,7 +440,7 @@ private fun Overview(scan: ScanResult?) {
                 Text("REPAIR WATCH", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
                 val r = Diag.repairStatus()
                 if (r == null) Text(
-                    "Nothing being watched. After a repair, select the code and use Clear: CarDash then tracks the readiness monitors and tells you whether the fix held.",
+                    "Nothing being watched. After a repair, select the code and use Clear: Otto then tracks the readiness monitors and tells you whether the fix held.",
                     fontSize = 14.sp, color = Dim, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
                 ) else {
                     val color = when (r.third) { 1 -> Good; 2 -> Bad; else -> Accent }

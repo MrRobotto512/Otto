@@ -338,7 +338,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.BUS -> BusPage(ctx)
                     SetTab.SYSTEM -> {
                         Spacer(Modifier.height(4.dp))
-                        OutlinedButton({ open(Settings.ACTION_HOME_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Make CarDash the home screen", fontSize = 17.sp) }
+                        OutlinedButton({ open(Settings.ACTION_HOME_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) { Text("Make Otto the home screen", fontSize = 17.sp) }
                         Spacer(Modifier.height(10.dp))
                         OutlinedButton({ open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 16.dp)) {
                             Text(if (Media.hasAccess) "Track info access: on" else "Allow track info (notification access)", fontSize = 17.sp)
