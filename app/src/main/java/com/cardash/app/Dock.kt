@@ -303,6 +303,19 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     }
                     SetTab.OTTO -> {
                         Toggle("Hey Otto wake word", if (Prefs.wake || WakeWord.downloading) WakeWord.status else "Hands-free trigger. Turning it on downloads a 40 MB offline speech model once", Prefs.wake) { WakeWord.setEnabled(it) }
+                        if (Prefs.wake) {
+                            Text("Hey Otto sensitivity", fontSize = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                            Text(
+                                "Higher hears you more easily over road noise and music, but can wake by mistake. " + WakeWord.last,
+                                fontSize = 14.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                WakeRules.LEVELS.forEachIndexed { i, n ->
+                                    if (Prefs.wakeLevel == i) Button({}, Modifier.weight(1f).height(52.dp)) { Text(n, fontSize = 16.sp, maxLines = 1) }
+                                    else OutlinedButton({ Prefs.saveWakeLevel(i) }, Modifier.weight(1f).height(52.dp)) { Text(n, fontSize = 16.sp, maxLines = 1) }
+                                }
+                            }
+                        }
                         Toggle("Voice guidance", "Spoken turn-by-turn directions", Prefs.voice) { Prefs.voice = it; Prefs.save() }
                         OttoVoice()
                         Text(

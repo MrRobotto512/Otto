@@ -31,15 +31,25 @@ import java.util.zip.ZipInputStream
  *
  * The model (~40 MB) is downloaded once, when the user turns the feature on in Settings.
  */
+/** How sure the recogniser must be before "Hey Otto" wakes him. Tested in PagesTest.kt. */
+object WakeRules {
+    val LEVELS = listOf("Lowest", "Low", "Normal", "High", "Highest")
+    const val NORMAL = 2
+    /** How sure (0 to 1) of each of the two words, by setting. Normal is the 0.85 Otto has always used. */
+    fun minConfidence(level: Int) = listOf(0.97, 0.92, 0.85, 0.72, 0.55)[level.coerceIn(0, LEVELS.size - 1)]
+    /** Exactly the two words, and the less sure of them sure enough. */
+    fun fires(words: Int, minConf: Double, level: Int) = words == 2 && minConf >= minConfidence(level)
+}
+
 object WakeWord {
     private const val MODEL_NAME = "vosk-model-small-en-us-0.15"
-    /** How sure (0–1) the recogniser must be of each word. Raise to make "Hey Otto" harder to trigger. */
-    private const val MIN_CONFIDENCE = 0.85
     private const val MODEL_URL = "https://alphacephei.com/vosk/models/$MODEL_NAME.zip"
 
     /** Short human-readable state for Settings: "Listening for Hey Otto", "Downloading 40%"... */
     var status by mutableStateOf("Off")
     var downloading by mutableStateOf(false)
+    /** What the last "Hey Otto" it heard came to, for the sensitivity setting. Blank until one is heard. */
+    var last by mutableStateOf("")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var model: Model? = null
@@ -141,8 +151,10 @@ object WakeWord {
         val words = o.optJSONArray("result") ?: return
         var minConf = 1.0
         for (i in 0 until words.length()) minConf = minOf(minConf, words.getJSONObject(i).optDouble("conf", 0.0))
-        android.util.Log.i("Otto", "wake phrase heard, confidence $minConf")
-        if (words.length() != 2 || minConf < MIN_CONFIDENCE) return
+        val enough = WakeRules.fires(words.length(), minConf, Prefs.wakeLevel)
+        android.util.Log.i("Otto", "wake phrase heard, confidence $minConf, level ${Prefs.wakeLevel}, ${if (enough) "woke" else "not enough"}")
+        last = "Last heard: ${(minConf * 100).toInt()}% sure, " + if (enough) "woke up." else "not enough at this setting (needs ${(WakeRules.minConfidence(Prefs.wakeLevel) * 100).toInt()}%)."
+        if (!enough) return
         fired = true
         stop()
         // the soft chime when chimes are on; the plain beep otherwise, so there is always a sign he heard

@@ -282,4 +282,14 @@ class PagesTest {
         val kept = ChannelRules.unpack(ChannelRules.pack(listOf(ChannelRules.Channel(56, "The Highway", "{\"id\":\"abc\"}"))))
         assertEquals(1, kept.size); assertEquals(56, kept[0].number); assertEquals("The Highway", kept[0].name); assertEquals("{\"id\":\"abc\"}", kept[0].id)
     }
+
+    @Test fun heyOttoSensitivityMovesTheBarBothWays() {
+        assertEquals(0.85, WakeRules.minConfidence(WakeRules.NORMAL), 1e-9) // Normal is what it always was
+        assertTrue(WakeRules.fires(2, 0.86, WakeRules.NORMAL)); assertFalse(WakeRules.fires(2, 0.84, WakeRules.NORMAL))
+        assertTrue(WakeRules.fires(2, 0.60, 4)); assertFalse(WakeRules.fires(2, 0.60, 3))
+        assertFalse(WakeRules.fires(2, 0.95, 0)); assertTrue(WakeRules.fires(2, 0.98, 0))
+        assertFalse(WakeRules.fires(3, 1.0, 4)) // never on more than the two words
+        for (i in 1 until WakeRules.LEVELS.size) assertTrue(WakeRules.minConfidence(i) < WakeRules.minConfidence(i - 1))
+        assertEquals(WakeRules.minConfidence(4), WakeRules.minConfidence(99), 1e-9)
+    }
 }

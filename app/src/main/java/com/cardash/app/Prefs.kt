@@ -76,6 +76,9 @@ object Prefs {
     var cloudVoiceName by mutableStateOf("Sulafat")
     /** "Hey Otto" hands-free trigger. */
     var wake by mutableStateOf(false)
+    /** How easily "Hey Otto" wakes him: 0 (lowest) to 4 (highest), see WakeRules. */
+    var wakeLevel by mutableIntStateOf(WakeRules.NORMAL)
+    fun saveWakeLevel(v: Int) { wakeLevel = v; sp.edit().putInt("wakeLevel", v).apply() }
     /** 0 = Default, 1 = Modern, 2 = Fancy */
     var theme by mutableIntStateOf(0)
     var pinned by mutableStateOf(listOf<String>())
@@ -108,6 +111,7 @@ object Prefs {
         turbo = sp.getBoolean("turbo", false)
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)
+        wakeLevel = sp.getInt("wakeLevel", WakeRules.NORMAL)
         healthVoice = sp.getBoolean("healthVoice", true)
         avoidTolls = sp.getBoolean("avoidTolls", false)
         gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)
