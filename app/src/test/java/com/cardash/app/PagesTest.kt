@@ -243,4 +243,15 @@ class PagesTest {
         assertEquals(null, KeyRules.verdict(429, "", "k").ok) // over the allowance says nothing about the key
         assertEquals(null, KeyRules.verdict(500, "", "k").ok)
     }
+
+    @Test fun siriusXmIsAnAppOttoCanBeAskedFor() {
+        assertEquals("SiriusXM", Music.named("play sirius xm")?.name)
+        assertEquals("SiriusXM", Music.named("put on satellite radio")?.name)
+        val (what, app) = Music.split("the highway on sirius xm")
+        assertEquals("the highway", what); assertEquals("SiriusXM", app?.name)
+        assertEquals("" to "SiriusXM", Music.split("siriusxm").let { it.first to it.second?.name })
+        // a channel is not kept as a favorite: asking for the artist again would not bring it back
+        assertEquals(null, Favorites.from("com.sirius", "Some Artist", "Some Song"))
+        assertTrue(Favorites.from("com.pandora.android", "Some Artist", "Some Song") != null)
+    }
 }

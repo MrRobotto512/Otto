@@ -252,7 +252,7 @@ object Apps {
     var all by mutableStateOf(listOf<AppInfo>())
     private val scope = CoroutineScope(Dispatchers.IO)
     private val defaults = listOf(
-        "com.spotify.music", "com.google.android.apps.youtube.music", "com.google.android.apps.maps",
+        "com.spotify.music", "com.google.android.apps.youtube.music", "com.sirius", "com.google.android.apps.maps",
         "com.waze", "com.google.android.youtube", "com.samsung.android.dialer", "com.sec.android.app.music",
     )
 
@@ -282,7 +282,7 @@ object Apps {
 
     /** Opens whichever app is playing; with nothing playing, the first music app that is installed. */
     fun openPlayer(ctx: Context) {
-        val pkg = Media.pkg ?: listOf("com.pandora.android", "com.google.android.apps.youtube.music", "com.spotify.music").firstOrNull { p -> all.any { it.pkg == p } } ?: return
+        val pkg = Media.pkg ?: listOf("com.pandora.android", "com.google.android.apps.youtube.music", "com.sirius", "com.spotify.music").firstOrNull { p -> all.any { it.pkg == p } } ?: return
         launch(ctx, pkg)
     }
 

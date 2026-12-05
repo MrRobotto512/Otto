@@ -22,13 +22,27 @@ import kotlinx.coroutines.withTimeoutOrNull
  * screen opened, and the dashboard brought back once it is playing.
  */
 object Music {
-    class App(val name: String, val pkg: String, val service: String, vararg val said: String)
+    /**
+     * [service]: the app's media browser service when its name is known; null to look it up on the tablet.
+     * [keeps]: favorites and recents can replay it by asking the app for the artist. Not so for radio channels.
+     */
+    class App(val name: String, val pkg: String, val service: String?, vararg val said: String, val keeps: Boolean = true)
 
     val APPS = listOf(
         App("Pandora", "com.pandora.android", "com.pandora.android.media.PandoraBrowserService", "pandora"),
         App("Amazon Music", "com.amazon.mp3", "com.amazon.mp3.auto.AutoMusicService", "amazon music", "amazon"),
         App("YouTube Music", PlayHelper.YTM, "com.google.android.apps.youtube.music.mediabrowser.MusicBrowserService", "youtube music", "youtube", "you tube music", "you tube"),
+        // SiriusXM: started and controlled like the others. Not kept as a favorite yet: what is on is a song on a channel,
+        // and asking the app for the artist would not bring the channel back. Not yet tried on the tablet.
+        App("SiriusXM", "com.sirius", null, "sirius xm", "siriusxm", "sirius", "satellite radio", "xm radio", "xm", keeps = false),
     )
+
+    /** Favorites and recents are kept for this app. */
+    fun keeps(pkg: String?) = APPS.any { it.pkg == pkg && it.keeps }
+
+    private fun serviceOf(a: App): String? = a.service ?: runCatching {
+        Otto.app.packageManager.queryIntentServices(android.content.Intent("android.media.browse.MediaBrowserService").setPackage(a.pkg), 0).firstOrNull()?.serviceInfo?.name
+    }.getOrNull()
 
     /** The app a request names, by any of the ways it is said. */
     fun named(text: String): App? {
@@ -62,8 +76,10 @@ object Music {
     /** Knocks on the app's media browser service; null when it does not answer in time or turns the dashboard away. */
     private suspend fun connect(a: App): MediaController? = withContext(Dispatchers.Main) {
         runCatching { browser?.disconnect() }
+        val service = serviceOf(a)
+        if (service == null) { android.util.Log.i("Otto", "music: ${a.name} offers no browser service"); return@withContext null }
         val done = CompletableDeferred<Boolean>()
-        val b = MediaBrowser(Otto.app, ComponentName(a.pkg, a.service), object : MediaBrowser.ConnectionCallback() {
+        val b = MediaBrowser(Otto.app, ComponentName(a.pkg, service), object : MediaBrowser.ConnectionCallback() {
             override fun onConnected() { done.complete(true) }
             override fun onConnectionFailed() { done.complete(false) }
             override fun onConnectionSuspended() { if (!done.isCompleted) done.complete(false) }

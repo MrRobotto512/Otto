@@ -130,7 +130,7 @@ object Favorites {
     fun pack(list: List<Item>) = list.joinToString("\n") { it.pkg + "|" + it.query.replace("\n", " ") }
     fun unpack(text: String, max: Int = MAX): List<Item> = text.split('\n').mapNotNull { l ->
         val pkg = l.substringBefore('|').trim(); val q = l.substringAfter('|', "").trim()
-        if (q.isEmpty() || Music.APPS.none { it.pkg == pkg }) null else Item(pkg, q)
+        if (q.isEmpty() || !Music.keeps(pkg)) null else Item(pkg, q)
     }.take(max)
 
     fun app(i: Item) = Music.APPS.first { it.pkg == i.pkg }
@@ -138,9 +138,9 @@ object Favorites {
 
     /** What to keep for the song that is on: its artist (so the app plays more like it), in the app playing it. */
     fun from(pkg: String?, artist: String?, title: String?): Item? {
-        if (pkg == null || Music.APPS.none { it.pkg == pkg }) return null
+        if (!Music.keeps(pkg)) return null
         val q = artist?.trim()?.takeIf { it.isNotEmpty() } ?: title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return Item(pkg, q.take(60))
+        return Item(pkg!!, q.take(60))
     }
 
     /** [item] put first in [list], once, with the oldest dropped past [max]. */
