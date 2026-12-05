@@ -199,17 +199,21 @@ object Otto {
         state = State.THINKING
         job?.cancel()
         job = scope.launch {
-            val answer = alertAnswer(text) ?: try {
+            var brain = if (Gemini.enabled) "online" else "built-in"
+            val raw = alertAnswer(text) ?: try {
                 if (Gemini.enabled) Gemini.ask(text) else LocalBrain.reply(text)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // No signal, quota used up, etc.: still do the car things locally.
+                brain = "built-in, after the online one failed: ${e.message?.take(80)}"
                 LocalBrain.reply(text)
             }
+            // action results are written for the online brain; never show or speak their labels and notes as they are
+            val answer = OttoSay.plain(raw)
             reply = answer
             // kept in the tablet's own log only, so an odd answer can be looked at afterwards
-            android.util.Log.i("Otto", "heard \"$text\" (${if (Gemini.enabled) "online" else "built-in"} brain); said \"${answer.take(300)}\"")
+            android.util.Log.i("Otto", "heard \"$text\" ($brain brain); said \"${answer.take(300)}\"")
             // the natural online voice when it can be had quickly; otherwise the built-in one, straight away
             val after: () -> Unit = {
                 scope.launch {
