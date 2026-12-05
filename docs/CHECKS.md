@@ -379,6 +379,12 @@ request is not known yet.
 10. **Charging on the Armada is unresolved.** On 2026-12-04 the voltage at the plug never passed 13.1 V in 27
     minutes and sat at 12.1 to 12.3 V for ten of them. Either the truck is undercharging or the adapter reads low.
     The warnings stay as they are until a meter at the battery settles which.
+    **Half settled 2026-12-05.** A mechanic tested the charging system: everything passed, peak charging voltage
+    14.08 V. So the alternator and battery are sound, and the "not charging" alarm of 2026-12-04 was a false one.
+    Still not known: why Otto saw no more than 13.1 V. Either the adapter reads low, or the truck's computer holds
+    the voltage down at light load and Otto never saw it ask for full charging. Otto's alternator test (loads on,
+    2,000 rpm) should show about 14 V if the adapter is honest; if it shows about 13 V, the adapter reads roughly
+    a volt low and every charging limit needs that allowance on this truck. No limit has been changed yet.
 
 ## 8. Per-vehicle status
 
