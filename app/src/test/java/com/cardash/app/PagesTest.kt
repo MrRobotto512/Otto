@@ -250,8 +250,36 @@ class PagesTest {
         val (what, app) = Music.split("the highway on sirius xm")
         assertEquals("the highway", what); assertEquals("SiriusXM", app?.name)
         assertEquals("" to "SiriusXM", Music.split("siriusxm").let { it.first to it.second?.name })
-        // a channel is not kept as a favorite: asking for the artist again would not bring it back
+        // on a radio app the favorite is the channel, never the artist on it
         assertEquals(null, Favorites.from("com.sirius", "Some Artist", "Some Song"))
+        assertEquals("80s on 8", Favorites.from("com.sirius", "Some Artist", "Some Song", "80s on 8")?.query)
         assertTrue(Favorites.from("com.pandora.android", "Some Artist", "Some Song") != null)
+    }
+
+    @Test fun aChannelIsFoundByNumberNameOrAnUnmistakablePart() {
+        val list = listOf("Ch 2 • SiriusXM Hits 1", "Ch 8 • 80s on 8", "Ch 9 • 90s on 9", "Ch 56 • The Highway", "Ch 58 • Prime Country", "Ch 59 • Willie's Roadhouse")
+            .mapIndexed { i, s -> ChannelRules.parse(s, "id$i")!! }
+        assertEquals(null, ChannelRules.parse("Run Away With Me", "x")) // a song line is not a channel
+        assertEquals(8, list[1].number); assertEquals("80s on 8", list[1].name)
+        assertEquals("80s on 8", ChannelRules.find(list, "channel 8")?.name)
+        assertEquals("The Highway", ChannelRules.find(list, "56")?.name)
+        assertEquals("The Highway", ChannelRules.find(list, "the highway")?.name)
+        assertEquals("The Highway", ChannelRules.find(list, "Highway channel")?.name)
+        assertEquals("SiriusXM Hits 1", ChannelRules.find(list, "hits 1")?.name)
+        assertEquals("Willie's Roadhouse", ChannelRules.find(list, "roadhouse")?.name)
+        assertEquals(null, ChannelRules.find(list, "on")) // fits two channels: Otto does not pick
+        assertEquals(null, ChannelRules.find(list, "jazz"))
+        assertEquals(null, ChannelRules.find(list, "channel 300"))
+    }
+
+    @Test fun whatSiriusXmReportsIsSplitIntoSongArtistAndChannel() {
+        val (song, line, channel) = ChannelRules.tidy("Bryan Adams • Summer of '69 (85)", "80s on 8 • 80s on 8")
+        assertEquals("Summer of '69 (85)", song); assertEquals("Bryan Adams · 80s on 8", line); assertEquals("80s on 8", channel)
+        assertEquals(Triple("A Talk Show", "Some Channel", "Some Channel"), ChannelRules.tidy("A Talk Show", "Some Channel • Some Channel"))
+        assertEquals(Triple(null, null, null), ChannelRules.tidy(null, null))
+        // with a show on, the channel is the second half
+        assertEquals("The Highway", ChannelRules.tidy("Zach Top • When You See Me", "The Highway with Jessica Wade • The Highway").third)
+        val kept = ChannelRules.unpack(ChannelRules.pack(listOf(ChannelRules.Channel(56, "The Highway", "{\"id\":\"abc\"}"))))
+        assertEquals(1, kept.size); assertEquals(56, kept[0].number); assertEquals("The Highway", kept[0].name); assertEquals("{\"id\":\"abc\"}", kept[0].id)
     }
 }

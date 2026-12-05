@@ -61,6 +61,11 @@ object Prefs {
     var favorites by mutableStateOf(listOf<Favorites.Item>())
     fun saveFavorites(list: List<Favorites.Item>) { favorites = list; sp.edit().putString("favorites", Favorites.pack(list)).apply() }
     /** What has been played lately, newest first, for the audio page. Kept on the tablet only. */
+    /** The last radio channel Otto started in an app, so "play SiriusXM" goes back to it. */
+    fun channelList(pkg: String): String = sp.getString("channels_$pkg", "") ?: ""
+    fun saveChannelList(pkg: String, text: String) { sp.edit().putString("channels_$pkg", text).apply() }
+    fun lastChannel(pkg: String): String? = sp.getString("last_channel_$pkg", null)
+    fun saveLastChannel(pkg: String, name: String) { sp.edit().putString("last_channel_$pkg", name).apply() }
     var recentPlays by mutableStateOf(listOf<Favorites.Item>())
     fun saveRecentPlays(list: List<Favorites.Item>) { recentPlays = list; sp.edit().putString("recentPlays", Favorites.pack(list)).apply() }
     /** The voice Otto speaks with (the speech engine's own name for it; null = Otto's default) and how fast. */

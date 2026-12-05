@@ -85,6 +85,8 @@ object Media {
     var hasAccess by mutableStateOf(false)
     var title by mutableStateOf<String?>(null)
     var artist by mutableStateOf<String?>(null)
+    /** The radio channel that is on, for apps that play channels (SiriusXM). */
+    var channel by mutableStateOf<String?>(null)
     var art by mutableStateOf<ImageBitmap?>(null)
     var playing by mutableStateOf(false)
     /** Package of the app that owns the current session. */
@@ -202,13 +204,25 @@ object Media {
         sync()
     }
 
+    private var artBmp: android.graphics.Bitmap? = null
+    private var artTrack: String? = null
+
     private fun sync() {
         val c = controller
         val m = c?.metadata
         title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
         artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+        channel = null
+        if (Music.channelApp(pkg)) ChannelRules.tidy(title, artist).let { (song, line, ch) -> title = song; artist = line; channel = ch }
         val bmp = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
-        art = runCatching { bmp?.asImageBitmap() }.getOrNull()
+        // SiriusXM sends the same cover again every few seconds, and sometimes nothing for a moment in between.
+        // The picture on screen is only replaced when the cover really is a different one, so it does not flash.
+        val track = "${c?.packageName}|${m?.getString(MediaMetadata.METADATA_KEY_TITLE)}"
+        if (bmp == null) { if (track != artTrack) { art = null; artBmp = null } }
+        else if (artBmp == null || !(bmp === artBmp || runCatching { bmp.sameAs(artBmp) }.getOrDefault(false))) {
+            art = runCatching { bmp.asImageBitmap() }.getOrNull(); artBmp = bmp
+        }
+        artTrack = track
         val st = c?.playbackState
         val custom = st?.customActions ?: emptyList()
         fun find(vararg words: String) = custom.firstOrNull { a -> words.any { w -> a.name.toString().trim().equals(w, ignoreCase = true) } }
@@ -216,15 +230,15 @@ object Media {
         downAction = find("Thumb Down", "Thumbs Down", "Dislike")
         canThumb = upAction != null && downAction != null
         canReplay = ((st?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO) != 0L
-        val track = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
-        if (track != thumbTrack) { thumbTrack = track; thumbed = 0 }
+        val song = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        if (song != thumbTrack) { thumbTrack = song; thumbed = 0 }
         playing = st?.state == PlaybackState.STATE_PLAYING
         pkg = c?.packageName
         posMs = st?.position ?: 0L
         posAt = st?.lastPositionUpdateTime ?: 0L
         speed = st?.playbackSpeed?.takeIf { it > 0f } ?: 1f
         durationMs = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
-        runCatching { Favorites.noteRecent(pkg, artist, title, playing) }
+        runCatching { Favorites.noteRecent(pkg, artist, title, playing, channel) }
     }
 
     /** Works even without notification access. */

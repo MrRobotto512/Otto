@@ -128,26 +128,12 @@ fun glide(target: Float): Float {
 }
 
 /**
- * For album art: a new cover fades up instead of snapping in, and while music is playing three small bars move in
- * the bottom corner. The bars are a pattern, not the real sound. Only this picture is redrawn for them.
+ * For album art: a new cover fades up instead of snapping in. The art carries no moving bars of its own: each style
+ * has one visualizer at most (its waveform, or the level bars on the audio page), and two side by side was clutter.
  */
 @Composable
 fun Modifier.nowPlaying(art: Any?): Modifier {
     val fade = remember { Animatable(1f) }
     LaunchedEffect(art) { fade.snapTo(0.25f); fade.animateTo(1f, tween(420)) }
-    val beat = if (Media.playing) androidx.compose.animation.core.rememberInfiniteTransition(label = "eq")
-        .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "t") else null
-    return graphicsLayer { alpha = fade.value }.drawWithContent {
-        drawContent()
-        val t = beat?.value ?: return@drawWithContent
-        val w = size.minDimension
-        val bw = w * 0.05f
-        val x0 = w * 0.09f
-        val y0 = size.height - w * 0.09f
-        drawRoundRect(Color(0x99000000), androidx.compose.ui.geometry.Offset(x0 - bw * 0.8f, y0 - w * 0.24f), androidx.compose.ui.geometry.Size(bw * 6.6f, w * 0.24f + bw * 0.8f), androidx.compose.ui.geometry.CornerRadius(bw))
-        for (i in 0..2) {
-            val h = w * 0.20f * (0.3f + 0.7f * kotlin.math.abs(kotlin.math.sin(t * 2f * Math.PI.toFloat() * (if (i == 1) 2 else 1) + i * 1.9f)))
-            drawRoundRect(Color.White, androidx.compose.ui.geometry.Offset(x0 + i * bw * 1.9f, y0 - h), androidx.compose.ui.geometry.Size(bw * 1.2f, h), androidx.compose.ui.geometry.CornerRadius(bw * 0.5f))
-        }
-    }
+    return graphicsLayer { alpha = fade.value }
 }

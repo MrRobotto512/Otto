@@ -136,9 +136,10 @@ object Favorites {
     fun app(i: Item) = Music.APPS.first { it.pkg == i.pkg }
     fun same(a: Item, b: Item) = a.pkg == b.pkg && a.query.equals(b.query, ignoreCase = true)
 
-    /** What to keep for the song that is on: its artist (so the app plays more like it), in the app playing it. */
-    fun from(pkg: String?, artist: String?, title: String?): Item? {
+    /** What to keep for the song that is on: its artist (so the app plays more like it), or its channel on a radio app. */
+    fun from(pkg: String?, artist: String?, title: String?, channel: String? = null): Item? {
         if (!Music.keeps(pkg)) return null
+        if (Music.channelApp(pkg)) return channel?.trim()?.takeIf { it.isNotEmpty() }?.let { Item(pkg!!, it.take(60)) }
         val q = artist?.trim()?.takeIf { it.isNotEmpty() } ?: title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return Item(pkg!!, q.take(60))
     }
@@ -154,7 +155,7 @@ object Favorites {
 
     /** Keeps what is playing. The answer is said to the driver, so it states plainly what was or was not kept. */
     fun saveCurrent(): String {
-        val i = from(Media.pkg, Media.artist, Media.title) ?: return if (Media.title == null) "Nothing is playing to save." else "I can only save what plays in Pandora, Amazon Music or YouTube Music."
+        val i = from(Media.pkg, Media.artist, Media.title, Media.channel) ?: return if (Media.title == null) "Nothing is playing to save." else "I can only save what plays in Pandora, Amazon Music, YouTube Music or SiriusXM."
         if (isKept(i)) return "${i.query} is already a favorite."
         if (Prefs.favorites.size >= MAX) return "Favorites are full. Hold one on the audio page to remove it first."
         Prefs.saveFavorites(Prefs.favorites + i)
@@ -164,9 +165,9 @@ object Favorites {
     fun remove(i: Item) = Prefs.saveFavorites(Prefs.favorites.filterNot { same(it, i) })
 
     /** Called as songs change: remembers what is playing as a recent. */
-    fun noteRecent(pkg: String?, artist: String?, title: String?, playing: Boolean) {
+    fun noteRecent(pkg: String?, artist: String?, title: String?, playing: Boolean, channel: String? = null) {
         if (!playing) return
-        val i = from(pkg, artist, title) ?: return
+        val i = from(pkg, artist, title, channel) ?: return
         if (Prefs.recentPlays.firstOrNull()?.let { same(it, i) } == true) return
         Prefs.saveRecentPlays(pushed(Prefs.recentPlays, i, RECENTS))
     }
@@ -236,7 +237,7 @@ fun AudioOverlay(onClose: () -> Unit) {
                     if (!Media.playing) Big(Icons.Filled.PlayArrow, "Play", strong = true) { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) }
                     Big(Icons.Filled.SkipNext, "Next") { Media.key(ctx, KeyEvent.KEYCODE_MEDIA_NEXT) }
                     if (Media.canThumb) Big(Icons.Filled.ThumbUp, "Thumbs up", tint = if (Media.thumbed == 1) Good else Color.White) { Media.thumb(true) }
-                    val now = Favorites.from(Media.pkg, Media.artist, Media.title)
+                    val now = Favorites.from(Media.pkg, Media.artist, Media.title, Media.channel)
                     val kept = Favorites.isKept(now)
                     Big(if (kept) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (kept) "Remove favorite" else "Save as favorite", tint = if (kept) Color(0xFFFF7A90) else if (now == null) Color(0x55FFFFFF) else Color.White) {
                         note = if (kept && now != null) { Favorites.remove(now); "Removed ${now.query} from favorites." } else Favorites.saveCurrent()

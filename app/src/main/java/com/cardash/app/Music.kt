@@ -9,6 +9,8 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Bundle
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -21,21 +23,69 @@ import kotlinx.coroutines.withTimeoutOrNull
  * that door, and asks the app to play or to find something and play it. Only if the app will not answer is its
  * screen opened, and the dashboard brought back once it is playing.
  */
+/** Radio channels: reading an app's list, finding the one that was asked for, and tidying what it reports. Tested in PagesTest.kt. */
+object ChannelRules {
+    class Channel(val number: Int, val name: String, val id: String)
+
+    /** A list entry is a channel when its second line reads "Ch 8 • 80s on 8". Anything else (shows, episodes) is not. */
+    fun parse(subtitle: String?, id: String?): Channel? {
+        val m = Regex("^Ch\\s*(\\d+)\\s*[•·]\\s*(.+)$").find(subtitle?.trim().orEmpty()) ?: return null
+        return Channel(m.groupValues[1].toIntOrNull() ?: return null, m.groupValues[2].trim(), id?.takeIf { it.isNotEmpty() } ?: return null)
+    }
+
+    private val filler = setOf("the", "channel", "station", "siriusxm", "sirius", "xm", "radio")
+    private fun words(s: String) = s.lowercase().replace("&", " and ").replace(Regex("[^a-z0-9 ]"), " ").split(' ').filter { it.isNotEmpty() && it !in filler }
+
+    /**
+     * The channel that was asked for: by number ("8", "channel 8"), by its whole name, or by part of its name when
+     * only one channel has that part. Several fits, or none, is no answer: Otto does not pick one for the driver.
+     */
+    /** One line each, "number, name, id" split by tabs, for keeping the list between starts. */
+    fun pack(list: List<Channel>) = list.joinToString("\n") { "${it.number}\t${it.name.replace('\t', ' ')}\t${it.id}" }
+    fun unpack(text: String): List<Channel> = text.split('\n').mapNotNull { l ->
+        val p = l.split('\t', limit = 3)
+        if (p.size < 3 || p[2].isEmpty()) null else p[0].toIntOrNull()?.let { Channel(it, p[1], p[2]) }
+    }
+
+    fun find(list: List<Channel>, said: String): Channel? {
+        Regex("^(?:channel |ch )?(\\d+)$").find(said.trim().lowercase())?.let { m -> return list.firstOrNull { it.number == m.groupValues[1].toInt() } }
+        val w = words(said)
+        if (w.isEmpty()) return null
+        list.firstOrNull { words(it.name) == w }?.let { return it }
+        val part = list.filter { c -> val n = words(c.name); n.size > w.size && (0..n.size - w.size).any { i -> n.subList(i, i + w.size) == w } }
+        return part.singleOrNull()
+    }
+
+    /**
+     * SiriusXM reports "Artist • Song" as the title and "Show • Channel" as the artist (the channel twice when no show is on).
+     * Gives the song, the line under it ("Artist · Channel") and the channel. Other shapes pass through untouched.
+     */
+    fun tidy(title: String?, artist: String?): Triple<String?, String?, String?> {
+        val channel = artist?.substringAfterLast(" • ")?.trim()?.takeIf { it.isNotEmpty() }
+        val by = title?.takeIf { " • " in it }?.substringBefore(" • ")?.trim()
+        val song = if (by != null) title.substringAfter(" • ").trim() else title
+        return Triple(song, listOfNotNull(by, channel).distinct().joinToString(" · ").ifEmpty { null }, channel)
+    }
+}
+
 object Music {
     /**
      * [service]: the app's media browser service when its name is known; null to look it up on the tablet.
-     * [keeps]: favorites and recents can replay it by asking the app for the artist. Not so for radio channels.
+     * [channels]: a radio app. What it plays is picked from its own channel list by name or number, not searched for,
+     * and a favorite is the channel, not the artist on it.
      */
-    class App(val name: String, val pkg: String, val service: String?, vararg val said: String, val keeps: Boolean = true)
+    class App(val name: String, val pkg: String, val service: String?, vararg val said: String, val keeps: Boolean = true, val channels: Boolean = false)
 
     val APPS = listOf(
         App("Pandora", "com.pandora.android", "com.pandora.android.media.PandoraBrowserService", "pandora"),
         App("Amazon Music", "com.amazon.mp3", "com.amazon.mp3.auto.AutoMusicService", "amazon music", "amazon"),
         App("YouTube Music", PlayHelper.YTM, "com.google.android.apps.youtube.music.mediabrowser.MusicBrowserService", "youtube music", "youtube", "you tube music", "you tube"),
-        // SiriusXM: started and controlled like the others. Not kept as a favorite yet: what is on is a song on a channel,
-        // and asking the app for the artist would not bring the channel back. Not yet tried on the tablet.
-        App("SiriusXM", "com.sirius", null, "sirius xm", "siriusxm", "sirius", "satellite radio", "xm radio", "xm", keeps = false),
+        // SiriusXM will not resume or search for another app (tried 2026-12-05), but it hands over its channel list,
+        // and a channel picked from that list starts in the background.
+        App("SiriusXM", "com.sirius", null, "sirius xm", "siriusxm", "sirius", "satellite radio", "xm radio", "xm", channels = true),
     )
+
+    fun channelApp(pkg: String?) = APPS.any { it.pkg == pkg && it.channels }
 
     /** Favorites and recents are kept for this app. */
     fun keeps(pkg: String?) = APPS.any { it.pkg == pkg && it.keeps }
@@ -90,6 +140,81 @@ object Music {
         if (ok) runCatching { MediaController(Otto.app, b.sessionToken) }.getOrNull() else null
     }
 
+    /** What the app lists under [id] in its browser, or nothing when it does not answer. */
+    private suspend fun children(b: MediaBrowser, id: String): List<MediaBrowser.MediaItem> = withContext(Dispatchers.Main) {
+        val done = CompletableDeferred<List<MediaBrowser.MediaItem>>()
+        val cb = object : MediaBrowser.SubscriptionCallback() {
+            override fun onChildrenLoaded(parentId: String, kids: MutableList<MediaBrowser.MediaItem>) { if (!done.isCompleted) done.complete(kids) }
+            override fun onError(parentId: String) { if (!done.isCompleted) done.complete(emptyList()) }
+        }
+        runCatching { b.subscribe(id, cb) }
+        val kids = withTimeoutOrNull(8000) { done.await() } ?: emptyList()
+        runCatching { b.unsubscribe(id, cb) }
+        kids
+    }
+
+    private val allChannels = mutableMapOf<String, List<ChannelRules.Channel>>()
+
+    /**
+     * The app's channels, read from its browser list: the "Channels" folder, whose "All" list holds the first fifty and
+     * whose other folders (Music, Talk, Sports and the kinds inside them) hold the rest. [full] reads every folder,
+     * all at once; one after another took 41 seconds on the tablet. The full list is kept between starts.
+     */
+    private suspend fun channelList(a: App, b: MediaBrowser, full: Boolean): List<ChannelRules.Channel> {
+        allChannels[a.pkg]?.let { return it }
+        val folders = children(b, b.root).firstOrNull { it.description.title?.toString().equals("Channels", true) }?.mediaId?.let { children(b, it) }.orEmpty()
+        fun read(items: List<MediaBrowser.MediaItem>) = items.filter { it.isPlayable }.mapNotNull { ChannelRules.parse(it.description.subtitle?.toString(), it.mediaId) }
+        val first = folders.firstOrNull { it.description.title?.toString().equals("All", true) }?.mediaId?.let { read(children(b, it)) }.orEmpty()
+        if (!full) return first
+        val found = first + kotlinx.coroutines.coroutineScope {
+            folders.filter { f -> val n = f.description.title?.toString().orEmpty(); !n.equals("All", true) && !n.contains("Library", true) }
+                .map { f -> async {
+                    val kids = f.mediaId?.let { children(b, it) }.orEmpty()
+                    read(kids) + kids.filter { it.isBrowsable }.take(60).map { k -> async { k.mediaId?.let { read(children(b, it)) }.orEmpty() } }.awaitAll().flatten()
+                } }.awaitAll().flatten()
+        }
+        val list = found.distinctBy { it.number }.sortedBy { it.number }
+        android.util.Log.i("Otto", "music: ${a.name} channel list read, ${list.size} channels")
+        if (list.size > first.size) { allChannels[a.pkg] = list; Prefs.saveChannelList(a.pkg, ChannelRules.pack(list)) }
+        return list
+    }
+
+    private fun channelOn(c: MediaController?) = ChannelRules.tidy(c?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE), c?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)).third
+
+    /** Plays a channel by name or number; with nothing named, the last one Otto started, else the first on the list. */
+    private suspend fun playChannel(a: App, q: String): String {
+        val c = connect(a) ?: run {
+            // not running, or it turned the dashboard away: open it once so it is up, and try again
+            Apps.launch(Otto.app, a.pkg); delay(4000)
+            val again = connect(a); Media.returnSoon(0)
+            again ?: return "${a.name} did not answer. Open it once and check it is signed in."
+        }
+        val b = browser ?: return "${a.name} did not answer."
+        val quick = channelList(a, b, false)
+        val want = q.ifEmpty { Prefs.lastChannel(a.pkg).orEmpty() }
+        // looked for in the first fifty, then in the list kept from last time, and only then by reading every folder
+        val kept = ChannelRules.unpack(Prefs.channelList(a.pkg))
+        val target = (if (want.isEmpty()) null else ChannelRules.find(quick, want) ?: ChannelRules.find(kept, want) ?: ChannelRules.find(channelList(a, b, true), want))
+            ?: if (q.isEmpty()) quick.firstOrNull() else null
+        if (target == null) return if (quick.isEmpty()) "${a.name} did not give me its channel list. Open it once and check it is signed in." else "I could not find one ${a.name} channel called $q."
+        runCatching { c.transportControls.playFromMediaId(target.id, Bundle()) }
+        var left = 14000L; var playing = false; var confirmed = false
+        while (left > 0 && !confirmed) {
+            delay(500); left -= 500
+            val s = session(a)
+            playing = s?.playbackState?.state == PlaybackState.STATE_PLAYING
+            confirmed = playing && channelOn(s).equals(target.name, true)
+        }
+        Media.refresh(Otto.app)
+        android.util.Log.i("Otto", "music: ${a.name} channel ${target.number} ${if (confirmed) "playing" else if (playing) "not confirmed" else "did not start"}")
+        if (confirmed) Prefs.saveLastChannel(a.pkg, target.name)
+        return when {
+            confirmed -> "Playing ${target.name}, channel ${target.number}, on ${a.name}."
+            playing -> "I asked ${a.name} for ${target.name}, but I could not confirm that is what it is playing."
+            else -> "I asked ${a.name} for ${target.name}, but it did not start."
+        }
+    }
+
     private suspend fun waitPlaying(a: App, ms: Long, notTitle: String? = null): MediaController? {
         var left = ms
         while (left > 0) {
@@ -134,6 +259,7 @@ object Music {
     suspend fun play(a: App, query: String): String {
         if (!installed(a)) return "${a.name} is not installed on this tablet."
         val q = query.trim()
+        if (a.channels) return playChannel(a, q)
         val before = session(a)
         val wasPlaying = before?.playbackState?.state == PlaybackState.STATE_PLAYING
         val oldTitle = if (wasPlaying) before?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) else null
