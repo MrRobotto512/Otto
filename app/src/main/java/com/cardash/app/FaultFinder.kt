@@ -147,7 +147,8 @@ fun FaultFinder(onClose: () -> Unit) {
 /** Tests that need no fault code, with what each one looks at. */
 private val STANDALONE = listOf(
     TestKind.BATTERY to "Rest and cranking voltage", TestKind.ALTERNATOR to "Charging under load",
-    TestKind.FUEL_TRIM to "Mixture at idle and 2,500 rpm", TestKind.WARMUP to "Thermostat", TestKind.NETWORK to "Modules and voltage",
+    TestKind.IDLE to "Idle steadiness, and under A/C load", TestKind.THROTTLE to "Pedal to throttle, engine off", TestKind.MAF to "Air flow against engine size",
+    TestKind.FUEL_TRIM to "Mixture at idle and 2,500 rpm", TestKind.WARMUP to "Thermostat", TestKind.READINESS to "Ready for an inspection?", TestKind.NETWORK to "Modules and voltage",
 )
 
 /** The tests that can be run at any time: pick one, follow the instruction on screen, read the verdict. */
@@ -162,14 +163,32 @@ private fun TestsView() {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(0.36f).fillMaxHeight().panel().padding(10.dp)) {
             Text("TESTS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
-            STANDALONE.forEach { (k, sub) ->
-                val icon = when (k) { TestKind.BATTERY -> Icons.Filled.BatteryChargingFull; TestKind.ALTERNATOR -> Icons.Filled.Bolt; TestKind.FUEL_TRIM -> Icons.Filled.LocalGasStation; TestKind.WARMUP -> Icons.Filled.Thermostat; else -> Icons.Filled.Hub }
-                Tab(k.title, sub, icon, k == kind) { if (!busy) kind = k }
+            // nine tests on one fixed page: one line each, with what it looks at shown beside the title on the right
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                STANDALONE.forEach { (k, _) ->
+                    val icon = when (k) {
+                        TestKind.BATTERY -> Icons.Filled.BatteryChargingFull; TestKind.ALTERNATOR -> Icons.Filled.Bolt; TestKind.IDLE -> Icons.Filled.Speed
+                        TestKind.THROTTLE -> Icons.Filled.Tune; TestKind.MAF -> Icons.Filled.Air; TestKind.FUEL_TRIM -> Icons.Filled.LocalGasStation
+                        TestKind.WARMUP -> Icons.Filled.Thermostat; TestKind.READINESS -> Icons.Filled.FactCheck; else -> Icons.Filled.Hub
+                    }
+                    Row(
+                        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (k == kind) Accent.copy(alpha = 0.28f) else Row0).clickable { if (!busy) kind = k }.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, null, Modifier.size(19.dp), tint = Color(0xFFD5DAE1))
+                        Spacer(Modifier.width(10.dp))
+                        Text(k.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (Diag.testResult != null && Diag.testFor == "TEST:" + k.name) Icon(Icons.Filled.Check, "Run", Modifier.size(16.dp), tint = Dim)
+                    }
+                }
             }
         }
         Column(Modifier.weight(0.64f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(STANDALONE.first { it.first == kind }.second, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 if (running) OutlinedButton({ Diag.stopTest() }, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) { Text("Stop", fontSize = 15.sp) }
                 else Button({ Diag.runTest(key, kind) }, enabled = Obd.live && !busy, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) { Text(if (result != null) "Run again" else "Run test", fontSize = 15.sp) }
             }
@@ -180,6 +199,8 @@ private fun TestsView() {
                     Text("Readings are only taken while the truck is doing what is asked.", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
                     KV("Battery now", d.voltage?.let { String.format(Locale.US, "%.1f V", it) } ?: "—")
                     KV("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
+                    if (kind == TestKind.THROTTLE) KV("Throttle", d.throttlePct?.let { "${it.toInt()}%" } ?: "—")
+                    if (kind == TestKind.MAF) KV("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—")
                 }
                 result != null -> {
                     Spacer(Modifier.height(6.dp))

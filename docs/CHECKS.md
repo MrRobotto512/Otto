@@ -189,6 +189,68 @@ at light load. Switching the loads on is what makes the truck ask for full charg
 **Also on the Tests tab, unchanged:** the fuel trim, warm-up and network tests, which could already be run from a
 code and can now be run without one.
 
+### 5c. Idle, throttle, air-flow and readiness tests (Fault finder, Tests tab)
+
+Run by hand, no fault code needed. The rules are in `EngineTests.kt`, which has no other job, and every row below is
+a test in `EngineTestsTest.kt`. All limits are Generic +Replay: workshop practice, not either vehicle's manual. Each
+finished test is saved in the Events list with its figures. None has been run on a truck yet.
+
+**Idle and A/C test.** Warm, in Park: 40 readings with the A/C off, then 70 after switching it on (the last 45
+used). First match wins.
+
+| What is seen | Verdict |
+|---|---|
+| A/C off, idle moving more than 150 rpm | Unsteady before any load: vacuum leak, throttle body or misfire |
+| Body computer never reports the compressor asked for (Armada only; not read on the QX56) | Load step proves nothing |
+| A/C on, lowest under 450 rpm | Nearly stalls under load |
+| A/C on, average more than 100 rpm under the A/C-off idle | Sags under load |
+| A/C on only, moving more than 150 rpm | Hunts under load |
+| Steady, but outside 500 to 900 rpm | Idle speed off |
+| Moving 100 to 150 rpm | A little unsteady |
+| None of these | Pass |
+| Battery under 12.5 V with the A/C on | Added note: run the alternator test |
+
+**Throttle sweep.** Key on, engine off: 15 readings foot off, then 12 seconds while the pedal goes slowly down and
+up. Only engine speed and throttle are read, several times a second.
+
+| What is seen | Verdict |
+|---|---|
+| No throttle reading | Cannot be run |
+| Reading moves less than 10 points | Not judged: pedal not pressed, or this truck keeps its throttle shut with the engine off |
+| A reading more than 12 points below both its neighbours | Dropout: worn sensor or loose connector |
+| Smooth, top under 75% | Not opening fully |
+| Smooth, foot-off over 30% | Closed position high |
+| None of these | Pass |
+
+Whether either truck opens its throttle with the engine off is not known until this is run on it.
+
+**Air-flow sensor test.** Warm, in Park, A/C off: 30 readings at idle, 30 at 2,500 rpm, then the peak over 8 seconds
+with one quick blip. Only engine speed and air flow are read.
+
+| What is seen | Verdict |
+|---|---|
+| Idle air flow under 0.8 g/s per litre of engine | Reads low (failed under 0.68) |
+| Idle air flow over 1.4 g/s per litre | Reads high (failed over 1.68) |
+| At 2,500 rpm, under 1.6 times idle | Not following air flow |
+| At 2,500 rpm, 1.6 to 2 times idle | Rises less than expected |
+| None of these | Pass |
+
+The idle range is the one the fuel trim test already used. The blip peak is shown and never judged: there is no
+figure for it worth trusting on a parked engine.
+
+**Emissions readiness.** From the last scan: the light, the engine's codes and its readiness monitors.
+
+| What is seen | Verdict |
+|---|---|
+| Monitors not reported | Not judged |
+| Check-engine light commanded on | Not ready |
+| Two or more monitors unfinished | Not ready, with the drive that finishes them |
+| One unfinished | Nearly ready; most states allow one on 2001 and newer |
+| All finished, light off, a code held | Finished, but look at the code |
+| All finished, light off, no codes | Ready |
+
+The app does not know any state's inspection rule and says to check it.
+
 ### 5a. Misfire investigation (part of the Fault finder misfire test)
 
 The test cannot prove a cause. It ranks the likely groups from the evidence below, gives the reason for each, and

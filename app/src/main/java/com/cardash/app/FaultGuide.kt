@@ -9,6 +9,10 @@ enum class TestKind(val title: String, val blurb: String, /** can run for a code
     O2_HEATER("Sensor heater test", "Reads the computer's own heater test for the sensor this code names, with its limits, and compares it with the same sensor on the other bank."),
     BATTERY("Battery test", "Reads the battery at rest with the key on and the engine off, then the lowest voltage while you start the engine, then the voltage just after. A healthy battery rests at 12.4 V or more and holds about 9.6 V while cranking (less in the cold). Start with the engine off."),
     ALTERNATOR("Alternator test", "Reads charging voltage at idle, then at idle with the headlights, rear defrost and fan on high, then at 2,000 rpm with them still on. These trucks lower the voltage on purpose at light load, so only the readings under load are judged. Engine running, in Park."),
+    IDLE("Idle and A/C test", "Reads idle speed and how much it wanders, then again after you switch the A/C on. A healthy engine idles steadily and holds its speed when the compressor loads it. Engine fully warm, in Park."),
+    THROTTLE("Throttle sweep", "With the key on and the engine off, you press the pedal slowly to the floor and let it up. The throttle reading should rise and fall smoothly with no dropouts. Start with the engine off."),
+    MAF("Air-flow sensor test", "Reads air flow at idle and at 2,500 rpm against what an engine this size should draw, then the peak on a quick blip of the throttle. Engine fully warm, in Park, A/C off."),
+    READINESS("Emissions readiness", "Lists which of the engine computer's self-checks have finished since the codes were last cleared, whether the check-engine light is commanded on, and what is left before an inspection. Uses the last scan."),
     NETWORK("Network test", "Checks battery voltage, which modules answered the last scan and which ones logged a network code, to separate a past low-voltage event from a module that is offline.", true),
 }
 

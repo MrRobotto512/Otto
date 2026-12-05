@@ -461,11 +461,16 @@ object Obd {
                 }
             }
             if (Diag.quick) {
-                // battery and alternator tests: only engine speed and voltage, so a cranking dip of a second is not missed.
+                // battery, alternator, throttle and air-flow tests: only engine speed and the one reading the test is
+                // about, several times a second, so a cranking dip or a throttle dropout of a second is not missed.
                 // The engine computer may not answer while the starter turns; the adapter's own voltage reading still does.
                 var e = data
                 q("0C")?.takeIf { it.size >= 2 }?.let { e = e.copy(rpm = (it[0] * 256 + it[1]) / 4f) }
-                Regex("(\\d+\\.\\d+)").find(cmd("ATRV"))?.let { e = e.copy(voltage = it.value.toFloat()) }
+                when (Diag.quickMode) {
+                    2 -> q("11")?.let { e = e.copy(throttlePct = it[0] * 100 / 255f) }
+                    3 -> q("10")?.takeIf { it.size >= 2 }?.let { e = e.copy(mafGs = (it[0] * 256 + it[1]) / 100f) }
+                    else -> Regex("(\\d+\\.\\d+)").find(cmd("ATRV"))?.let { e = e.copy(voltage = it.value.toFloat()) }
+                }
                 data = e
                 record(e)
                 last = SystemClock.elapsedRealtime()
@@ -805,16 +810,18 @@ object Obd {
                 p.contains("Loads still on") -> 14.0f
                 else -> null
             } }
-            val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("engine off") -> 0f; p.contains("Start the engine") -> if (phT < 3f) 0f else if (phT < 4.4f) 210f else 720f; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; p.contains("rpm") -> 2300f; else -> null } }
+            val hold = Diag.testPhase.let { p -> when { p.isEmpty() -> null; p.contains("engine off") -> 0f; p.contains("slowly") -> 0f; p.contains("A/C on") -> 640f; p.contains("Start the engine") -> if (phT < 3f) 0f else if (phT < 4.4f) 210f else 720f; p.contains("idle") -> 700f; p.contains("2,500 rpm") -> 2500f; p.contains("rpm") -> 2300f; else -> null } }
             val speed = if (hold != null) 0f else max(0.0, 62 + 58 * sin(t / 14) + 7 * sin(t / 2.3)).toFloat()
             val accel = if (hold != null) 0f else (58 / 14.0 * kotlin.math.cos(t / 14)).toFloat()
+            // the throttle sweep: a made-up pedal going down over four seconds, held, and let up over three
+            val demoThrottle = if (Diag.testPhase.contains("slowly")) (when { phT < 1f -> 12f; phT < 5f -> 12f + (phT - 1f) * 19f; phT < 6f -> 88f; phT < 9f -> 88f - (phT - 6f) * 25.3f; else -> 12f }) else null
             val rpm = if (hold == 0f) 0f else if (hold != null) hold + 25 * sin(t * 3).toFloat() else Trans.demoRpm(speed, accel)
             coolant = if (hold != null) max(coolant, 86f) else (coolant + 0.08f).coerceAtMost(91f)
             val d = VehicleData(
                 speedKmh = speed, rpm = rpm, coolantC = coolant,
                 fuelPct = (64 - t / 400).toFloat().coerceAtLeast(5f),
                 loadPct = (22 + max(0f, accel) * 14 + speed * 0.15f).coerceIn(0f, 100f),
-                throttlePct = (12 + max(0f, accel) * 16).coerceIn(0f, 100f),
+                throttlePct = demoThrottle ?: (12 + max(0f, accel) * 16).coerceIn(0f, 100f),
                 voltage = demoVolts ?: (14.1f + 0.1f * sin(t / 5).toFloat()),
                 intakeC = 28f, ambientC = 19f, oilC = coolant + 6,
                 mafGs = if (hold != null) rpm * 0.0072f else 2.6f + speed * 0.11f + max(0f, accel) * 4.5f,

@@ -65,7 +65,9 @@ object Diag {
     val fast get() = open || testRunning
     @Volatile private var testRunning = false
     /** While true the OBD loop reads only engine speed and battery voltage, several times a second (battery and alternator tests). */
-    @Volatile var quick = false
+    val quick get() = quickMode != 0
+    /** Which pair of readings the quick loop takes: 1 engine speed and voltage, 2 and throttle, 3 and air flow. 0 = the normal loop. */
+    @Volatile var quickMode = 0
         private set
     /** When the current test instruction went up, for the demo truck to act it out. */
     @Volatile var testPhaseAt = 0L
@@ -225,18 +227,22 @@ object Diag {
     var testResult by mutableStateOf<TestResult?>(null)
     private var testJob: Job? = null
 
-    fun stopTest() { testJob?.cancel(); testJob = null; testRunning = false; quick = false; testPhase = ""; testProgress = 0f }
+    fun stopTest() { testJob?.cancel(); testJob = null; testRunning = false; quickMode = 0; testPhase = ""; testProgress = 0f }
 
     fun runTest(code: String, kind: TestKind) {
         stopTest()
         testFor = code; testResult = null
         testRunning = true
-        quick = kind == TestKind.BATTERY || kind == TestKind.ALTERNATOR
+        quickMode = when (kind) { TestKind.BATTERY, TestKind.ALTERNATOR -> 1; TestKind.THROTTLE -> 2; TestKind.MAF -> 3; else -> 0 }
         testJob = scope.launch {
             try {
                 testResult = when (kind) {
                     TestKind.BATTERY -> batteryTest().also { log(kind, it) }
                     TestKind.ALTERNATOR -> alternatorTest().also { log(kind, it) }
+                    TestKind.IDLE -> idleTest().also { log(kind, it) }
+                    TestKind.THROTTLE -> throttleTest().also { log(kind, it) }
+                    TestKind.MAF -> mafTest().also { log(kind, it) }
+                    TestKind.READINESS -> readinessTest().also { log(kind, it) }
                     TestKind.FUEL_TRIM -> fuelTrimTest(code)
                     TestKind.CATALYST -> catalystTest(code)
                     TestKind.MISFIRE -> misfireTest(code)
@@ -245,13 +251,68 @@ object Diag {
                     TestKind.O2_HEATER -> heaterTest(code)
                     TestKind.NETWORK -> networkTest(code)
                 }
-            } finally { testRunning = false; quick = false; testPhase = ""; testProgress = 0f }
+            } finally { testRunning = false; quickMode = 0; testPhase = ""; testProgress = 0f }
         }
     }
 
     /** A finished battery or alternator test goes in the Events list with its figures, so results can be compared over the months. */
     private fun log(kind: TestKind, r: TestResult) {
         runCatching { Health.note("test", kind.title, r.findings.joinToString(" · ") { "${it.label} ${it.value}" } + " | " + r.conclusion.substringBefore(". ") + ".") }
+    }
+
+    /** Shows [phase] for [ms], handing every new reading to [each]. */
+    private suspend fun timed(phase: String, ms: Long, each: (VehicleData) -> Unit) {
+        testPhase = phase; testPhaseAt = SystemClock.elapsedRealtime(); testProgress = 0f
+        var last: VehicleData? = null
+        val t0 = SystemClock.elapsedRealtime()
+        while (SystemClock.elapsedRealtime() - t0 < ms) {
+            if (!Obd.live) throw kotlinx.coroutines.CancellationException("disconnected")
+            val d = Obd.data
+            if (d !== last) each(d)
+            last = d
+            testProgress = (SystemClock.elapsedRealtime() - t0) / ms.toFloat()
+            delay(50)
+        }
+    }
+
+    private suspend fun idleTest(): TestResult {
+        // the ranges are wide on purpose: a sag or a near stall has to be seen, not filtered out
+        val base = collect("Engine warm, at idle in Park. A/C switched off.", 40) { (it.coolantC ?: 100f) >= 70f && (it.rpm ?: 0f) in 350f..1300f }
+        var seen: Boolean? = null
+        val ac = collect("Now switch the A/C on with the fan on high. Stay at idle.", 70) { d ->
+            Body.data?.let { b -> seen = seen == true || b.acOn }
+            (d.rpm ?: 0f) in 200f..1300f
+        }.takeLast(45)
+        val b = base.mapNotNull { it.rpm }; val a = ac.mapNotNull { it.rpm }
+        return EngineTests.idle(EngineTests.Idle(
+            b.takeIf { it.isNotEmpty() }?.average()?.toFloat(), if (b.isEmpty()) null else b.max() - b.min(),
+            a.takeIf { it.isNotEmpty() }?.average()?.toFloat(), if (a.isEmpty()) null else a.max() - a.min(), a.minOrNull(),
+            mid(ac.mapNotNull { it.voltage }), seen,
+        ))
+    }
+
+    private suspend fun throttleTest(): TestResult {
+        if (Obd.data.throttlePct == null) return EngineTests.throttle(null, emptyList())
+        val rest = collect("Key on, engine off. Foot off the pedal.", 15) { (it.rpm ?: 0f) < 50f && it.throttlePct != null }
+        val sweep = ArrayList<Float>()
+        timed("Press the pedal slowly to the floor, hold it a moment, then let it up slowly.", 12_000) { d -> d.throttlePct?.let { sweep += it } }
+        return EngineTests.throttle(mid(rest.mapNotNull { it.throttlePct }), sweep)
+    }
+
+    private suspend fun mafTest(): TestResult {
+        if (Obd.data.mafGs == null) return EngineTests.maf(Cars.current.litres, null, null, null)
+        val idle = collect("Engine warm, at idle in Park. A/C switched off.", 30) { (it.rpm ?: 0f) in 450f..1050f && it.mafGs != null }
+        val rev = collect("Now hold 2,500 rpm in Park.", 30) { (it.rpm ?: 0f) in 2200f..2900f && it.mafGs != null }
+        var peak: Float? = null
+        timed("Let it settle, then press the pedal quickly to the floor and release. Once.", 8_000) { d -> d.mafGs?.let { peak = maxOf(peak ?: it, it) } }
+        return EngineTests.maf(Cars.current.litres, idle.avg { it.mafGs }, rev.avg { it.mafGs }, peak)
+    }
+
+    private fun readinessTest(): TestResult {
+        val sc = scan ?: return TestResult(emptyList(), "Scan all modules first (the button at the top right): the readiness figures come from the scan.", emptyList())
+        val r = EngineTests.readiness(sc.milOn, sc.monitors, sc.faults.count { it.engine })
+        val mins = (System.currentTimeMillis() - sc.at) / 60_000
+        return if (mins >= 10) TestResult(r.findings, r.conclusion + " These figures are from the scan $mins minutes ago: scan again for the latest.", r.ranked) else r
     }
 
     private fun mid(v: List<Float>): Float? = v.sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
