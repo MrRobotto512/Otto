@@ -118,6 +118,35 @@ object ParkRules {
         return 2 * r * Math.asin(Math.sqrt(a))
     }
 
+    /** A note, photo or meter timer made longer ago than this belongs to the last stop, once the phone is back at the truck. */
+    const val KEEP_EXTRAS_MS = 10 * 60_000L
+    /** How long before the meter runs out the reminder comes. */
+    const val WARN_MS = 10 * 60_000L
+    val METER_CHOICES = listOf(15, 30, 60, 90, 120)
+    const val MAX_METER_MIN = 24 * 60
+
+    /**
+     * Whether the things kept for a stop are finished with when the phone links to the tablet again at [linkedAt].
+     * Ones made in the last few minutes are kept: they were made sitting in the truck, for the stop about to begin.
+     */
+    fun finished(madeAt: Long, linkedAt: Long): Boolean = madeAt > 0 && linkedAt - madeAt > KEEP_EXTRAS_MS
+
+    fun note(text: String): String = text.filter { it >= ' ' }.take(200)
+
+    /** When the meter runs out, for a timer of [minutes] started at [now]; null for a length that makes no sense. */
+    fun meterUntil(now: Long, minutes: Int): Long? = if (minutes in 1..MAX_METER_MIN) now + minutes * 60_000L else null
+
+    /** When to remind ahead of time; null when the meter is so short, or so nearly out, that only the final reminder is left. */
+    fun warnAt(until: Long, now: Long): Long? = (until - WARN_MS).takeIf { it > now }
+
+    /** "42 min left", "1 h 5 min left", "Under a minute left", "Time is up". Minutes are rounded down: never more time than there is. */
+    fun left(until: Long, now: Long): String {
+        val ms = until - now
+        if (ms <= 0) return "Time is up"
+        val min = ms / 60_000
+        return when { min < 1 -> "Under a minute left"; min < 60 -> "$min min left"; else -> "${min / 60} h ${min % 60} min left" }
+    }
+
     /** "12 minutes ago", "3 hours ago", "2 days ago": how long since the spot was recorded. */
     fun ago(at: Long, now: Long): String {
         val min = ((now - at) / 60_000).coerceAtLeast(0)

@@ -82,7 +82,8 @@ object LinkClient {
     private var lastSweep = 0L
     private val onScreen get() = "screen" in holders
 
-    @Synchronized fun hold(ctx: Context, who: String) { holders.add(who); start(ctx) }
+    @Volatile private var appCtx: Context? = null
+    @Synchronized fun hold(ctx: Context, who: String) { appCtx = ctx.applicationContext; holders.add(who); start(ctx) }
     @Synchronized fun release(who: String) { holders.remove(who); if (holders.isEmpty()) stop() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -182,6 +183,8 @@ object LinkClient {
             s.soTimeout = 8000
             val ch = LinkHandshake.phone(s.getInputStream(), s.getOutputStream(), Store.phoneId, secret)
             ch.send(Msg.hello(Build.MODEL ?: "Phone", "phone"))
+            // back at the truck: the note, photo and meter timer of the stop that just ended are done with
+            if (com.cardash.link.ParkRules.finished(Store.extrasAt, System.currentTimeMillis())) { Store.clearExtras(); appCtx?.let { Meter.cancel(it) } }
             channel = ch; state = State.CONNECTED
             (s.inetAddress?.hostAddress)?.takeIf { it != "127.0.0.1" }?.let { Store.saveHost(it) }
             synchronized(seen) { seen.clear() }

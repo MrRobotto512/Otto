@@ -51,6 +51,29 @@ object Store {
     val paired get() = tabletId != null && secret != null
     /** Where the truck was when the link last dropped. Kept on this phone only; one spot, replaced each time. */
     var parked by mutableStateOf<Pos?>(null); private set
+    /** For the stop under way: a note, when the parking meter runs out (0 = no timer) and whether there is a photo. On this phone only. */
+    var note by mutableStateOf(""); private set
+    var meterUntil by mutableStateOf(0L); private set
+    /** When the photo was taken; 0 when there is none. Also tells the screen to load it afresh. */
+    var photoAt by mutableStateOf(0L); private set
+    /** When any of the three was last made or changed. */
+    var extrasAt = 0L; private set
+    val photoFile: java.io.File? get() = dir?.let { java.io.File(java.io.File(it, "park").apply { mkdirs() }, "spot.jpg") }
+    val photoNew: java.io.File? get() = dir?.let { java.io.File(java.io.File(it, "park").apply { mkdirs() }, "new.jpg") }
+
+    private fun touched(now: Long) = prefs.edit().apply { extrasAt = now; putLong("extrasAt", now) }
+    fun saveNote(text: String, now: Long) { note = com.cardash.link.ParkRules.note(text); touched(now).putString("note", note).apply() }
+    fun saveMeter(until: Long, now: Long) { meterUntil = until; touched(now).putLong("meterUntil", until).apply() }
+    /** The camera wrote the new photo: it replaces the old one. */
+    fun photoTaken(now: Long): Boolean {
+        val n = photoNew ?: return false; val f = photoFile ?: return false
+        if (!n.isFile || n.length() == 0L) return false
+        f.delete(); if (!n.renameTo(f)) return false
+        photoAt = now; touched(now).putLong("photoAt", now).apply(); return true
+    }
+    fun removePhoto() { photoFile?.delete(); photoNew?.delete(); photoAt = 0; prefs.edit().remove("photoAt").apply() }
+    fun clearExtras() { removePhoto(); note = ""; meterUntil = 0; extrasAt = 0; prefs.edit().remove("note").remove("meterUntil").remove("extrasAt").apply() }
+
     /** The address the tablet last answered at, tried first next time. */
     var lastHost: String? = null; private set
     /** Whether the link is kept up in the background, with a notification. */
@@ -111,6 +134,8 @@ object Store {
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phone", Context.MODE_PRIVATE)
         dir = ctx.filesDir; loadHistory()
+        note = prefs.getString("note", "") ?: ""; meterUntil = prefs.getLong("meterUntil", 0); extrasAt = prefs.getLong("extrasAt", 0)
+        photoAt = prefs.getLong("photoAt", 0).takeIf { photoFile?.isFile == true } ?: 0
         phoneId = prefs.getString("phoneId", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("phoneId", it).apply() }
         val s = prefs.getString("secret", null)?.let { runCatching { Base64.decode(open(it), Base64.NO_WRAP) }.getOrNull() }
         if (s != null && s.size == LinkRules.SECRET_BYTES) { secret = s; tabletId = prefs.getString("tabletId", null); tabletName = prefs.getString("tabletName", null) ?: "Otto" }
@@ -132,7 +157,7 @@ object Store {
         secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
         prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         dir?.listFiles { f -> f.name.startsWith("history-") }?.forEach { it.delete() }; history = emptyMap()
-        savePark(null); saveKeep(false)
+        savePark(null); saveKeep(false); clearExtras()
     }
 
     fun savePark(p: Pos?) {

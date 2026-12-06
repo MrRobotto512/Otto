@@ -109,7 +109,7 @@ object Nav {
     var log by mutableStateOf(false)
 }
 
-class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit)
+class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit, val walkBack: () -> Unit = {}, val askNotify: () -> Unit = {})
 
 @Composable
 fun App(act: Actions) {
@@ -373,6 +373,7 @@ internal fun ParkedTab(act: Actions) {
                 Text(ParkRules.ago(spot.at, System.currentTimeMillis()).replaceFirstChar { it.uppercase() }, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 34.sp, color = Ink)
                 Body("From Otto's own GPS when the link dropped. Good to about ${spot.acc.toInt().coerceAtLeast(1)} m.", Dim, 17)
                 PrimaryButton("Show on a map", Icons.Filled.Map, onClick = act.showParked)
+                OutlineButton("Walk back to it", onClick = act.walkBack)
                 TextButton({ Store.savePark(null) }, Modifier.align(Alignment.CenterHorizontally)) { Text("Forget this spot", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Dim) }
             }
             else -> {
@@ -382,6 +383,7 @@ internal fun ParkedTab(act: Actions) {
             }
         }
     }
+    ParkExtras(act)
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -394,7 +396,7 @@ internal fun ParkedTab(act: Actions) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
         Icon(Icons.Filled.Lock, null, Modifier.size(16.dp), tint = Faint)
         Spacer(Modifier.width(8.dp))
-        Body("One spot, kept on this phone only.", Faint, 15)
+        Body("One spot, with its note, photo and timer, kept on this phone only. They are cleared when the phone is next back with Otto.", Faint, 15)
     }
 }
 

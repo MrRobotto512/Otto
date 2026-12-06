@@ -17,11 +17,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         take(intent)
-        setContent { App(Actions(::scan, ::keep, ::showParked, ::unpair)) }
+        setContent { App(Actions(::scan, ::keep, ::showParked, ::unpair, ::walkBack, ::askToNotify)) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
-    override fun onStart() { super.onStart(); LinkClient.hold(this, "screen"); LinkService.sync(this) }
+    override fun onStart() { super.onStart(); Meter.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
     override fun onStop() { super.onStop(); LinkClient.release("screen") }
 
     /** What arrived with the launch: something shared from another app, or (test copies only) a pairing or an address to try. */
@@ -74,7 +74,20 @@ class MainActivity : ComponentActivity() {
         runCatching { startActivity(pick) }.onFailure { LinkClient.say("No maps app is installed to show it.", good = false) }
     }
 
-    private fun unpair() { LinkClient.reset(); Store.unpair(); LinkClient.note = null; LinkService.sync(this) }
+    /** Walking directions to the spot, in a maps app on this phone. The spot goes to that app only, at this tap. */
+    private fun walkBack() {
+        val p = Store.parked ?: return
+        val walk = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("google.navigation:q=${p.lat},${p.lon}&mode=w"))
+        if (runCatching { startActivity(walk) }.isFailure) showParked()
+    }
+
+    /** Asks Android for leave to show the meter reminder, the first time a timer is started. */
+    private fun askToNotify() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun unpair() { Meter.cancel(this); LinkClient.reset(); Store.unpair(); LinkClient.note = null; LinkService.sync(this) }
 
     companion object {
         /** Queues a destination from shared or typed text, and sends it now if the tablet is connected. */

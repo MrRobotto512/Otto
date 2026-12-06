@@ -277,3 +277,30 @@ class TripLogTest {
         org.junit.Assert.assertEquals("2026-05-28,20:26,20.4,95,", fills[1]); org.junit.Assert.assertEquals("2026-05-29,20:26,12.0,90,15.3", fills[2])
     }
 }
+
+class ParkExtrasTest {
+    private val min = 60_000L
+
+    @Test fun `a note, photo or timer from the last stop is cleared back at the truck, one just made is kept`() {
+        org.junit.Assert.assertFalse(ParkRules.finished(0, 1_000_000))
+        org.junit.Assert.assertFalse(ParkRules.finished(1_000_000, 1_000_000 + 9 * min))
+        org.junit.Assert.assertTrue(ParkRules.finished(1_000_000, 1_000_000 + 11 * min))
+        org.junit.Assert.assertEquals("Level 3 row G", ParkRules.note("Level 3\u0007 row G"))
+        org.junit.Assert.assertEquals(200, ParkRules.note("x".repeat(500)).length)
+    }
+
+    @Test fun `the meter never shows more time than there is`() {
+        val now = 10_000_000L
+        org.junit.Assert.assertEquals(now + 90 * min, ParkRules.meterUntil(now, 90))
+        org.junit.Assert.assertNull(ParkRules.meterUntil(now, 0)); org.junit.Assert.assertNull(ParkRules.meterUntil(now, 24 * 60 + 1))
+        val until = now + 65 * min
+        org.junit.Assert.assertEquals("1 h 5 min left", ParkRules.left(until, now))
+        org.junit.Assert.assertEquals("1 h 4 min left", ParkRules.left(until, now + 1))
+        org.junit.Assert.assertEquals("59 min left", ParkRules.left(until, now + 5 * min + 1))
+        org.junit.Assert.assertEquals("Under a minute left", ParkRules.left(until, until - 1))
+        org.junit.Assert.assertEquals("Time is up", ParkRules.left(until, until)); org.junit.Assert.assertEquals("Time is up", ParkRules.left(until, until + 99 * min))
+        // the early reminder is ten minutes ahead; a meter with less than that left gets only the final one
+        org.junit.Assert.assertEquals(until - 10 * min, ParkRules.warnAt(until, now))
+        org.junit.Assert.assertNull(ParkRules.warnAt(until, until - 10 * min)); org.junit.Assert.assertNull(ParkRules.warnAt(now + 5 * min, now))
+    }
+}
