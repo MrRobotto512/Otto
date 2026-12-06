@@ -678,3 +678,28 @@ class StyleTest {
         assertEquals(120, t.topKmh); assertEquals(3, t.hardStops); assertEquals(1, t.hardStarts); assertEquals(40, t.fastS)
     }
 }
+
+class WidgetTest {
+    private fun snap(fuel: Float?, range: Double?, codes: Int?, notes: List<SnapNote> = emptyList()) =
+        Snap("armada", "2009 Truck", true, fuel, 0, range, null, 0, codes, 0, 0.0, 0f, notes, emptyList(), emptyList(), emptyList())
+
+    @Test fun `the widget repeats the summary with its age`() {
+        val w = WidgetRules.of(snap(45.4f, 160.9344, 0), 1_000_000, 1_000_000 + 2 * 3_600_000, true, false)
+        assertEquals("2009 Truck", w.title); assertEquals("Fuel 45% · about 100 mi · No codes", w.detail); assertEquals("As of 2 h ago", w.foot)
+        assertEquals(SnapRules.headline(snap(45.4f, 160.9344, 0)), w.headline)
+    }
+
+    @Test fun `what was not read is said, not guessed, and a problem raises the level`() {
+        val w = WidgetRules.of(snap(null, null, null), 1, 60_000, true, false)
+        assertEquals("Fuel not read", w.detail); assertEquals(-1, w.level)
+        assertEquals(1, WidgetRules.of(snap(50f, null, 2), 1, 2, true, false).level)
+        assertEquals("Fuel 50% · 2 codes", WidgetRules.of(snap(50f, null, 2), 1, 2, true, false).detail)
+        assertEquals(2, WidgetRules.of(snap(50f, null, 0, listOf(SnapNote(2, "Overheating", "x"))), 1, 2, true, false).level)
+    }
+
+    @Test fun `an unpaired phone, a guest and a phone with nothing yet each say so`() {
+        assertEquals("Not paired", WidgetRules.of(null, 0, 1, false, false).headline)
+        assertEquals("Guest", WidgetRules.of(snap(50f, null, 0), 1, 2, true, true).headline)
+        assertEquals("No summary yet", WidgetRules.of(null, 0, 1, true, false).headline)
+    }
+}

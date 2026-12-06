@@ -205,12 +205,12 @@ object LinkClient {
                     val text = ch.receive() ?: break
                     val m = Msg.parse(text) ?: continue
                     when (m.optString("t")) {
-                        "garage" -> Store.saveSnap(text, System.currentTimeMillis())
+                        "garage" -> { Store.saveSnap(text, System.currentTimeMillis()); appCtx?.let { OttoWidget.refresh(it) } }
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
                         "route" -> route = com.cardash.link.EtaRules.readRoute(m)
-                        "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it) }
+                        "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it); appCtx?.let { c -> OttoWidget.refresh(c) } }
                         "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }
                     }
                 }

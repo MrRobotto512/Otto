@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
-    override fun onStart() { super.onStart(); Cal.check(this); Meter.arm(this); LeaveBy.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
+    override fun onStart() { super.onStart(); OttoWidget.refresh(this); Cal.check(this); Meter.arm(this); LeaveBy.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
     override fun onStop() { super.onStop(); LinkClient.release("screen") }
 
     /** What arrived with the launch: something shared from another app, or (test copies only) a pairing or an address to try. */
@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    private fun unpair() { Meter.cancel(this); LinkClient.reset(); Store.unpair(); LinkClient.note = null; LinkService.sync(this) }
+    private fun unpair() { Meter.cancel(this); LinkClient.reset(); Store.unpair(); LinkClient.note = null; LinkService.sync(this); OttoWidget.refresh(this) }
 
     companion object {
         /** Queues a destination from shared or typed text, and sends it now if the tablet is connected. */

@@ -43,6 +43,11 @@
                 <data android:scheme="geo" />
             </intent-filter>
         </activity>
+        <!-- The home-screen widget with the vehicle's summary. -->
+        <receiver android:name=".OttoWidget" android:exported="true" android:label="Otto status">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info" />
+        </receiver>
         <!-- The parking meter reminder. -->
         <receiver android:name=".MeterReceiver" android:exported="false" />
         <!-- The leave-by reminder for a calendar entry. -->
