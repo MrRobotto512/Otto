@@ -139,15 +139,16 @@ fun ClimateOverlay(onClose: () -> Unit) {
         facts.drop(5).mapNotNull { f -> f.value?.let { "${f.label} $it" } }).joinToString("  ·  ").ifEmpty { null }
     val rear = if (car.rearClimate) "Rear" + (Climate.rearNote(car.id)?.let { " · $it" } ?: "") + (c?.rearC?.let { "  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "") else null
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
-        if (car.id == "armada") Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
-            // the Armada's own dash, seen from the seats, whole, so the windshield, the face vents and the footwells all show
+        val art = DASHES[car.id]
+        if (art != null) Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
+            // the vehicle's own dash, seen from the seats, whole, so the windshield, the face vents and the footwells all show
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ZoneSide("Driver", c?.driverC, Modifier.width(150.dp), "Auto", c?.auto)
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(Modifier.aspectRatio(DASH_ASPECT)) {
-                            Image(painterResource(R.drawable.armada_dash), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.92f)
-                            DashAir(moving, mode, c?.driverC, c?.passengerC, c?.fan)
+                        Box(Modifier.aspectRatio(art.aspect)) {
+                            Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.92f)
+                            DashAir(art, moving, mode, c?.driverC, c?.passengerC, c?.fan)
                         }
                     }
                     Text(
@@ -157,7 +158,9 @@ fun ClimateOverlay(onClose: () -> Unit) {
                 }
                 ZoneSide("Passenger", c?.passengerC, Modifier.width(150.dp), "Dual", c?.dual)
             }
-            RearRow(c?.rearC, if (demo) null else Climate.rearDial)
+            // the rear panel drawn here is the Armada's own; another vehicle's rear zone is one line
+            if (car.id == "armada") RearRow(c?.rearC, if (demo) null else Climate.rearDial)
+            else rear?.let { Text(it, fontSize = 13.sp, color = Dim, modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp)) }
             Controls(car, c, body, facts, moving, demo, outside, mode)
         } else Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             // no header: the dock closes the page, and the outside temperature sits at the end of the fan row
@@ -229,7 +232,25 @@ fun ClimatePopup(modifier: Modifier) {
 }
 
 /** Width over height of the dash drawing. */
-private const val DASH_ASPECT = 937f / 552f
+/** A face vent's box in a dash drawing, as fractions of it; its air leans toward the seat it serves. */
+private class DashVent(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val lean: Float, val driver: Boolean)
+
+/**
+ * A vehicle's own dash drawing and where its air comes out, all as fractions of the drawing: the face vents, the
+ * height of the dash top the defrost air rises from, and where the air drops into each footwell.
+ */
+private class DashArt(val image: Int, val aspect: Float, val vents: List<DashVent>, val defrostY: Float, val driverFeetX: Float, val driverFeetY: Float, val passengerFeetX: Float, val passengerFeetY: Float)
+
+private val DASHES = mapOf(
+    "armada" to DashArt(R.drawable.armada_dash, 937f / 552f, listOf(
+        DashVent(0.023f, 0.353f, 0.077f, 0.543f, 1f, true), DashVent(0.414f, 0.332f, 0.454f, 0.444f, -1f, true),
+        DashVent(0.613f, 0.326f, 0.652f, 0.435f, 1f, false), DashVent(0.924f, 0.322f, 0.969f, 0.480f, -1f, false),
+    ), 0.165f, 0.19f, 0.70f, 0.68f, 0.66f),
+    "qx56" to DashArt(R.drawable.qx56_dash, 1376f / 768f, listOf(
+        DashVent(0.107f, 0.370f, 0.139f, 0.500f, 1f, true), DashVent(0.420f, 0.300f, 0.450f, 0.392f, -1f, true),
+        DashVent(0.559f, 0.300f, 0.589f, 0.392f, 1f, false), DashVent(0.836f, 0.349f, 0.905f, 0.501f, -1f, false),
+    ), 0.245f, 0.23f, 0.72f, 0.64f, 0.71f),
+)
 
 /** The fan bar, the row of switches and the small print: the same on every vehicle. [aside] is a short note at the end of the fan row. */
 @Composable
@@ -282,7 +303,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
  * Places are fractions of the drawing.
  */
 @Composable
-private fun DashAir(moving: Boolean, mode: AirMode?, driverC: Float?, passengerC: Float?, fan: Int?) {
+private fun DashAir(art: DashArt, moving: Boolean, mode: AirMode?, driverC: Float?, passengerC: Float?, fan: Int?) {
     if (!moving || mode == null) return
     val t = rememberInfiniteTransition(label = "air")
     val phase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(2200 - (fan ?: 3).coerceIn(1, 7) * 220, easing = LinearEasing), RepeatMode.Restart), label = "phase")
@@ -310,19 +331,16 @@ private fun DashAir(moving: Boolean, mode: AirMode?, driverC: Float?, passengerC
                 line(sx, by, sx, by + 0.08f, ex, by + 0.15f, color, face)
             }
         }
-        vent(0.023f, 0.353f, 0.077f, 0.543f, 1f, left)
-        vent(0.414f, 0.332f, 0.454f, 0.444f, -1f, left)
-        vent(0.613f, 0.326f, 0.652f, 0.435f, 1f, right)
-        vent(0.924f, 0.322f, 0.969f, 0.480f, -1f, right)
+        for (v in art.vents) vent(v.x0, v.y0, v.x1, v.y1, v.lean, if (v.driver) left else right)
         // defrost: up the windshield from the top of the dash, fanning outward
         for (i in 0..6) {
             val x = 0.17f + 0.11f * i; val out = (x - 0.5f) * 0.18f
-            line(x, 0.165f, x, 0.10f, x + out, 0.025f, Neutral, defrost)
+            val y = art.defrostY; line(x, y, x, y * 0.6f, x + out, y * 0.15f, Neutral, defrost)
         }
         // feet: down into each footwell from under the dash
         for (i in 0..2) {
-            val dx = 0.19f + 0.065f * i; line(dx, 0.70f, dx, 0.80f, dx - 0.02f + 0.02f * i, 0.93f, left, feet)
-            val px = 0.68f + 0.065f * i; line(px, 0.66f, px, 0.76f, px - 0.02f + 0.02f * i, 0.89f, right, feet)
+            val dx = art.driverFeetX + 0.065f * i; val dy = art.driverFeetY; line(dx, dy, dx, dy + 0.10f, dx - 0.02f + 0.02f * i, dy + 0.23f, left, feet)
+            val px = art.passengerFeetX + 0.065f * i; val py = art.passengerFeetY; line(px, py, px, py + 0.10f, px - 0.02f + 0.02f * i, py + 0.23f, right, feet)
         }
     }
 }
