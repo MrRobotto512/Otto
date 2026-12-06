@@ -23,8 +23,8 @@ android {
         minSdk = 26
         targetSdk = 34
         // raise both for every release: Android refuses an update whose versionCode is lower, and the updater compares versionName with the release tag
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         // Kept out of source control: set tomtom.key in local.properties
         buildConfigField("String", "GEMINI_KEY", "\"${builtKey("gemini.key")}\"")
         // YouTube Data API key for "play the ... video": set youtube.key in local.properties. Blank = saved channels only.
