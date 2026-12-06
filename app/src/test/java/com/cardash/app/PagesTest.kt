@@ -378,7 +378,7 @@ class PagesTest {
     )
 
     @Test fun `the Armada pack reads the body computer exactly as the code it replaced`() {
-        assertEquals(emptyList<String>(), Packs.refused)
+        assertEquals(listOf("nissan-armada-2009"), Packs.builtIn.map { it.id })
         val pack = Packs.byId("nissan-armada-2009")!!
         val rnd = java.util.Random(7)
         repeat(2000) {
@@ -421,5 +421,32 @@ class PagesTest {
         val p = PackRules.parse(pack()).modules[0].pages[0]
         assertEquals(mapOf("Driver door" to true), PackRules.bits(p, IntArray(45).also { it[4] = 0x20; it[6] = 0x01 }))
         assertNull(PackRules.bits(p, IntArray(10)))
+    }
+
+    @Test fun `a pack from the tablet's folder goes through the same rules and follows the VIN, not the vehicle's name`() {
+        fun pack(id: String, read: String = "2101", model: String = "F-150") =
+            "{\"pack\":1,\"id\":\"$id\",\"name\":\"Ford test\",\"match\":[{\"make\":\"Ford\",\"model\":\"$model\",\"from\":2015,\"to\":2017}],\"modules\":[{\"name\":\"Body\",\"request\":\"726\",\"reply\":\"72E\"," +
+                "\"pages\":[{\"read\":\"$read\",\"minBytes\":8,\"signals\":[{\"key\":\"door.driver\",\"label\":\"Driver door\",\"byte\":3,\"mask\":\"01\",\"confirmed\":true}]}]}]}"
+        val (ok, bad) = Packs.read(listOf(
+            "good.json" to { pack("ford-f150-2015") }, "writes.json" to { pack("ford-writes", read = "2E0101") }, "twice.json" to { pack("ford-f150-2015") },
+            "ours.json" to { pack("nissan-armada-2009") }, "broken.json" to { throw java.io.IOException("x") }, "junk.json" to { "{}" },
+        ), setOf("nissan-armada-2009"))
+        assertEquals(listOf("ford-f150-2015"), ok.map { it.id })
+        assertEquals(5, bad.size)
+        assertTrue(bad[0], bad[0].startsWith("writes.json: ") && bad[0].contains("not a read request")); assertTrue(bad[1], bad[1].contains("already has a pack")); assertTrue(bad[2], bad[2].contains("already has a pack"))
+        assertEquals("broken.json: could not be read", bad[3])
+        // the vehicle is found by what its VIN said, so "Dad's truck" keeps its pack; a different year does not get it
+        val truck = CarRules.make("c-dad", "Dad's truck", "Red", 36f, 18f, 5f, "qx56", premium = false, confirmed = true, vinName = "2016 Ford F-150")
+        assertEquals("2016 Ford F-150", truck.packName); assertTrue(PackRules.matches(ok[0], truck.packName))
+        assertEquals("2016 Ford F-150", CarRules.unpack(CarRules.pack(listOf(truck))).single().vinName)
+        assertFalse(PackRules.matches(ok[0], CarRules.make("c-x", "Old truck", "Red", 36f, 18f, 5f, "qx56", false, true, "2012 Ford F-150").packName))
+        // vehicles saved before the VIN's name was kept still load
+        val tab = 9.toChar()
+        assertEquals("", CarRules.unpack(listOf("c-old", "Truck", "Grey", "20.0", "20.0", "3.0", "qx56", "false", "true").joinToString(tab.toString())).single().vinName)
+        // this pack reads one door and nothing else: nothing it does not read is worded as off or closed
+        val d = Body.decode(IntArray(8), ok[0])!!
+        assertEquals(setOf("door.driver"), d.known); assertNull(d.fan); assertNull(d.ac); assertFalse(d.signalsKnown); assertFalse(d.frontDoorsKnown)
+        val armada = Body.decode(IntArray(45), Packs.byId("nissan-armada-2009"))!!
+        assertEquals(false, armada.fan); assertEquals(false, armada.ac); assertTrue(armada.signalsKnown); assertTrue(armada.frontDoorsKnown)
     }
 }

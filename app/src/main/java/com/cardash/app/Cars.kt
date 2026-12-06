@@ -54,7 +54,11 @@ class Car(
     val custom: Boolean = false,
     /** False for a vehicle Otto recognised but whose tank, economy and engine size nobody has confirmed: nothing is worked out from them until then. */
     val confirmed: Boolean = true,
+    /** What the VIN said this vehicle is ("2016 Ford F-150"), kept apart from the name so renaming a vehicle does not lose its pack. Empty until a VIN has been read. */
+    val vinName: String = "",
 ) {
+    /** The name used to find this vehicle's pack: the VIN's, else the profile's own. */
+    val packName: String get() = vinName.ifEmpty { name }
     /** The manual's diagnosis page for [code], or null when it has none. */
     fun manualUrl(code: String): String? {
         val base = manualDtc ?: return null
@@ -97,23 +101,23 @@ object CarRules {
     }
 
     /** One vehicle to a line, fields apart by tabs (a name cannot hold either). Plain text so it is tested on the computer. */
-    fun pack(cars: List<Car>): String = cars.joinToString(NL.toString()) { c -> listOf(c.id, c.name, c.colorName, c.tankGal, c.mpg, c.litres, c.shape, c.premium, c.confirmed).joinToString(TAB.toString()) }
+    fun pack(cars: List<Car>): String = cars.joinToString(NL.toString()) { c -> listOf(c.id, c.name, c.colorName, c.tankGal, c.mpg, c.litres, c.shape, c.premium, c.confirmed, c.vinName).joinToString(TAB.toString()) }
 
     fun unpack(text: String?): List<Car> = (text ?: "").split(NL).mapNotNull { line ->
         val f = line.split(TAB)
-        if (f.size != 9) return@mapNotNull null
+        if (f.size != 9 && f.size != 10) return@mapNotNull null
         val id = f[0].takeIf { it.startsWith("c-") && it.length <= 40 && it.all { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '-' } } ?: return@mapNotNull null
         val name = cleanName(f[1]).ifEmpty { return@mapNotNull null }
         val sure = f[8] == "true"
         // a confirmed vehicle whose figures do not read back is no longer confirmed: its details are asked for again
         val t = tank(f[3].toFloatOrNull()); val m = mpg(f[4].toFloatOrNull()); val l = litres(f[5].toFloatOrNull())
-        make(id, name, f[2], t ?: 20f, m ?: 20f, l ?: 3f, f[6], f[7] == "true", sure && t != null && m != null && l != null)
+        make(id, name, f[2], t ?: 20f, m ?: 20f, l ?: 3f, f[6], f[7] == "true", sure && t != null && m != null && l != null, cleanName(f.getOrElse(9) { "" }))
     }.distinctBy { it.id }.take(MAX_CUSTOM)
 
-    fun make(id: String, name: String, paint: String, tankGal: Float, mpg: Float, litres: Float, shape: String, premium: Boolean, confirmed: Boolean): Car {
+    fun make(id: String, name: String, paint: String, tankGal: Float, mpg: Float, litres: Float, shape: String, premium: Boolean, confirmed: Boolean, vinName: String = ""): Car {
         val p = PAINTS.firstOrNull { it.first == paint } ?: PAINTS[2]
         return Car(id, name, p.first, Color(p.second), Color(shade(p.second)), tankGal, mpg, redline = 6500, rpmMax = 8000, litres = litres,
-            bank1Side = "bank 1 side", bank2Side = "bank 2 side", shape = if (SHAPES.any { it.first == shape }) shape else "qx56", rearClimate = false, premium = premium, custom = true, confirmed = confirmed)
+            bank1Side = "bank 1 side", bank2Side = "bank 2 side", shape = if (SHAPES.any { it.first == shape }) shape else "qx56", rearClimate = false, premium = premium, custom = true, confirmed = confirmed, vinName = vinName)
     }
 }
 
@@ -170,8 +174,11 @@ object Cars {
     fun matchFromName(name: String) {
         val clean = CarRules.cleanName(name)
         if (clean.isEmpty()) return
-        val hit = custom.firstOrNull { it.name.equals(clean, ignoreCase = true) } ?: list.firstOrNull { CarRules.sameModel(clean, it.name) }
-            ?: if (custom.size >= CarRules.MAX_CUSTOM) return else CarRules.make(CarRules.newId(clean, (list.map { it.id } + GENERIC.id).toSet()), clean, "Grey", 20f, 20f, 3f, "qx56", premium = false, confirmed = false).also { put(it); Moments.note = Moment("New vehicle: ${it.name}", "Open Settings, then Vehicle, to enter its details", Warn, holdMs = 12000) }
+        // a vehicle of the owner's own is known by what its VIN said, whatever it has been renamed to since
+        val own = custom.firstOrNull { it.vinName.equals(clean, ignoreCase = true) } ?: custom.firstOrNull { it.vinName.isEmpty() && it.name.equals(clean, ignoreCase = true) }
+        if (own != null && own.vinName.isEmpty()) put(CarRules.make(own.id, own.name, own.colorName, own.tankGal, own.mpg, own.litres, own.shape, own.premium, own.confirmed, clean))
+        val hit = own ?: presets.firstOrNull { CarRules.sameModel(clean, it.name) }
+            ?: if (custom.size >= CarRules.MAX_CUSTOM) return else CarRules.make(CarRules.newId(clean, (list.map { it.id } + GENERIC.id).toSet()), clean, "Grey", 20f, 20f, 3f, "qx56", premium = false, confirmed = false, vinName = clean).also { put(it); Moments.note = Moment("New vehicle: ${it.name}", "Open Settings, then Vehicle, to enter its details", Warn, holdMs = 12000) }
         if (Prefs.car != hit.id) { Prefs.car = hit.id; Prefs.save() }
     }
 

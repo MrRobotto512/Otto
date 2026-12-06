@@ -91,10 +91,10 @@ private fun CarOverview(onClose: () -> Unit) {
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     listOfNotNull(
-                        when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
+                        when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; !body.frontDoorsKnown -> null; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
                         if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
-                        when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; else -> "Signals off" },
-                    ).joinToString(" · "),
+                        when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; body.signalsKnown -> "Signals off"; else -> null },
+                    ).joinToString(" · ").ifEmpty { "Nothing open or lit that this vehicle's pack reads" },
                 ) else StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     if (Body.supported(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
@@ -102,7 +102,7 @@ private fun CarOverview(onClose: () -> Unit) {
                 ClimateCard(
                     car,
                     listOfNotNull(
-                        body?.let { if (it.acOn) "A/C compressor on" else "A/C compressor off" }, body?.let { if (it.fanOn) "Fan on" else "Fan off" },
+                        body?.ac?.let { if (it) "A/C compressor on" else "A/C compressor off" }, body?.fan?.let { if (it) "Fan on" else "Fan off" },
                         Weather.tempC?.let { "Outside ${Fmt.temp(it)}${Fmt.tempUnit}" },
                         if (body == null) "A/C and fan need the adapter" else null,
                     ).joinToString(" · "),

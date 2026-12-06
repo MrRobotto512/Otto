@@ -1,5 +1,7 @@
 package com.cardash.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /*
@@ -120,20 +122,48 @@ object PackRules {
     }
 }
 
-/** The packs that come with the app. A pack that does not pass the rules is left out and named in [refused]. */
+/**
+ * The packs Otto can use: the ones that come with the app, then any put in the tablet's own packs folder. Every one
+ * goes through the same rules; a pack that does not pass is left out and named in [refused] with the reason.
+ */
 object Packs {
     private val FILES = listOf("nissan-armada-2009")
-    val refused = ArrayList<String>()
+    /** Refusals, as "file: reason", for the Vehicle page. */
+    val refused = androidx.compose.runtime.mutableStateListOf<String>()
+    /** Packs from the tablet's packs folder. */
+    var added by androidx.compose.runtime.mutableStateOf(listOf<Pack>())
+        private set
+    const val MAX_BYTES = 200_000L
+
+    /** Reads the packs in [dir]: files ending .json, not absurdly large. One with the id of a pack that came with the app is not used. */
+    fun loadFolder(dir: java.io.File?) {
+        val files = dir?.listFiles { f -> f.isFile && f.name.endsWith(".json") }?.sortedBy { it.name } ?: emptyList()
+        val (ok, bad) = read(files.map { f -> f.name to { if (f.length() > MAX_BYTES) throw PackException("too large to be a pack") else f.readText() } }, builtIn.map { it.id }.toSet())
+        added = ok; refused.clear(); refused.addAll(bad)
+    }
+
+    /** Pure part of [loadFolder], for testing: names and their text, and the ids already taken. */
+    fun read(files: List<Pair<String, () -> String>>, taken: Set<String>): Pair<List<Pack>, List<String>> {
+        val ok = ArrayList<Pack>(); val bad = ArrayList<String>(); val ids = HashSet(taken)
+        for ((name, text) in files.take(50)) {
+            try {
+                val p = PackRules.parse(text())
+                if (!ids.add(p.id)) throw PackException("Otto already has a pack called ${p.id}")
+                ok += p
+            } catch (e: Exception) { bad += "$name: ${(e as? PackException)?.message ?: "could not be read"}" }
+        }
+        return ok to bad
+    }
 
     val builtIn: List<Pack> by lazy {
         FILES.mapNotNull { f ->
             try { PackRules.parse(Packs::class.java.getResourceAsStream("/packs/$f.json")!!.bufferedReader().use { it.readText() }) }
-            catch (e: Exception) { refused += "$f: ${e.message}"; null }
+            catch (e: Exception) { null }
         }
     }
 
-    fun byId(id: String) = builtIn.firstOrNull { it.id == id }
+    fun byId(id: String) = (builtIn + added).firstOrNull { it.id == id }
 
     /** The pack for a vehicle, from the name its VIN gave or its profile carries. Null when Otto has none: only standard OBD is used. */
-    fun forCar(car: Car): Pack? = builtIn.firstOrNull { PackRules.matches(it, car.name) }
+    fun forCar(car: Car): Pack? = (builtIn + added).firstOrNull { PackRules.matches(it, car.packName) }
 }

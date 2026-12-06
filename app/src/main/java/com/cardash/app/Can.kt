@@ -106,6 +106,7 @@ object Can {
 
     fun load(ctx: Context) {
         dir = ctx.getExternalFilesDir("canlogs")
+        Packs.loadFolder(ctx.getExternalFilesDir("packs"))
         reload()
     }
 

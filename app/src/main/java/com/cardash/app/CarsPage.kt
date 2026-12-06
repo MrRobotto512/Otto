@@ -45,7 +45,13 @@ fun VehiclePicker() {
     val room = Cars.custom.size < CarRules.MAX_CUSTOM
     // one line: what this is, the way to add a vehicle, and the pager once there are more than four
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Which vehicle is the tablet in? Picked automatically from the VIN.", fontSize = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        // what Otto can read beyond standard OBD in the vehicle selected, or why a pack on this tablet was refused
+        val pack = Packs.forCar(Cars.current)
+        val bad = Packs.refused.firstOrNull()
+        Text(
+            when { bad != null -> "Pack refused: $bad"; pack != null -> "Vehicle pack in use: ${pack.name}"; else -> "No vehicle pack for the ${Cars.current.name}: standard OBD readings only." },
+            fontSize = 15.sp, color = if (bad != null) Warn else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
         if (pages > 1) PagerBar(page, pages, modifier = Modifier.padding(bottom = 6.dp)) { page = it }
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (room) Accent.copy(alpha = 0.6f) else Color(0xFF2A313B), RoundedCornerShape(14.dp))
@@ -147,7 +153,7 @@ private fun VehicleEditor(car: Car, onClose: () -> Unit) {
                 OutlinedButton(onClose, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp)) { Text("Cancel", fontSize = 16.sp) }
                 Button({
                     val id = if (new) CarRules.newId(cleanName, (Cars.list.map { it.id } + Cars.GENERIC.id).toSet()) else car.id
-                    Cars.put(CarRules.make(id, cleanName, paint, tankGal!!, mpg!!, eng!!, shape, premium, confirmed = true))
+                    Cars.put(CarRules.make(id, cleanName, paint, tankGal!!, mpg!!, eng!!, shape, premium, confirmed = true, vinName = car.vinName))
                     if (new) { Prefs.car = id; Prefs.save() }
                     onClose()
                 }, enabled = ok, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)) { Text("Save", fontSize = 16.sp) }

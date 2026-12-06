@@ -72,6 +72,8 @@ Otto works with any car that has a standard OBD-II port (1996 on): gauges, troub
 
 Readings beyond standard OBD (doors, lamps, and more to come) are different on every vehicle. Otto keeps them out of the code, in a **vehicle pack**: a small JSON file in `app/src/main/resources/packs/` that names the modules to ask, the page of live data to read, and which bit or byte is which signal. `nissan-armada-2009.json` is the first.
 
+Otto picks the pack from what the VIN says the vehicle is (year, make and model), so renaming a vehicle does not lose it. Besides the packs that come with the app, any `.json` pack placed in the tablet's `Android/data/com.cardash.app/files/packs/` folder is loaded at start-up. Settings, Vehicle shows which pack is in use, or why a pack was refused.
+
 Two rules are enforced by the app, not left to the pack:
 
 - A pack can only **read**. A pack containing any request other than a read (service 21 or 22) is refused whole.

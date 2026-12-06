@@ -18,7 +18,15 @@ data class BodyData(
     val lightV: Float,
     /** Signals found with the bus recorder and checked by the owner: label to on/open. */
     val learned: Map<String, Boolean> = emptyMap(),
+    /** Which of the named signals this vehicle's pack actually reads. One that is not read is never worded as "off" or "closed". Null = all of them. */
+    val known: Set<String>? = null,
 ) {
+    private fun has(key: String) = known == null || key in known
+    /** The fan and A/C request, or null where the pack does not read them. */
+    val fan: Boolean? get() = fanOn.takeIf { has("fan") }
+    val ac: Boolean? get() = acOn.takeIf { has("ac") }
+    val signalsKnown get() = has("turn.left") && has("turn.right")
+    val frontDoorsKnown get() = has("door.driver") && has("door.passenger")
     /** Everything known to be open right now. */
     val open: List<String> get() = (listOfNotNull("Driver door".takeIf { driverDoorOpen }, "Passenger door".takeIf { passengerDoorOpen }) + Can.OPENABLE.filter { learned[it] == true }).distinct()
     val lit: List<String> get() = (listOfNotNull("Headlights".takeIf { headlightsOn }, "High beams".takeIf { highBeamsOn }) + Can.LAMPS.filter { learned[it] == true }).distinct()
@@ -73,6 +81,7 @@ object Body {
             lightV = num["light.sensor"] ?: 0f,
             // signals the owner found with the bus recorder, then the pack's own, which win where both name the same thing
             learned = Can.learned(mod.request.toInt(16), b) + on.filterKeys { it !in KEYS },
+            known = on.keys + num.keys,
         )
     }
 }

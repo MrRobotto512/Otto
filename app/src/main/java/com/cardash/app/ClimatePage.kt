@@ -125,8 +125,8 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val c = Climate.shown()
     val demo = Obd.status == ObdStatus.DEMO
     val body = Body.data
-    val facts = ClimateRules.facts(c?.fanOn ?: body?.fanOn, c?.ac ?: body?.acOn, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
-    val moving = ClimateRules.airMoving(c?.fanOn ?: body?.fanOn, c?.fan)
+    val facts = ClimateRules.facts(c?.fanOn ?: body?.fan, c?.ac ?: body?.ac, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
+    val moving = ClimateRules.airMoving(c?.fanOn ?: body?.fan, c?.fan)
     androidx.compose.runtime.DisposableEffect(Unit) { Climate.watching = true; onDispose { Climate.watching = false } }
     // demo mode steps through every air direction so each can be seen; otherwise only what the vehicle reported
     val step by produceState(0, demo) { while (demo) { delay(4000); value++ } }
@@ -146,7 +146,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
                         }
                     }
                     Text(
-                        if (c?.off == true && !demo) "Climate is off" else ClimateRules.airText(mode, moving, c?.fan != null || c?.fanOn != null || body?.fanOn != null),
+                        if (c?.off == true && !demo) "Climate is off" else ClimateRules.airText(mode, moving, c?.fan != null || c?.fanOn != null || body?.fan != null),
                         fontSize = 15.sp, color = if (mode != null && moving) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -243,7 +243,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (car.id == "armada") {
             // the buttons of the Armada's own panel; Auto and Dual are pushes of its two dials and sit under the temperatures
-            Switch("A/C", c?.ac ?: body?.acOn)
+            Switch("A/C", c?.ac ?: body?.ac)
             Switch("Front defrost", mode?.defrost)
             Switch("Rear defrost", if (demo) null else Climate.rearDefrost)
             Switch("Recirculate", c?.recirc)
@@ -251,7 +251,7 @@ private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<Cl
             Switch("Off", c?.off)
         } else {
             Switch("Auto", null)
-            Switch("A/C", body?.acOn)
+            Switch("A/C", body?.ac)
             Switch("Recirculate", null)
             Switch("Front defrost", mode?.defrost)
             Switch("Rear defrost", null)
