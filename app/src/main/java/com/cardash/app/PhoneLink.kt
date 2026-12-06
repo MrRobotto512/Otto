@@ -261,13 +261,20 @@ object PhoneLink {
             // what is playing and how loud, for the phone's remote: sent when it changes, and now and then besides
             thread(name = "phone-now", isDaemon = true) {
                 try {
-                    var last = ""; var tick = 0
+                    var last = ""; var lastRoute = ""; var tick = 0
                     while (!c.isClosed) {
                         val text = runCatching {
                             val am = Otto.app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
                             com.cardash.link.Remote.now(com.cardash.link.NowPlaying(Media.title, Media.artist, Media.playing, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), Media.canReplay))
                         }.getOrNull()
                         if (text != null && (text != last || tick % 20 == 0)) { a.channel.send(text); last = text }
+                        // where the navigation is headed and when it expects to arrive, for "share my arrival time"; not for a guest
+                        if (!guest) {
+                            val going = runCatching {
+                                com.cardash.link.EtaRules.route(Nav.route?.let { r -> com.cardash.link.RouteNow(r.dest.name, System.currentTimeMillis() + (Nav.remainingS * 1000).toLong(), Nav.remainingM.toInt().coerceAtLeast(0)) })
+                            }.getOrNull()
+                            if (going != null && (going != lastRoute || tick % 20 == 0)) { a.channel.send(going); lastRoute = going }
+                        }
                         tick++
                         Thread.sleep(1000)
                     }

@@ -78,6 +78,8 @@ object LinkClient {
     var live by mutableStateOf<Pos?>(null); private set
     /** What the tablet is playing, while linked. Never kept: it is only true this minute. */
     var playing by mutableStateOf<com.cardash.link.NowPlaying?>(null); private set
+    /** Where Otto's navigation is headed and when it expects to arrive, while linked and a route is under way. */
+    var route by mutableStateOf<com.cardash.link.RouteNow?>(null); private set
     /** Presses one of the remote's buttons on the tablet. Nothing happens when the link is down. */
     fun remote(act: String) { val ch = channel ?: return; scope.launch { runCatching { ch.send(com.cardash.link.Remote.act(act)) } } }
     private val seen = ArrayList<Pos>()
@@ -204,6 +206,7 @@ object LinkClient {
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
+                        "route" -> route = com.cardash.link.EtaRules.readRoute(m)
                         "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it) }
                         "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }
                     }
@@ -212,7 +215,7 @@ object LinkClient {
                 pinger.cancel()
                 // The link is gone: the truck is where it last said it was, if that fix was still, sharp and recent.
                 val all = synchronized(seen) { seen.toList().also { seen.clear() } }
-                live = null; playing = null
+                live = null; playing = null; route = null
                 if (Store.paired) Store.savePark(ParkRules.after(Store.parked, all, System.currentTimeMillis()))
             }
         }

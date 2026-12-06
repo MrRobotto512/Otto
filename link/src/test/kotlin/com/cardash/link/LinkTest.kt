@@ -570,3 +570,31 @@ class GuestTest {
         assertNull(GuestRules.readRole(JSONObject().put("t", "now").put("guest", true).put("until", 5)))
     }
 }
+
+class EtaTest {
+    private val zone = java.time.ZoneId.of("America/Chicago")
+    private fun at(h: Int, m: Int, sec: Int = 0) = java.time.ZonedDateTime.of(2026, 12, 6, h, m, sec, 0, zone).toInstant().toEpochMilli()
+
+    @Test fun `the route crosses to the minute, and no route is said plainly`() {
+        val r = EtaRules.readRoute(Msg.parse(EtaRules.route(RouteNow("Blue Door Cafe", at(15, 45, 37), 18_460)))!!)!!
+        assertEquals("Blue Door Cafe", r.dest); assertEquals(at(15, 45), r.at); assertEquals(18_400, r.meters)
+        assertNull(EtaRules.readRoute(Msg.parse(EtaRules.route(null))!!))
+        assertNull(EtaRules.readRoute(JSONObject().put("t", "route").put("dest", "x").put("m", 5)))
+        assertNull(EtaRules.readRoute(JSONObject().put("t", "now").put("dest", "x").put("at", 5).put("m", 5)))
+    }
+
+    @Test fun `the words give the estimate as an estimate`() {
+        val r = RouteNow("Blue Door Cafe", at(15, 45), 18_400); val now = at(15, 22, 30)
+        assertEquals(23, EtaRules.minutes(r, now))
+        assertEquals("About 3:45 PM · 23 min away", EtaRules.line(r, now, zone))
+        assertEquals("On my way. I should arrive about 3:45 PM, around 23 min from now.", EtaRules.text(r, now, zone, false))
+        assertEquals("On my way to Blue Door Cafe. I should arrive about 3:45 PM, around 23 min from now.", EtaRules.text(r, now, zone, true))
+        assertEquals("1 h 5 min", EtaRules.away(65)); assertEquals("2 h", EtaRules.away(120))
+        assertEquals(1, EtaRules.minutes(r, at(15, 44, 50)))
+    }
+
+    @Test fun `an estimate whose time has passed is not offered`() {
+        val r = RouteNow("Home", at(15, 45), 0)
+        assertTrue(EtaRules.current(r, at(15, 45, 30))); assertFalse(EtaRules.current(r, at(15, 46, 1)))
+    }
+}

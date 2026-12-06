@@ -50,6 +50,7 @@ internal val Bad = Color(0xFFFF5A5A)
 @Composable
 internal fun TodayTab() {
     RemotePanel()
+    EtaPanel()
     if (Store.guest) {
         Label("Guest")
         Panel(pad = 22.dp) {
