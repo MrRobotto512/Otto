@@ -87,7 +87,11 @@ The aim is that one owner's work serves everyone with the same vehicle.
 - **Receiving.** On the Vehicle settings page, a vehicle without a pack shows **Look for a pack**. Otto downloads the list in [`packs/`](packs/) and, if there is a pack for exactly that year, make and model, shows what it is and how many owners have checked it. It is used only if you say so, and **Remove pack** takes it off again. The request carries nothing about the tablet or the vehicle.
 - **The library.** [`packs/`](packs/) holds one file per vehicle and `index.json`, which lists them with a fingerprint of each file. A downloaded pack must match its fingerprint and then passes the same rules as any other pack. Maintainers add a report with `python tools/packs.py add "<share code>"`; a report that disagrees with the library is not merged.
 
-Signals that were only overheard on the network (not asked from a module) can be shared and kept in a pack, but Otto does not show them on the dashboard yet.
+### Overheard signals
+
+A pack can also list messages the vehicle sends by itself on its network (`frames`). Otto listens for one of them for a quarter of a second between its normal readings and sends nothing for it. Only steady things are followed this way: doors, tailgate, hood and lamps. A turn signal or a button would be caught at random, so those are not shown. A message that goes quiet is forgotten after three listens instead of being shown as it last was. This works on 11-bit 500k CAN vehicles whose OBD port carries network traffic; many newer vehicles keep it behind a gateway.
+
+On a vehicle with no pack, signals you mark as right in the Bus recorder are kept as your own pack on the tablet and used from the next connection.
 
 ## License
 

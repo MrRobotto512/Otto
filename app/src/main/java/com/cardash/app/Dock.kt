@@ -563,6 +563,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
             else if (s in Can.ACTIONS) androidx.compose.material3.TextButton({ Can.toggleUse(s) }) { Text(if (s in Can.used) "Not right after all" else "It follows the switch", fontSize = 14.sp) }
         }
         val mine = remember(Can.used, Can.findings, Prefs.car) { PackShare.mine() }
+        LaunchedEffect(Can.used, Can.findings, Prefs.car) { if (!Prefs.demo) PackShare.keep(ctx) }
         var sharing by remember { mutableStateOf(false) }
         if (mine != null) OutlinedButton({ sharing = true }, enabled = !capturing, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.padding(start = 8.dp)) { Text("Share ${PackLibrary.count(mine)} found", fontSize = 14.sp, maxLines = 1) }
         if (sharing && mine != null) ShareFoundDialog(mine) { sharing = false }

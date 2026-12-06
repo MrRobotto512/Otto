@@ -233,6 +233,62 @@ object PackRules {
 }
 
 /**
+ * Overheard signals: a pack's messages the vehicle sends by itself. Otto listens for one of them for a moment between
+ * its normal readings; nothing is ever sent for this. Only steady things are followed (a door, a lamp): a listen every
+ * few seconds would catch a turn signal or a button at random, and showing that would be showing a guess.
+ */
+object Listen {
+    private val STEADY_KEYS = setOf("door.driver", "door.passenger", "lamp.head", "lamp.high")
+    private val STEADY_LABELS = setOf("Rear left door", "Rear right door", "Tailgate", "Hood", "Parking lights", "Fog lights")
+    /** How many listens in a row may hear nothing before what a message last said is no longer shown. */
+    const val MISSES = 3
+    /** Set when the adapter did not come back from listening once: Otto stops listening until it is restarted. */
+    @Volatile var broken = false
+
+    fun steady(s: PackSignal) = s.confirmed && s.isBit && (s.key in STEADY_KEYS || (s.key.isEmpty() && s.label in STEADY_LABELS))
+
+    /** The messages worth listening for, each cut down to the signals that are followed. */
+    fun frames(pack: Pack?): List<PackFrame> = pack?.frames?.mapNotNull { f -> f.signals.filter(::steady).takeIf { it.isNotEmpty() }?.let { PackFrame(f.id, it) } } ?: emptyList()
+
+    /** One line as the adapter reports a message, "3B3 00 20 00 00 00 00 00 00": its number, then its bytes. Null for anything else. */
+    fun line(text: String): Pair<Int, IntArray>? {
+        val parts = text.trim().split(' ').filter { it.isNotEmpty() }
+        if (parts.size !in 2..9 || parts[0].length != 3) return null
+        val id = parts[0].toIntOrNull(16) ?: return null
+        val data = IntArray(parts.size - 1)
+        for (k in 1 until parts.size) data[k - 1] = parts[k].takeIf { it.length == 2 }?.toIntOrNull(16) ?: return null
+        return id to data
+    }
+
+    /** What is known from listening so far. */
+    class State {
+        private val bits = HashMap<Int, Map<String, Boolean>>()
+        private val missed = HashMap<Int, Int>()
+
+        /**
+         * Takes what one listen for [frame] heard. The newest whole message counts; one too short to hold every signal
+         * is not used. After [MISSES] listens with nothing usable the message's signals are forgotten, not left as they were.
+         */
+        fun heard(frame: PackFrame, lines: List<String>): Boolean {
+            val need = frame.signals.maxOf { it.byte } + 1
+            val data = lines.asReversed().firstNotNullOfOrNull { l -> line(l)?.takeIf { it.first == frame.id && it.second.size >= need }?.second }
+            if (data == null) {
+                val n = (missed[frame.id] ?: 0) + 1
+                missed[frame.id] = n
+                if (n >= MISSES) bits.remove(frame.id)
+                return false
+            }
+            missed[frame.id] = 0
+            bits[frame.id] = frame.signals.associate { s -> s.key.ifEmpty { s.label } to ((data[s.byte] and s.mask != 0) != s.onWhenClear) }
+            return true
+        }
+
+        /** Every signal currently known, by key or label. */
+        fun all(): Map<String, Boolean> = bits.toSortedMap().values.fold(emptyMap()) { a, b -> a + b }
+    }
+}
+
+/**
  * The packs Otto can use: the ones that come with the app, then any put in the tablet's own packs folder. Every one
  * goes through the same rules; a pack that does not pass is left out and named in [refused] with the reason.
  */

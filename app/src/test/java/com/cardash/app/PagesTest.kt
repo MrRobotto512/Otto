@@ -565,3 +565,65 @@ class PackShareTest {
         assertEquals("the library is for a different version of Otto", why { PackLibrary.entries("""{"index":2}""") })
     }
 }
+
+/** Overheard signals: what a moment of listening says about doors and lamps, and how it joins what the body computer said. */
+class ListenTest {
+    private val pack = PackRules.fromFindings("2016 Ford F-150", listOf(
+        Heard("Driver door", 0x3B3, 0, 5, 1), Heard("Hood", 0x3B3, 1, 0, 0), Heard("Left signal", 0x3B3, 2, 0, 1), Heard("Lock button", 0x3B3, 2, 1, 1),
+        Heard("Headlights", 0x1F9, 7, 7, 1), Heard("Brake pedal", 0x2A0, 0, 0, 1)), null)!!
+
+    @Test fun onlySteadyThingsAreListenedFor() {
+        val f = Listen.frames(pack)
+        // the message with only a brake pedal in it is not listened for at all; signals and buttons are dropped
+        assertEquals(listOf(0x1F9, 0x3B3), f.map { it.id })
+        assertEquals(listOf("Driver door", "Hood"), f[1].signals.map { it.label })
+        assertTrue(Listen.frames(null).isEmpty()); assertTrue(Listen.frames(Packs.byId("nissan-armada-2009")).isEmpty())
+        // a signal that is not marked confirmed is not followed
+        val un = PackRules.parse(PackRules.write(pack).replace("\"confirmed\":true", "\"confirmed\":false"))
+        assertTrue(Listen.frames(un).isEmpty())
+    }
+
+    @Test fun aLineIsAMessageOrNothing() {
+        assertEquals(0x3B3, Listen.line("3B3 00 20 00 00 00 00 00 00")!!.first)
+        assertEquals(listOf(0, 0x20), Listen.line(" 3B3 00 20 ")!!.second.toList())
+        for (bad in listOf("", "3B3", "SEARCHING...", "BUFFER FULL", "3B3 0 20", "3B3 00 2G", "18DAF110 00 20", "3B3 00 01 02 03 04 05 06 07 08", "?")) assertNull(bad, Listen.line(bad))
+    }
+
+    @Test fun whatWasHeardIsKeptThenForgotten() {
+        val f = Listen.frames(pack); val doors = f[1]; val lamps = f[0]
+        val s = Listen.State()
+        assertTrue(s.all().isEmpty())
+        // the newest whole message counts; other messages and a cut-off line are passed over
+        assertTrue(s.heard(doors, listOf("3B3 00 01 00 00 00 00 00 00", "1F9 FF FF FF FF FF FF FF FF", "3B3 20 01 00 00 00 00 00 00", "3B3 00")))
+        assertEquals(mapOf("door.driver" to true, "Hood" to false), s.all())
+        assertTrue(s.heard(lamps, listOf("1F9 00 00 00 00 00 00 00 80")))
+        assertEquals(mapOf("lamp.head" to true, "door.driver" to true, "Hood" to false), s.all())
+        // hood reads open when its bit is clear
+        assertTrue(s.heard(doors, listOf("3B3 00 00 00 00 00 00 00 00")))
+        assertEquals(true, s.all()["Hood"]); assertEquals(false, s.all()["door.driver"])
+        // silence: kept twice, then forgotten rather than shown as it was
+        assertFalse(s.heard(doors, emptyList())); assertFalse(s.heard(doors, listOf("NO DATA")))
+        assertEquals(3, s.all().size)
+        assertFalse(s.heard(doors, listOf("3B3 00")))
+        assertEquals(mapOf("lamp.head" to true), s.all())
+        // heard again: back
+        assertTrue(s.heard(doors, listOf("3B3 20 01")))
+        assertEquals(true, s.all()["door.driver"])
+    }
+
+    @Test fun overheardSignalsJoinWhatTheBodyComputerSaid() {
+        assertNull(Body.merge(null, emptyMap()))
+        // a vehicle that can only be listened to: just what was heard is known, nothing else is worded
+        val only = Body.merge(null, mapOf("door.driver" to true, "Hood" to true, "lamp.head" to false))!!
+        assertEquals(setOf("door.driver", "Hood", "lamp.head"), only.known)
+        assertEquals(listOf("Driver door", "Hood"), only.open); assertTrue(only.lit.isEmpty())
+        assertFalse(only.frontDoorsKnown); assertFalse(only.signalsKnown); assertNull(only.fan); assertNull(only.ac)
+        // with a body computer: its answer stands where both speak, and the rest is added
+        val armada = Body.decode(IntArray(45).also { it[4] = 0x20 }, Packs.byId("nissan-armada-2009"))!!
+        assertTrue(armada.driverDoorOpen)
+        val both = Body.merge(armada, mapOf("door.driver" to false, "Tailgate" to true, "Hood" to true))!!
+        assertTrue(both.driverDoorOpen); assertEquals(listOf("Driver door", "Hood"), both.open)
+        assertTrue("Hood" in both.known!!); assertTrue(both.frontDoorsKnown)
+        assertEquals(armada, Body.merge(armada, emptyMap()))
+    }
+}

@@ -47,6 +47,32 @@ object Body {
     val LIVE: String get() = module()?.pages?.firstOrNull()?.read ?: ""
 
     fun supported(car: Car) = module(car)?.pages?.isNotEmpty() == true
+    /** Whether anything about doors and lamps can be read on this vehicle: by asking the body computer or by listening. */
+    fun readable(car: Car) = supported(car) || Listen.frames(Packs.forCar(car)).isNotEmpty()
+
+    /** What the body computer answered, and what was overheard; [data] is the two put together. Set from the adapter thread. */
+    @Volatile var asked: BodyData? = null
+    @Volatile var heard: Map<String, Boolean> = emptyMap()
+    fun publish() { data = merge(asked, heard) }
+    fun reset() { asked = null; heard = emptyMap(); data = null }
+
+    /**
+     * Adds overheard signals to what the body computer said. Where both report the same thing the body computer's
+     * answer stands: it was asked a moment ago, the overheard one may be a few seconds old. With neither there is nothing.
+     */
+    fun merge(asked: BodyData?, heard: Map<String, Boolean>): BodyData? {
+        if (heard.isEmpty()) return asked
+        var d = asked ?: BodyData(driverDoorOpen = false, leftTurn = false, rightTurn = false, fanOn = false, acOn = false, lightV = 0f, known = emptySet())
+        val fresh = heard.filterKeys { k -> d.known != null && k !in d.known!! && k !in d.learned }
+        for ((k, v) in fresh) d = when (k) {
+            "door.driver" -> d.copy(driverDoorOpen = v)
+            "door.passenger" -> d.copy(passengerDoorOpen = v)
+            "lamp.head" -> d.copy(headlightsOn = v)
+            "lamp.high" -> d.copy(highBeamsOn = v)
+            else -> d.copy(learned = d.learned + (k to v))
+        }
+        return d.copy(known = d.known?.plus(fresh.keys))
+    }
 
     /** Pulls the reply bytes, starting at the service byte of a good answer, out of an ELM327 answer (single or multi-line). */
     fun payload(resp: String, answer: String = module()?.pages?.firstOrNull()?.answer ?: ""): IntArray? {

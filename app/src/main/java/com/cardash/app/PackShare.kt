@@ -54,6 +54,30 @@ object PackShare {
 
     fun folder(ctx: Context): File? = ctx.getExternalFilesDir("packs")
 
+    private fun heard() = Can.used.filter { it in Can.ACTIONS }.mapNotNull { label -> Can.findings[label]?.firstOrNull()?.let { Heard(label, it.id, it.byte, it.bit, it.active) } }
+
+    /**
+     * Keeps the owner's own marked signals as a pack of their own on this tablet, so they show on the dashboard
+     * without waiting for anyone. Only for a vehicle that has no other pack: one that came with Otto or from the
+     * library is never overwritten. The file goes when nothing is marked any more. Takes effect at the next connection.
+     */
+    fun keep(ctx: Context) {
+        val dir = folder(ctx) ?: return
+        val car = Cars.current
+        val mine = PackRules.fromFindings(car.packName, heard(), null)
+        val now = Packs.forCar(car)
+        val file = mine?.let { File(dir, own(it.id)) }
+        when {
+            // some other pack serves this vehicle
+            now != null && !(file != null && file.isFile && now.id == mine.id) -> return
+            mine == null -> { val gone = dir.listFiles { f -> f.name.startsWith("own-") && runCatching { PackRules.matches(PackRules.parse(f.readText()), car.packName) }.getOrDefault(false) }; if (gone.isNullOrEmpty()) return; gone.forEach { it.delete() } }
+            else -> { val text = PackRules.write(mine); if (file!!.isFile && runCatching { file.readText() }.getOrNull() == text) return; runCatching { dir.mkdirs(); file.writeText(text) } }
+        }
+        Packs.loadFolder(dir)
+    }
+
+    fun own(id: String) = "own-$id.json"
+
     /** Whether a name says exactly which vehicle it is, the way a VIN decodes. Without that no pack can be matched to it. */
     fun exact(name: String): Boolean = name.trim().split(' ').filter { it.isNotEmpty() }.let { it.size >= 3 && it[0].toIntOrNull() in 1996..2100 }
 }

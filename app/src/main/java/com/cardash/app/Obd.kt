@@ -265,7 +265,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); Body.data = null; Climate.read = null; Climate.rearDefrost = null; Climate.rearDial = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
+            data = VehicleData(); Body.reset(); Climate.read = null; Climate.rearDefrost = null; Climate.rearDial = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
             if (off && !asleep) { sleptAt = SystemClock.elapsedRealtime(); sleepLink(true) }
             if (asleep) continue
             delay(4000)
@@ -360,7 +360,7 @@ object Obd {
             var p = Body.payload(cmd(Body.LIVE, 1500))
             if (p == null) { cmd(Body.SESSION); p = Body.payload(cmd(Body.LIVE, 1500)) }
             val decoded = p?.let { Body.decode(it) }
-            Body.data = decoded
+            Body.asked = decoded; Body.publish()
             decoded != null
         }
         /**
@@ -453,6 +453,28 @@ object Obd {
                 Climate.liveBroken = true; Climate.read = null
                 throw IOException("Reconnecting: the adapter did not return from listening")
             }
+        }
+        /**
+         * Signals a vehicle pack says can be overheard (doors, lamps): listens for one message for a quarter of a
+         * second, the same way as the climate glance, then puts the adapter back. Listen-only: nothing is transmitted.
+         */
+        val listenFor = if (pn == '6') Listen.frames(Packs.forCar(Cars.current)) else emptyList()
+        val listened = Listen.State()
+        var listens = 0
+        fun packGlance() {
+            val f = listenFor[listens++ % listenFor.size]
+            try {
+                for (c in listOf("ATH1", "ATS1", "ATCAF0", "ATCF" + String.format("%03X", f.id), "ATCM7FF")) cmd(c)
+                listened.heard(f, monitor(260))
+            } finally {
+                for (c in listOf("ATCAF1", "ATH0", "ATS0", "ATCRA", "ATAR")) cmd(c)
+            }
+            // the engine must still answer afterwards; if it does not, the adapter did not come back: stop listening for good
+            if (parse(cmd("010C"), "410C") == null && parse(cmd("010C"), "410C") == null) {
+                Listen.broken = true; Body.heard = emptyMap(); Body.publish()
+                throw IOException("Reconnecting: the adapter did not return from listening")
+            }
+            Body.heard = listened.all(); Body.publish()
         }
         /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
         fun pollRearDial(): Boolean = module("744", "764") {
@@ -664,6 +686,7 @@ object Obd {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }
             if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.eager) 3 else 6) == 2) climateGlance(glances++ % 3 == 2)
+            if (listenFor.isNotEmpty() && !Listen.broken && cycle % 3 == 0) packGlance()
             if (rearFails < 5 && cycle % (if (Climate.eager) 4 else 16) == 3) { if (pollRearDial()) rearFails = 0 else rearFails++ }
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)
@@ -1005,7 +1028,7 @@ object Obd {
         }
         } finally {
             // leaving demo mode stops this loop from outside, so the tidying up has to happen here to be sure of running
-            data = VehicleData(); Body.data = null; dtcs = null; vehicleName = null; Health.alert = null
+            data = VehicleData(); Body.reset(); dtcs = null; vehicleName = null; Health.alert = null
             hist.values.forEach { it.clear() }
             tripKm = keptKm; tripFuelL = keptFuel; tripStart = keptStart
             Trans.demoEnded()

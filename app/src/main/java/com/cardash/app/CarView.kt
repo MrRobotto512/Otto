@@ -97,7 +97,7 @@ private fun CarOverview(onClose: () -> Unit) {
                     ).joinToString(" · ").ifEmpty { "Nothing open or lit that this vehicle's pack reads" },
                 ) else StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
-                    if (Body.supported(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
+                    if (Body.readable(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
                 )
                 ClimateCard(
                     car,
