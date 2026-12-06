@@ -92,13 +92,13 @@ private val ARMADA = Art(
 )
 
 private val QX56 = Art(
-    R.drawable.car_qx56_lines, R.drawable.car_qx56_fill, 1500f / 598f,
-    headlamp = Offset(0.080f, 0.49f), taillamp = Offset(0.935f, 0.43f),
-    frontDoor = floatArrayOf(0.300f, 0.35f, 0.517f, 0.75f), rearDoor = floatArrayOf(0.517f, 0.35f, 0.722f, 0.75f),
-    hood = Offset(0.045f, 0.375f) to Offset(0.255f, 0.31f), tailgate = Offset(0.895f, 0.11f) to Offset(0.962f, 0.42f),
-    topLines = R.drawable.car_qx56_top_lines, topFill = R.drawable.car_qx56_top_fill, topRatio = 1500f / 716f,
-    topDoors = floatArrayOf(0.313f, 0.523f, 0.710f), topSides = floatArrayOf(0.100f, 0.905f),
-    topHood = floatArrayOf(0.047f, 0.20f, 0.233f, 0.80f), topRear = 0.955f, topLampFront = 0.060f, topLampRear = 0.955f,
+    R.drawable.car_qx56_lines, R.drawable.car_qx56_fill, 1500f / 622f,
+    headlamp = Offset(0.083f, 0.506f), taillamp = Offset(0.930f, 0.431f),
+    frontDoor = floatArrayOf(0.310f, 0.346f, 0.530f, 0.759f), rearDoor = floatArrayOf(0.530f, 0.346f, 0.727f, 0.759f),
+    hood = Offset(0.040f, 0.410f) to Offset(0.267f, 0.314f), tailgate = Offset(0.893f, 0.072f) to Offset(0.970f, 0.418f),
+    topLines = R.drawable.car_qx56_top_lines, topFill = R.drawable.car_qx56_top_fill, topRatio = 1500f / 781f,
+    topDoors = floatArrayOf(0.307f, 0.530f, 0.727f), topSides = floatArrayOf(0.075f, 0.943f),
+    topHood = floatArrayOf(0.040f, 0.19f, 0.240f, 0.81f), topRear = 0.960f, topLampFront = 0.045f, topLampRear = 0.962f,
 )
 
 // Generic drawings for vehicles without a picture of their own: no make, no badges. Made with tools/lineart.ps1.
