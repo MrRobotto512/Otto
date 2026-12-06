@@ -32,12 +32,31 @@ object DemoDrive {
         return doubleArrayOf(la, lo, (Math.toDegrees(atan2(dx, dy)) + 360) % 360)
     }
 
+    /**
+     * Test builds only, for pictures of the app: with demo mode on and no route, the made-up position is a public
+     * landmark (the Space Needle in Seattle) instead of wherever the tablet really is.
+     */
+    var showcase = false
+    private const val SHOW_LAT = 47.6205
+    private const val SHOW_LON = -122.3493
+
     private var m = 0.0
     private var forRoute: Route? = null
 
     /** Called once a second. */
     fun tick() {
         val r = Nav.route
+        if (Prefs.demo && showcase && (r == null || r.lat.size < 2)) {
+            forRoute = null
+            val l = Location(LocationManager.GPS_PROVIDER).apply {
+                latitude = SHOW_LAT; longitude = SHOW_LON; bearing = 0f; speed = 0f; accuracy = 3f
+                time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+            }
+            Gps.simulate(l)
+            // the weather and the street name follow the made-up place too, so nothing of the real one is left on screen
+            Weather.maybeRefresh(l); SpeedLimit.maybeUpdate(l)
+            return
+        }
         if (!Prefs.demo || r == null || r.lat.size < 2) { forRoute = null; Gps.endSimulation(); return }
         // a new route (or a refreshed one, which starts where the made-up truck is) is driven from its start
         if (r !== forRoute) { forRoute = r; m = 0.0 } else m += SPEED

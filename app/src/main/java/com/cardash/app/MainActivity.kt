@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
         Otto.init(this)
         Otto.requestMic = { permissions.launch(arrayOf(Manifest.permission.RECORD_AUDIO)) }
         Otto.requestPermission = { permissions.launch(arrayOf(it)) }
+        if (BuildConfig.DEBUG) intent?.getStringExtra("showcase")?.let { DemoDrive.showcase = it == "1"; Prefs.demo = it == "1"; Prefs.save() }
         intent?.getStringExtra("otto")?.let { Otto.handle(it) }
         Apps.load(this)
         Obd.ensureStarted(this)
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
     /** Lets other apps or automation hand Otto a typed request: am start ... --es otto "take me home". */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (BuildConfig.DEBUG) intent.getStringExtra("showcase")?.let { DemoDrive.showcase = it == "1"; Prefs.demo = it == "1"; Prefs.save() }
         intent.getStringExtra("otto")?.let { Otto.handle(it) }
     }
 
@@ -168,7 +170,7 @@ private fun Root() {
             MomentLayer(Modifier.align(androidx.compose.ui.Alignment.Center))
             ResumeOffer(Modifier.align(androidx.compose.ui.Alignment.Center))
             // a demo drive says so for as long as it lasts: the position on the map is made up
-            if (Gps.simulated) androidx.compose.material3.Text(
+            if (Gps.simulated && !DemoDrive.showcase) androidx.compose.material3.Text(
                 "DEMO DRIVE  ·  made-up position", color = androidx.compose.ui.graphics.Color.White, fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 104.dp)
                     .background(androidx.compose.ui.graphics.Color(0xE6B25E00), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 6.dp),
