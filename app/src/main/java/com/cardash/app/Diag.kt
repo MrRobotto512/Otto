@@ -155,7 +155,11 @@ object Diag {
     fun startScan() { if (Obd.live && !scanning) { scanning = true; scanStep = "Starting"; Obd.requestScan() } }
 
     fun finishScan(r: ScanResult?) {
-        if (r != null) scan = r
+        if (r != null) {
+            scan = r
+            // kept for the vehicle it was run on, in words, so the phone can show it when the truck is elsewhere
+            if (!Prefs.demo) { kept = kept + (Prefs.car to KeptScan(r.at, r.milOn, r.faults.map(::codeInWords))); save() }
+        }
         scanning = false; scanStep = ""; mode06Busy = false
     }
 
@@ -613,10 +617,16 @@ object Diag {
 
     // ---------------------------------------------------------------- storage
 
+    /** The last full scan of each vehicle, as it was worded when it ran. */
+    class KeptScan(val at: Long, val milOn: Boolean, val codes: List<com.cardash.link.SnapCode>)
+    @Volatile var kept: Map<String, KeptScan> = emptyMap()
+        private set
+
     private fun save() {
         val f = file ?: return
         runCatching {
             val o = JSONObject()
+            o.put("scans", JSONObject().apply { kept.forEach { (car, k) -> put(car, JSONObject().put("at", k.at).put("milOn", k.milOn).put("codes", com.cardash.link.SnapMsg.codesJson(k.codes))) } })
             repair?.let { o.put("repair", JSONObject().put("codes", JSONArray(it.codes)).put("at", it.at)) }
             o.put("snapshots", JSONArray().apply {
                 snapshots.forEach { s ->
@@ -633,6 +643,7 @@ object Diag {
         val f = file?.takeIf { it.exists() } ?: return
         val o = JSONObject(f.readText())
         o.optJSONObject("repair")?.let { r -> val c = r.getJSONArray("codes"); repair = Repair((0 until c.length()).map { c.getString(it) }, r.getLong("at")) }
+        o.optJSONObject("scans")?.let { s -> kept = s.keys().asSequence().mapNotNull { car -> s.optJSONObject(car)?.takeIf { it.optLong("at") > 0 }?.let { car to KeptScan(it.optLong("at"), it.optBoolean("milOn"), com.cardash.link.SnapMsg.readCodes(it.optJSONArray("codes"))) } }.toMap() }
         val a = o.optJSONArray("snapshots") ?: return
         snapshots = (0 until a.length()).map { i ->
             val s = a.getJSONObject(i); val ser = s.getJSONObject("series")

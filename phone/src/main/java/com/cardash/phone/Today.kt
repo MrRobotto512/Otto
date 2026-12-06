@@ -94,6 +94,8 @@ internal fun TodayTab() {
         }
     }
 
+    if (s.faultsAt > 0 || (s.codes ?: 0) > 0) OpenRow("Trouble codes explained", SnapRules.codesLine(s)) { Nav.codes = true }
+
     val week = SnapRules.total(s.drives, now - SnapRules.WEEK_MS, now + 1)
     val before = SnapRules.total(s.drives, now - 2 * SnapRules.WEEK_MS, now - SnapRules.WEEK_MS)
     Label("Last 7 days")

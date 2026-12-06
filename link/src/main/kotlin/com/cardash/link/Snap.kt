@@ -19,6 +19,15 @@ class SnapService(val key: String, val name: String, val used: Float?, val text:
 /** A job or repair the owner logged as done. */
 class SnapLog(val key: String, val name: String, val at: Long)
 
+/** A likely cause of a trouble code and the check that confirms or rules it out. */
+class SnapCause(val what: String, val check: String)
+
+/**
+ * One trouble code from the tablet's last full scan, already put into words there: which module holds it, whether it
+ * is current or stored, what it means, and the likely causes with the commonest first.
+ */
+class SnapCode(val code: String, val module: String, val state: String, val meaning: String, val causes: List<SnapCause>)
+
 /** One recorded drive. Fuel is estimated from air flow. */
 class SnapDrive(val start: Long, val km: Double, val fuelL: Double, val runS: Int, val idleS: Int)
 
@@ -46,6 +55,8 @@ class Snap(
     val log: List<SnapLog> = emptyList(),
     /** What a gallon of the fuel this vehicle runs on costs, as set on the tablet; null when no price is set. */
     val price: Float? = null,
+    /** The codes found by the last full scan and when it ran (0 = never scanned), and whether the check-engine light was commanded on then. */
+    val faults: List<SnapCode> = emptyList(), val faultsAt: Long = 0, val milOn: Boolean = false,
 )
 
 /** Every vehicle the tablet holds something about, and which one it is in now. */
@@ -97,8 +108,31 @@ object SnapMsg {
         put("drives", JSONArray().apply { s.drives.takeLast(MAX_DRIVES).forEach { put(driveJson(it)) } })
         put("fills", JSONArray().apply { s.fills.takeLast(MAX_FILLS).forEach { put(fillJson(it)) } })
         if (s.price != null) put("price", s.price.toDouble())
+        if (s.faultsAt > 0) { put("faultsAt", s.faultsAt); put("milOn", s.milOn); put("faults", codesJson(s.faults)) }
         put("log", JSONArray().apply { s.log.takeLast(MAX_LOG).forEach { put(JSONObject().put("key", it.key).put("name", it.name).put("at", it.at)) } })
     }.toString()
+
+    const val MAX_FAULTS = 30
+    const val MAX_CAUSES = 6
+    private val CODE = Regex("[PCBU][0-9A-F]{4}")
+
+    fun codesJson(list: List<SnapCode>): JSONArray = JSONArray().apply {
+        list.take(MAX_FAULTS).forEach { c ->
+            put(JSONObject().put("code", c.code).put("module", c.module).put("state", c.state).put("meaning", c.meaning)
+                .put("causes", JSONArray().apply { c.causes.take(MAX_CAUSES).forEach { put(JSONObject().put("what", it.what).put("check", it.check)) } }))
+        }
+    }
+
+    /** A code that is not shaped like one is dropped; a code with no meaning or causes still stands, since the code itself is the fact. */
+    fun readCodes(a: JSONArray?): List<SnapCode> {
+        a ?: return emptyList()
+        return (0 until minOf(a.length(), MAX_FAULTS)).mapNotNull { i ->
+            val j = a.optJSONObject(i) ?: return@mapNotNull null
+            val code = j.optString("code").uppercase().takeIf { CODE.matches(it) } ?: return@mapNotNull null
+            val causes = j.optJSONArray("causes")?.let { c -> (0 until minOf(c.length(), MAX_CAUSES)).mapNotNull { k -> c.optJSONObject(k)?.let { x -> clean(x.optString("what"), 120).takeIf { it.isNotEmpty() }?.let { SnapCause(it, clean(x.optString("check"), 300)) } } } } ?: emptyList()
+            SnapCode(code, clean(j.optString("module"), 40), clean(j.optString("state"), 20), clean(j.optString("meaning"), 200), causes)
+        }
+    }
 
     private fun num(j: JSONObject, k: String, range: ClosedFloatingPointRange<Double>): Double? = if (!j.has(k)) null else j.optDouble(k).takeIf { !it.isNaN() && it in range }
     private fun time(j: JSONObject, k: String): Long? = j.optLong(k, -1).takeIf { it > 0 }
@@ -143,6 +177,7 @@ object SnapMsg {
             list("fills", MAX_FILLS, ::fill).sortedBy { it.at },
             list("log", MAX_LOG) { j -> val at = time(j, "at"); val n = clean(j.optString("name"), 60); val k = j.optString("key"); if (at == null || n.isEmpty() || !okId(k)) null else SnapLog(k, n, at) }.sortedBy { it.at },
             num(o, "price", 0.5..15.0)?.toFloat(),
+            if (time(o, "faultsAt") != null) readCodes(o.optJSONArray("faults")) else emptyList(), time(o, "faultsAt") ?: 0, time(o, "faultsAt") != null && o.optBoolean("milOn"),
         )
     }
 }
@@ -239,6 +274,32 @@ object SnapRules {
     fun duration(sec: Long): String {
         val min = ((sec + 30) / 60)
         return if (min < 60) "$min min" else "${min / 60} h ${min % 60} min"
+    }
+
+    /**
+     * The line above the list of codes. The count from the last drive and the list from the last scan are two
+     * readings taken at different times; when they disagree the line says so instead of picking one.
+     */
+    fun codesLine(s: Snap): String {
+        val n = s.faults.size
+        return when {
+            s.faultsAt == 0L && s.codes == null -> "Otto has not read this vehicle for codes yet"
+            s.faultsAt == 0L -> if (s.codes == 0) "No codes on the last drive" else "${s.codes} stored, not yet scanned"
+            n == 0 -> "No codes at the last scan"
+            else -> if (n == 1) "One code at the last scan" else "$n codes at the last scan"
+        }
+    }
+
+    /** Null when the count from the last drive and the scan agree or cannot be compared; otherwise what changed since the scan. */
+    fun codesChanged(s: Snap): String? {
+        val now = s.codes ?: return null
+        if (s.faultsAt == 0L || s.codesAt <= s.faultsAt) return null
+        val engine = s.faults.count { it.module == "Engine" }
+        return when {
+            now == 0 && engine > 0 -> "On a drive since that scan the engine computer reported no codes. They may have been cleared or have cleared themselves. Scan again on the tablet to be sure."
+            now > engine -> "On a drive since that scan the engine computer reported $now. Something new may be stored. Scan again on the tablet to see what."
+            else -> null
+        }
     }
 
     /** The worst level among the notes, or -1 when there are none. */

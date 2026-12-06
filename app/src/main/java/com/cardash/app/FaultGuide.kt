@@ -124,6 +124,10 @@ fun bankSide(bank: Int): String = if (bank == 1) Cars.current.bank1Side else Car
 /** "bank 1" becomes "passenger-side bank 1", so nobody has to remember which is which. */
 private fun withSides(text: String) = text.replace(Regex("[Bb]ank ([12])")) { m -> "${bankSide(m.groupValues[1].toInt()).replace(' ', '-')} bank ${m.groupValues[1]}" }
 
+/** A code as the phone shows it: its meaning and the likely causes with their checks, worded for the vehicle it was read on. */
+fun codeInWords(f: Fault): com.cardash.link.SnapCode =
+    com.cardash.link.SnapCode(f.code, f.module, f.state, faultMeaning(f), guideFor(f.code).causes.map { com.cardash.link.SnapCause(it.what, it.check) })
+
 /** Meaning of a code from any module. */
 fun faultMeaning(f: Fault): String = withSides(rawMeaning(f))
 

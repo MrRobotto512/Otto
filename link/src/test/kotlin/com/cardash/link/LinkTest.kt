@@ -304,3 +304,38 @@ class ParkExtrasTest {
         org.junit.Assert.assertNull(ParkRules.warnAt(until, until - 10 * min)); org.junit.Assert.assertNull(ParkRules.warnAt(now + 5 * min, now))
     }
 }
+
+class CodesTest {
+    private fun snap(codes: Int?, codesAt: Long, faults: List<SnapCode>, faultsAt: Long, mil: Boolean = false) =
+        Snap("armada", "Truck", true, null, 0, null, null, 0, codes, codesAt, 0.0, 0f, emptyList(), emptyList(), emptyList(), emptyList(), faults = faults, faultsAt = faultsAt, milOn = mil)
+    private val lean = SnapCode("P0171", "Engine", "Stored", "Fuel mixture too lean (driver-side bank 1)", listOf(SnapCause("Vacuum leak", "Smoke-test the intake."), SnapCause("Low fuel delivery", "Fuel pressure.")))
+    private val net = SnapCode("U1000", "Body control", "Past", "Network code set by Body control", emptyList())
+
+    @Test fun `codes cross with their meaning and causes, and anything not shaped like a code is dropped`() {
+        val back = SnapMsg.read(org.json.JSONObject(SnapMsg.write(snap(1, 50, listOf(lean, net), 100, mil = true))))!!
+        org.junit.Assert.assertEquals(listOf("P0171", "U1000"), back.faults.map { it.code })
+        org.junit.Assert.assertEquals("Smoke-test the intake.", back.faults[0].causes[0].check); org.junit.Assert.assertTrue(back.faults[1].causes.isEmpty())
+        org.junit.Assert.assertEquals(100L, back.faultsAt); org.junit.Assert.assertTrue(back.milOn)
+        // never scanned: no list, no light, whatever the message claims
+        val none = SnapMsg.read(org.json.JSONObject("""{"t":"snap","id":"a","car":"T","milOn":true,"faults":[{"code":"P0171"}]}"""))!!
+        org.junit.Assert.assertTrue(none.faults.isEmpty()); org.junit.Assert.assertFalse(none.milOn); org.junit.Assert.assertEquals(0L, none.faultsAt)
+        val odd = SnapMsg.readCodes(org.json.JSONArray("""[{"code":"hello"},{"code":"p0420","causes":[{"what":"","check":"x"},{"what":"Converter","check":"c"}]},{"code":"P04201"},7]"""))
+        org.junit.Assert.assertEquals(listOf("P0420"), odd.map { it.code }); org.junit.Assert.assertEquals(listOf("Converter"), odd[0].causes.map { it.what })
+        org.junit.Assert.assertEquals(SnapMsg.MAX_FAULTS, SnapMsg.readCodes(SnapMsg.codesJson(List(50) { lean })).size)
+    }
+
+    @Test fun `the codes line says only what was read, and says when the drive and the scan disagree`() {
+        org.junit.Assert.assertEquals("Otto has not read this vehicle for codes yet", SnapRules.codesLine(snap(null, 0, emptyList(), 0)))
+        org.junit.Assert.assertEquals("No codes on the last drive", SnapRules.codesLine(snap(0, 50, emptyList(), 0)))
+        org.junit.Assert.assertEquals("2 stored, not yet scanned", SnapRules.codesLine(snap(2, 50, emptyList(), 0)))
+        org.junit.Assert.assertEquals("No codes at the last scan", SnapRules.codesLine(snap(0, 50, emptyList(), 100)))
+        org.junit.Assert.assertEquals("One code at the last scan", SnapRules.codesLine(snap(1, 50, listOf(lean), 100)))
+        org.junit.Assert.assertEquals("2 codes at the last scan", SnapRules.codesLine(snap(1, 50, listOf(lean, net), 100)))
+        // the drive was before the scan, or agrees with it: nothing to add
+        org.junit.Assert.assertNull(SnapRules.codesChanged(snap(0, 50, listOf(lean), 100)))
+        org.junit.Assert.assertNull(SnapRules.codesChanged(snap(1, 200, listOf(lean, net), 100)))
+        org.junit.Assert.assertNull(SnapRules.codesChanged(snap(null, 0, listOf(lean), 100)))
+        org.junit.Assert.assertTrue(SnapRules.codesChanged(snap(0, 200, listOf(lean), 100))!!.startsWith("On a drive since that scan the engine computer reported no codes"))
+        org.junit.Assert.assertTrue(SnapRules.codesChanged(snap(3, 200, listOf(lean, net), 100))!!.contains("reported 3"))
+    }
+}

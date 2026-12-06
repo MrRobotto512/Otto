@@ -401,6 +401,7 @@ object PhoneSnap {
             Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
             // the price of the grade this vehicle runs on, when one is set
             (if (Fuel.premiumFor(car.premium, car.id in Prefs.otherGrade)) Prefs.gasPremium else Prefs.gasPrice).takeIf { it > 0f },
+            Diag.kept[car.id]?.codes ?: emptyList(), Diag.kept[car.id]?.at ?: 0, Diag.kept[car.id]?.milOn == true,
         )
     }
 

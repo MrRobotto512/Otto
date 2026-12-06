@@ -627,3 +627,17 @@ class ListenTest {
         assertEquals(armada, Body.merge(armada, emptyMap()))
     }
 }
+
+class CodeWordsTest {
+    @Test fun aCodeIsPutIntoWordsWithItsCauses() {
+        val lean = codeInWords(Fault("P0171", "Engine", "Stored"))
+        assertEquals("P0171", lean.code); assertEquals("Engine", lean.module); assertEquals("Stored", lean.state)
+        assertTrue(lean.meaning.isNotEmpty()); assertEquals("Vacuum leak (unmetered air)", lean.causes[0].what); assertTrue(lean.causes[0].check.startsWith("Smoke-test"))
+        // a code Otto has no checklist for still crosses, with its meaning and no causes made up
+        val body = codeInWords(Fault("B2190", "Body control", "Past"))
+        assertTrue(body.causes.isEmpty()); assertTrue(body.meaning.isNotEmpty())
+        // and it survives the trip to the phone
+        val back = com.cardash.link.SnapMsg.readCodes(com.cardash.link.SnapMsg.codesJson(listOf(lean, body)))
+        assertEquals(listOf("P0171", "B2190"), back.map { it.code }); assertEquals(lean.causes.size.coerceAtMost(com.cardash.link.SnapMsg.MAX_CAUSES), back[0].causes.size)
+    }
+}
