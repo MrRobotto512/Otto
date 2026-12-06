@@ -134,7 +134,9 @@ fun ClimateOverlay(onClose: () -> Unit) {
     // demo mode steps through every air direction so each can be seen; otherwise only what the vehicle reported
     val step by produceState(0, demo) { while (demo) { delay(4000); value++ } }
     val mode = if (demo) ClimateRules.demoMode(step) else c?.mode
-    val outside = facts[4].value?.let { "Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "" }
+    // outside, then the cabin and sunlight the climate module measures on a vehicle where it is read for them
+    val outside = (listOfNotNull(facts[4].value?.let { "Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "" }) +
+        facts.drop(5).mapNotNull { f -> f.value?.let { "${f.label} $it" } }).joinToString("  ·  ").ifEmpty { null }
     val rear = if (car.rearClimate) "Rear" + (Climate.rearNote(car.id)?.let { " · $it" } ?: "") + (c?.rearC?.let { "  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "") else null
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
         if (car.id == "armada") Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {

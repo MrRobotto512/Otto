@@ -255,6 +255,7 @@ object Obd {
                 // A restart closes the socket under a blocked connect, which lands here as an I/O error. That loop is
                 // already cancelled and must not write its failure over the state of the one that replaced it.
                 coroutineContext.ensureActive()
+                android.util.Log.w("Obd", "link ended: ${e.message}")
                 status = ObdStatus.ERROR
                 statusText = e.message?.takeIf { it.length < 28 } ?: "Adapter not found"
                 if (reached) misses = 0
@@ -498,11 +499,9 @@ object Obd {
         var readAt = 0
         var readEmpty = 0
         val readOpened = HashSet<String>()
-        fun pollReadings() {
-            val m = readJobs[readAt % readJobs.size].module
+        fun readSome(m: PackModule, took: () -> Unit) {
             var got = 0
-            module(m.request, m.reply) {
-                if (readOpened.add(m.request)) m.session?.let { cmd(it) }
+            run {
                 var n = 0
                 while (n < 8 && readJobs[readAt % readJobs.size].module === m) {
                     val j = readJobs[readAt % readJobs.size]
@@ -514,11 +513,30 @@ object Obd {
                         if (got == 0) while (readAt % readJobs.size != 0 && readJobs[readAt % readJobs.size].module === m) readAt++
                         break
                     }
-                    got++
+                    got++; took()
                     Readings.took(Readings.decode(j, p))
                 }
             }
-            if (got > 0) readEmpty = 0 else if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"
+        }
+        val readSilent = HashMap<String, Int>()
+        fun pollReadings() {
+            // a module that stayed silent three rounds running is left alone until the next connection
+            var skip = 0
+            while (skip++ < readJobs.size && (readSilent[readJobs[readAt % readJobs.size].module.request] ?: 0) >= 3) readAt++
+            val m = readJobs[readAt % readJobs.size].module
+            if ((readSilent[m.request] ?: 0) >= 3) { if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"; return }
+            var got = 0
+            module(m.request, m.reply) {
+                // a module the pack says must be put back to normal (the QX56 engine computer stops answering the
+                // everyday speed and rpm requests while its session is open) gets the session each visit and is
+                // returned to normal before leaving; the others keep theirs
+                if (m.leave != null || readOpened.add(m.request)) m.session?.let { cmd(it) }
+                try { readSome(m) { got++ } } finally { m.leave?.let { cmd(it) } }
+            }
+            if (got > 0) { readEmpty = 0; readSilent.remove(m.request) } else {
+                readSilent[m.request] = (readSilent[m.request] ?: 0) + 1
+                if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"
+            }
         }
         /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
         fun pollRearDial(): Boolean = module("744", "764") {

@@ -52,7 +52,7 @@ class PackPage(val read: String, val minBytes: Int, val signals: List<PackSignal
     val answer: String = String.format("%02X", read.substring(0, 2).toInt(16) + 0x40) + read.substring(2)
 }
 
-class PackModule(val name: String, val request: String, val reply: String, val session: String?, val pages: List<PackPage>)
+class PackModule(val name: String, val request: String, val reply: String, val session: String?, val pages: List<PackPage>, val leave: String? = null)
 
 class PackMatch(val make: String, val model: String, val from: Int, val to: Int)
 
@@ -70,6 +70,7 @@ object PackRules {
     private val ADDRESS = Regex("7[0-9A-F]{2}")
     /** The one way of opening a module that has been used on a real vehicle. It changes nothing in the vehicle. */
     private val SESSIONS = setOf("10C0")
+    private const val LEAVE = "1081"
     private val FRAME = Regex("[0-7][0-9A-F]{2}")
 
     /**
@@ -97,6 +98,9 @@ object PackRules {
             if (!ADDRESS.matches(req) || !ADDRESS.matches(rep)) throw PackException("$mName: not a module address")
             val session = m.optString("session").uppercase().takeIf { it.isNotEmpty() }
             if (session != null && session !in SESSIONS) throw PackException("$mName: opens the module in a way Otto does not allow")
+            // the request that puts a module back to normal after the session, as the scan tool sends it
+            val leave = m.optString("leave").uppercase().takeIf { it.isNotEmpty() }
+            if (leave != null && (leave != LEAVE || session == null)) throw PackException("$mName: closes the module in a way Otto does not allow")
             val pages = arr(m, "pages").map { p ->
                 val read = p.optString("read").uppercase()
                 if (!readOnly(read)) throw PackException("$mName: \"$read\" is not a read request")
@@ -108,7 +112,7 @@ object PackRules {
                 PackPage(read, min, signals)
             }
             if (pages.isEmpty()) throw PackException("$mName: nothing to read")
-            PackModule(mName, req, rep, session, pages)
+            PackModule(mName, req, rep, session, pages, leave)
         }
         if (modules.map { it.name }.toSet().size != modules.size) throw PackException("two modules share a name")
         val frames = arr(o, "frames").map { f ->
@@ -149,7 +153,7 @@ object PackRules {
         o.put("match", JSONArray(pack.match.map { JSONObject().put("make", it.make).put("model", it.model).put("from", it.from).put("to", it.to) }))
         if (pack.modules.isNotEmpty()) o.put("modules", JSONArray(pack.modules.map { m ->
             JSONObject().apply {
-                put("name", m.name); put("request", m.request); put("reply", m.reply); m.session?.let { put("session", it) }
+                put("name", m.name); put("request", m.request); put("reply", m.reply); m.session?.let { put("session", it) }; m.leave?.let { put("leave", it) }
                 put("pages", JSONArray(m.pages.map { p -> JSONObject().put("read", p.read).put("minBytes", p.minBytes).put("signals", JSONArray(p.signals.map(::sig))) }))
             }
         }))
@@ -181,7 +185,7 @@ object PackRules {
             val page = m?.pages?.firstOrNull()
             if (m != null && page != null) {
                 val fresh = list.filter { h -> h.byte in 2..4094 && (page.minBytes == 0 || h.byte < page.minBytes) && page.signals.none { it.isBit && it.byte == h.byte && it.mask == 1 shl h.bit } }
-                if (fresh.isNotEmpty()) modules += PackModule(m.name, m.request, m.reply, m.session, listOf(PackPage(page.read, page.minBytes, fresh.map(::sig))))
+                if (fresh.isNotEmpty()) modules += PackModule(m.name, m.request, m.reply, m.session, listOf(PackPage(page.read, page.minBytes, fresh.map(::sig))), m.leave)
             } else if (src in 0 until 0x700) {
                 val fresh = list.filter { it.byte in 0..7 }
                 if (fresh.isNotEmpty()) frames += PackFrame(src, fresh.map(::sig))

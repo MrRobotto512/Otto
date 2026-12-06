@@ -95,6 +95,7 @@ fun MomentLayer(modifier: Modifier) {
             val running = Obd.live && (Obd.data.rpm ?: 0f) > 400f
             if (running) demoDrive = Prefs.demo
             val t = k.step(running, Obd.tripKm, Obd.tripFuelL) ?: continue
+            if (t.km < 0.05) continue // the engine ran but the truck never moved: not a trip
             val cost = if (Fuel.price() > 0f) " · about ${Fuel.money(t.fuelL / 3.78541 * Fuel.price())} of gas" else if (t.fuelL > 0.05) String.format(java.util.Locale.US, " · about %.1f gal", t.fuelL / 3.78541) else ""
             Moments.note = Moment(if (demoDrive || Prefs.demo) "Demo trip complete" else "Trip complete", "${Fmt.tripDist(t.km)} · ${Fmt.duration(t.seconds.toDouble())}$cost", Good, holdMs = 12000)
         }

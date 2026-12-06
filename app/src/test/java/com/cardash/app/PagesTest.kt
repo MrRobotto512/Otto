@@ -663,6 +663,13 @@ class CodeWordsTest {
     private fun hex(h: String) = IntArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16) }
 
     // Answers the 2012 QX56 gave on 2026-12-06, and what the scan tool showed for them at the same moment.
+    @Test fun `only the QX56 engine computer is put back to normal, and only the scan tool's way`() {
+        val pack = Packs.byId("infiniti-qx56-2012")!!
+        assertEquals(listOf("Engine"), pack.modules.filter { it.leave != null }.map { it.name })
+        assertEquals("1081", pack.modules.first { it.name == "Engine" }.leave)
+        assertEquals("1081", PackRules.parse(PackRules.write(pack)).modules.first { it.name == "Engine" }.leave)
+        assertThrows(PackException::class.java) { PackRules.parse(PackRules.write(pack).replace("\"1081\"", "\"1085\"")) }
+    }
     @Test fun `the QX56 pack reads the truck's own answers as the scan tool showed them`() {
         val pack = Packs.byId("infiniti-qx56-2012")!!
         assertTrue(PackRules.matches(pack, "2012 Infiniti QX56")); assertFalse(PackRules.matches(pack, "2019 Infiniti QX80"))

@@ -1,5 +1,7 @@
 package com.cardash.app
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Canvas
@@ -85,11 +87,14 @@ fun FaultFinder(onClose: () -> Unit) {
                         Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
                     }
                     Tab("Tests", "Battery, alternator and more, no code needed", Icons.Filled.BatteryChargingFull, tests) { fault = null; snap = null; m06 = false; tests = true }
+                    // the list scrolls rather than squeezing: with a pager and captured events below, a share of the
+                    // leftover height came to nothing and the codes vanished
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     Label("CODES (${faults.size})")
                     val per = if (Diag.snapshots.isEmpty()) 3 else 2
                     val pages = (faults.size + per - 1) / per
                     val pg = page.coerceIn(0, (pages - 1).coerceAtLeast(0))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (faults.isEmpty()) Text(if (scan == null) "Run a scan to list codes from the engine and the other modules." else "No codes in any module that answered.", fontSize = 14.sp, color = Dim, lineHeight = 19.sp)
                         faults.drop(pg * per).take(per).forEach { f ->
                             Column(
@@ -113,6 +118,7 @@ fun FaultFinder(onClose: () -> Unit) {
                         Diag.snapshots.take(2).forEach { s ->
                             Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false; tests = false }
                         }
+                    }
                     }
                 }
                 // ---- evidence

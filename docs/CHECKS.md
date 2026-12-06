@@ -394,6 +394,12 @@ yet. The modules are asked only while the list is open (the QX56's climate modul
 read every few seconds so the Climate page can show outside, cabin and sunlight). Every request is a read (service 21
 or 22) after the same diagnostic session the scan tool opens (10 C0). Nothing is written.
 
+The QX56 engine computer is the one module that is also put back to normal afterwards (10 81, as the scan tool does
+when it leaves the engine), each time Otto has read a batch from it. Seen on the truck 2026-12-06: with the list open
+the adapter link dropped about every 30 seconds, which fits the engine computer not answering the everyday speed and
+rpm requests while that session is open. A module that stays silent three rounds running (the pedal actuator did) is
+not asked again until the next connection.
+
 A value in the QX56 pack counts as confirmed in one of two ways, both against the scan tool's own display of
 2026-12-06: its value changed during the recording and the bytes followed it; or it sits in an unbroken run of
 neighbouring values that each matched to the last digit shown. Values matched at a single point with nothing beside
