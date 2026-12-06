@@ -894,6 +894,8 @@ object Nav {
         Prefs.setTrip(null) // arrived or ended by the driver: nothing to resume
         tripTolls = null
         thenStep = null; lanes = emptyList(); ahead = emptyList(); aheadFromM = -1.0; aheadRoute = null
+        // on a trip sent from a phone, the next stop is now put to the driver
+        PhoneLink.legEnded()
     }
 
     fun onLocation(l: Location) {

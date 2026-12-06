@@ -136,6 +136,24 @@ object PhoneLink {
     var pairing by mutableStateOf<ByteArray?>(null); private set
     /** A destination a phone sent, waiting for the driver. */
     var offer by mutableStateOf<Dest?>(null)
+    /** A trip of several stops sent from a phone, and where the truck is in it. Each stop is put to the driver in turn. */
+    var trip by mutableStateOf<com.cardash.link.TripState?>(null)
+        private set
+
+    private fun holdTrip(s: com.cardash.link.TripState?) {
+        trip = s
+        prefs.edit().apply { if (s == null) remove("trip") else putString("trip", com.cardash.link.TripRules.pack(s)) }.apply()
+        // the stop on offer shows as the card; while one is being driven to there is nothing to ask
+        if (s != null && !s.driving) offer = s.stop
+    }
+
+    /** A phone sent a trip: the first stop goes on offer. It replaces any trip already under way. */
+    fun startTrip(t: com.cardash.link.Trip) = holdTrip(com.cardash.link.TripRules.start(t))
+    /** Leave this stop out and offer the next. */
+    fun skipStop() { val s = trip ?: return; offer = null; holdTrip(com.cardash.link.TripRules.next(s)) }
+    fun endTrip() { offer = null; holdTrip(null) }
+    /** Guidance ended, by arriving or by the driver. Called from the navigation. */
+    fun legEnded() { val s = trip ?: return; holdTrip(com.cardash.link.TripRules.legEnded(s)) }
 
     private var server: ServerSocket? = null
     private var nsd: NsdManager.RegistrationListener? = null
@@ -145,6 +163,8 @@ object PhoneLink {
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phones", Context.MODE_PRIVATE)
         tabletId = prefs.getString("id", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("id", it).apply() }
+        // a trip that was under way when the tablet was switched off carries on: its stop on offer comes back
+        prefs.getString("trip", null)?.let { com.cardash.link.TripRules.unpack(it) }?.let { s -> trip = s; if (!s.driving) offer = s.stop }
         phones.clear(); phones.addAll(PhoneRules.unpack(prefs.getString("phones", "").orEmpty()) { runCatching { open(it) }.getOrNull() })
         sync(ctx)
     }
@@ -244,9 +264,15 @@ object PhoneLink {
                         a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
                     }
+                    "trip" -> {
+                        val t = Msg.readTrip(m) ?: continue
+                        main.post { startTrip(t) }
+                        a.channel.send(Msg.ack(t.id, true, com.cardash.link.TripRules.taken(t)))
+                    }
                     "dest" -> {
                         val d = Msg.readDest(m) ?: continue
-                        main.post { offer = d }
+                        // one place sent on its own is a new instruction: it takes the place of a trip
+                        main.post { holdTrip(null); offer = d }
                         a.channel.send(Msg.ack(d.id, true, PhoneRules.taken(d)))
                     }
                 }
@@ -265,6 +291,7 @@ object PhoneLink {
     fun accept() {
         val d = offer ?: return
         offer = null
+        trip?.takeIf { it.stop === d }?.let { holdTrip(com.cardash.link.TripRules.accepted(it)) }
         if (d.exact) { Nav.navigateTo(Place(d.label, "Sent from your phone", d.lat!!, d.lon!!)); return }
         val q = d.query ?: return
         Nav.searching = true; Nav.error = null
@@ -311,12 +338,17 @@ fun PhoneOfferLayer(modifier: Modifier) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f, fill = false)) {
             Text(d.label, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(if (d.exact) "Sent from your phone" else "Sent from your phone · Otto will search for it", fontSize = 16.sp, color = Dim)
+            val t = PhoneLink.trip?.takeIf { it.stop === d }
+            Text(if (t != null) com.cardash.link.TripRules.caption(t) else if (d.exact) "Sent from your phone" else "Sent from your phone · Otto will search for it", fontSize = 16.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(18.dp))
         Button({ PhoneLink.accept() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text(if (d.exact) "Go" else "Find", fontSize = 20.sp) }
         Spacer(Modifier.width(10.dp))
-        OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
+        val onTrip = PhoneLink.trip?.takeIf { it.stop === d }
+        if (onTrip != null) {
+            if (!onTrip.last) { OutlinedButton({ PhoneLink.skipStop() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Skip", fontSize = 20.sp) }; Spacer(Modifier.width(10.dp)) }
+            OutlinedButton({ PhoneLink.endTrip() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("End trip", fontSize = 20.sp, maxLines = 1) }
+        } else OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
     }
 }
 

@@ -384,3 +384,52 @@ class ReportTest {
         org.junit.Assert.assertTrue(b.last().text.contains("not a mechanical inspection"))
     }
 }
+
+class TripTest {
+    private fun d(name: String, exact: Boolean = true) = if (exact) Dest(LinkRules.newId(), name, null, 30.1, -97.2) else Dest(LinkRules.newId(), name, name, null, null)
+    private val trip = Trip(LinkRules.newId(), listOf(d("Hardware store"), d("coffee near the lake", exact = false), d("Home")))
+
+    @Test fun `a trip crosses whole or not at all`() {
+        val back = Msg.readTrip(Msg.parse(Msg.trip(trip))!!)!!
+        org.junit.Assert.assertEquals(listOf("Hardware store", "coffee near the lake", "Home"), back.stops.map { it.label })
+        org.junit.Assert.assertTrue(back.stops[0].exact); org.junit.Assert.assertEquals("coffee near the lake", back.stops[1].query)
+        fun read(stops: String) = Msg.readTrip(org.json.JSONObject("""{"t":"trip","id":"${trip.id}","stops":[$stops]}"""))
+        val ok = """{"t":"dest","id":"${trip.id}","label":"A","lat":30.1,"lon":-97.2}"""
+        org.junit.Assert.assertNull(read(ok)) // one stop is a destination, not a trip
+        org.junit.Assert.assertNotNull(read("$ok,$ok"))
+        org.junit.Assert.assertNull(read("$ok," + """{"t":"dest","id":"${trip.id}","label":"B","lat":300,"lon":0}"""))
+        org.junit.Assert.assertNull(read(List(9) { ok }.joinToString(",")))
+        org.junit.Assert.assertNull(Msg.readTrip(org.json.JSONObject("""{"t":"trip","id":"x","stops":[$ok,$ok]}""")))
+    }
+
+    @Test fun `the driver is asked before each stop and the trip ends after the last`() {
+        var s: TripState? = TripRules.start(trip)
+        org.junit.Assert.assertEquals("Trip from your phone · stop 1 of 3", TripRules.caption(s!!)); org.junit.Assert.assertFalse(s.driving)
+        // some other route ends while the first stop is only on offer: the offer stands
+        org.junit.Assert.assertSame(s, TripRules.legEnded(s))
+        s = TripRules.accepted(s); org.junit.Assert.assertTrue(s.driving)
+        s = TripRules.legEnded(s)!!
+        org.junit.Assert.assertEquals(1, s.at); org.junit.Assert.assertFalse(s.driving)
+        org.junit.Assert.assertEquals("Trip from your phone · stop 2 of 3 · Otto will search for it", TripRules.caption(s))
+        // skipped
+        s = TripRules.next(s)!!
+        org.junit.Assert.assertEquals("Home", s.stop.label); org.junit.Assert.assertTrue(s.last)
+        org.junit.Assert.assertNull(TripRules.legEnded(TripRules.accepted(s))); org.junit.Assert.assertNull(TripRules.next(s))
+        org.junit.Assert.assertEquals("Trip with 3 stops is on Otto's screen, starting with Hardware store.", TripRules.taken(trip))
+        org.junit.Assert.assertEquals("Hardware store → coffee near the lake → Home", TripRules.line(trip.stops))
+    }
+
+    @Test fun `a trip under way survives a restart, and a damaged record is no trip`() {
+        val s = TripRules.accepted(TripRules.next(TripRules.start(trip))!!)
+        val back = TripRules.unpack(TripRules.pack(s))!!
+        org.junit.Assert.assertEquals(1, back.at); org.junit.Assert.assertTrue(back.driving); org.junit.Assert.assertEquals(3, back.trip.stops.size)
+        org.junit.Assert.assertNull(TripRules.unpack("")); org.junit.Assert.assertNull(TripRules.unpack("{}"))
+        org.junit.Assert.assertNull(TripRules.unpack(org.json.JSONObject(TripRules.pack(s)).put("at", 7).toString()))
+    }
+
+    @Test fun `stops move one place and stay put at the ends`() {
+        val l = listOf("a", "b", "c")
+        org.junit.Assert.assertEquals(listOf("b", "a", "c"), TripRules.moved(l, 1, -1)); org.junit.Assert.assertEquals(listOf("a", "c", "b"), TripRules.moved(l, 1, 1))
+        org.junit.Assert.assertSame(l, TripRules.moved(l, 0, -1)); org.junit.Assert.assertSame(l, TripRules.moved(l, 2, 1)); org.junit.Assert.assertSame(l, TripRules.moved(l, 5, 1))
+    }
+}

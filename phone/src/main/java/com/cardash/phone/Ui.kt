@@ -319,6 +319,13 @@ internal fun Step(n: Int, text: String) {
 internal fun SendTab() {
     var typed by remember { mutableStateOf("") }
     fun go() { if (typed.isNotBlank()) { MainActivity.send(typed); typed = "" } }
+    /** Puts what is typed on the trip being planned, in place of sending it now. */
+    fun add() {
+        val d = com.cardash.link.DestRules.fromShare(typed)
+        if (d == null) LinkClient.say("There was no address or place in that to add.", good = false)
+        else if (!Store.planAdd(d)) LinkClient.say("A trip holds up to ${com.cardash.link.TripRules.MAX} stops.", good = false)
+        else typed = ""
+    }
     Label("Send a place to Otto")
     val shape = RoundedCornerShape(18.dp)
     Row(
@@ -338,6 +345,11 @@ internal fun SendTab() {
         Spacer(Modifier.width(8.dp))
         val ready = typed.isNotBlank()
         Box(
+            Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(PanelBot).border(1.dp, if (ready) Accent.copy(alpha = 0.6f) else Line, RoundedCornerShape(14.dp)).clickable(enabled = ready) { add() },
+            contentAlignment = Alignment.Center,
+        ) { Text("+", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = if (ready) Accent else Faint) }
+        Spacer(Modifier.width(8.dp))
+        Box(
             Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(if (ready) Brush.horizontalGradient(listOf(Accent, Color(0xFF2B63F0))) else SolidColor(Line)).clickable(enabled = ready) { go() },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Filled.ArrowForward, "Send to Otto", Modifier.size(22.dp), tint = if (ready) Color.White else Faint) }
@@ -345,12 +357,16 @@ internal fun SendTab() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
         Icon(Icons.Filled.Share, null, Modifier.size(16.dp), tint = Faint)
         Spacer(Modifier.width(8.dp))
-        Body("Or tap Share in Maps and choose Otto Companion.", Faint, 15)
+        Body("Or tap Share in Maps and choose Otto Companion. The + adds it as a stop on a trip.", Faint, 15)
     }
+    TripPlan()
     NoteBanner()
-    if (Store.queue.isNotEmpty()) {
+    if (Store.queue.isNotEmpty() || Store.tripOut != null) {
         Label("Waiting for Otto")
-        Panel(glow = Warn, pad = 14.dp) { Store.queue.toList().forEach { d -> PlaceRow(Icons.Filled.Schedule, Warn, d.label, null) { Store.done(d.id) } } }
+        Panel(glow = Warn, pad = 14.dp) {
+            Store.queue.toList().forEach { d -> PlaceRow(Icons.Filled.Schedule, Warn, d.label, null) { Store.done(d.id) } }
+            Store.tripOut?.let { t -> PlaceRow(Icons.Filled.Schedule, Warn, "Trip: " + com.cardash.link.TripRules.line(t.stops), null) { Store.dropTrip() } }
+        }
     }
     Label("Recent")
     if (Store.recent.isEmpty()) Panel { Body("Places you send show here, ready to send again with one tap.", Dim, 17) }

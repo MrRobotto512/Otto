@@ -87,6 +87,21 @@ object Store {
     var snapAt by mutableStateOf(0L); private set
     /** The vehicle on screen: the one chosen here, else the one the tablet is in. */
     val snap: Snap? get() = cars.firstOrNull { it.id == picked } ?: cars.firstOrNull { it.id == currentCar } ?: cars.firstOrNull()
+    /** The trip being put together on this phone, stop by stop, and one sent that the tablet has not confirmed yet. */
+    val plan = mutableStateListOf<Dest>()
+    var tripOut by mutableStateOf<com.cardash.link.Trip?>(null); private set
+    private fun savePlan() = prefs.edit().putString("plan", JSONArray().apply { plan.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()
+    fun planAdd(d: Dest): Boolean { if (plan.size >= com.cardash.link.TripRules.MAX) return false; plan.add(d); savePlan(); return true }
+    fun planRemove(i: Int) { if (i in plan.indices) { plan.removeAt(i); savePlan() } }
+    fun planMove(i: Int, by: Int) { val l = com.cardash.link.TripRules.moved(plan.toList(), i, by); plan.clear(); plan.addAll(l); savePlan() }
+    /** The plan becomes a trip waiting to go to the tablet. False when it is too short to be one. */
+    fun planSend(): Boolean {
+        if (plan.size < com.cardash.link.TripRules.MIN) return false
+        tripOut = com.cardash.link.Trip(LinkRules.newId(), plan.toList()); plan.clear(); savePlan()
+        prefs.edit().putString("tripOut", Msg.trip(tripOut!!)).apply(); return true
+    }
+    fun dropTrip() { tripOut = null; prefs.edit().remove("tripOut").apply() }
+
     /** Jobs marked done here that the tablet has not confirmed yet, oldest first. */
     val svcQueue = mutableStateListOf<SvcDone>()
 
@@ -142,6 +157,8 @@ object Store {
         prefs.getString("garage", null)?.let { t -> Msg.parse(t)?.let { SnapMsg.readAll(it) } }?.let { cars = it.cars; currentCar = it.current; snapAt = prefs.getLong("snapAt", 0) }
         picked = prefs.getString("picked", null)
         runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
+        runCatching { JSONArray(prefs.getString("plan", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { plan.add(it) } }
+        tripOut = prefs.getString("tripOut", null)?.let { Msg.parse(it) }?.let { Msg.readTrip(it) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
         runCatching { JSONArray(prefs.getString("recent", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { recent.add(it) } }
@@ -157,7 +174,7 @@ object Store {
         secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
         prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         dir?.listFiles { f -> f.name.startsWith("history-") }?.forEach { it.delete() }; history = emptyMap()
-        savePark(null); saveKeep(false); clearExtras()
+        savePark(null); saveKeep(false); clearExtras(); plan.clear(); savePlan(); dropTrip()
     }
 
     fun savePark(p: Pos?) {
@@ -178,6 +195,7 @@ object Store {
     fun forgetRecent(d: Dest) { recent.remove(d); prefs.edit().putString("recent", JSONArray().apply { recent.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply() }
     fun done(id: String): Dest? {
         svcQueue.firstOrNull { it.id == id }?.let { svcQueue.remove(it); saveSvc() }
+        if (tripOut?.id == id) dropTrip()
         return queue.firstOrNull { it.id == id }?.also { queue.remove(it); saveQueue() }
     }
     private fun saveQueue() = prefs.edit().putString("queue", JSONArray().apply { queue.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()

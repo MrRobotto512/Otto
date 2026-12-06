@@ -127,7 +127,7 @@ object LinkClient {
     /** Sends whatever is waiting, if the link is up. Safe to call at any time. */
     fun flush() {
         val ch = channel ?: return
-        scope.launch { runCatching { Store.queue.toList().forEach { ch.send(Msg.dest(it)) }; Store.svcQueue.toList().forEach { ch.send(com.cardash.link.SnapMsg.done(it)) } } }
+        scope.launch { runCatching { Store.queue.toList().forEach { ch.send(Msg.dest(it)) }; Store.svcQueue.toList().forEach { ch.send(com.cardash.link.SnapMsg.done(it)) }; Store.tripOut?.let { ch.send(Msg.trip(it)) } } }
     }
 
     private fun discover(ctx: Context) {

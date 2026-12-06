@@ -11,6 +11,56 @@ class Dest(val id: String, val label: String, val query: String?, val lat: Doubl
     val exact get() = lat != null && lon != null
 }
 
+/** Several stops to drive to in the order given. */
+class Trip(val id: String, val stops: List<Dest>)
+
+/** Where the tablet is in a trip: the stop [at] is either on offer to the driver or being driven to. */
+class TripState(val trip: Trip, val at: Int, val driving: Boolean) {
+    val stop get() = trip.stops[at]
+    val last get() = at == trip.stops.size - 1
+}
+
+/**
+ * How a trip moves along on the tablet. The driver is asked before each stop; nothing is routed without a tap.
+ * Pure, so it is tested on the computer.
+ */
+object TripRules {
+    const val MIN = 2
+    const val MAX = 8
+
+    fun start(t: Trip) = TripState(t, 0, false)
+    /** The driver tapped Go or Find on the stop on offer. */
+    fun accepted(s: TripState) = TripState(s.trip, s.at, true)
+    /** The stop after this one, on offer; null when this was the last. */
+    fun next(s: TripState): TripState? = if (s.last) null else TripState(s.trip, s.at + 1, false)
+    /**
+     * Guidance ended, by arriving or by the driver ending the route. If it was the trip's stop being driven to, the
+     * next one comes on offer. If the stop was only on offer (the route that ended was some other one), nothing changes.
+     */
+    fun legEnded(s: TripState): TripState? = if (s.driving) next(s) else s
+
+    fun caption(s: TripState): String = "Trip from your phone · stop ${s.at + 1} of ${s.trip.stops.size}" + if (s.stop.exact) "" else " · Otto will search for it"
+    fun taken(t: Trip): String = "Trip with ${t.stops.size} stops is on Otto's screen, starting with ${t.stops.first().label}."
+    /** One line for a list: "Home Depot → Costco → Home". */
+    fun line(stops: List<Dest>): String = stops.joinToString(" → ") { it.label }
+
+    /** Kept across a restart of the tablet. */
+    fun pack(s: TripState): String = JSONObject(Msg.trip(s.trip)).put("at", s.at).put("driving", s.driving).toString()
+    fun unpack(text: String): TripState? {
+        val o = Msg.parse(text) ?: return null
+        val t = Msg.readTrip(o) ?: return null
+        val at = o.optInt("at", -1)
+        return if (at in t.stops.indices) TripState(t, at, o.optBoolean("driving")) else null
+    }
+
+    /** A stop moved one place up or down in the plan; the list unchanged when it cannot move. */
+    fun <T> moved(list: List<T>, i: Int, by: Int): List<T> {
+        val j = i + by
+        if (i !in list.indices || j !in list.indices) return list
+        return list.toMutableList().apply { val x = this[i]; this[i] = this[j]; this[j] = x }
+    }
+}
+
 /** Turning what another phone app shares (an address, a map link, a geo: address) into a [Dest]. */
 object DestRules {
     private val URL = Regex("https?://\\S+")
@@ -58,6 +108,18 @@ object Msg {
     fun dest(d: Dest): String = JSONObject().put("t", "dest").put("id", d.id).put("label", d.label).apply {
         if (d.exact) { put("lat", d.lat); put("lon", d.lon) } else put("query", d.query)
     }.toString()
+
+    fun trip(t: Trip): String = JSONObject().put("t", "trip").put("id", t.id).put("stops", org.json.JSONArray().apply { t.stops.forEach { put(JSONObject(dest(it))) } }).toString()
+
+    /** Null unless it is a trip of [TripRules.MIN] to [TripRules.MAX] stops. One stop that does not read as a destination spoils the whole trip: the order is the point. */
+    fun readTrip(o: JSONObject): Trip? {
+        if (o.optString("t") != "trip") return null
+        val id = o.optString("id"); if (!LinkRules.validId(id)) return null
+        val a = o.optJSONArray("stops") ?: return null
+        if (a.length() !in TripRules.MIN..TripRules.MAX) return null
+        val stops = (0 until a.length()).map { i -> a.optJSONObject(i)?.let { readDest(it) } ?: return null }
+        return Trip(id, stops)
+    }
 
     /** Null unless it is a well-formed destination: coordinates in range, or a non-empty search. */
     fun readDest(o: JSONObject): Dest? {
