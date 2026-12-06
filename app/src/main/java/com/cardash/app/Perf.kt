@@ -262,7 +262,7 @@ fun DynoView(modifier: Modifier) {
             Spacer(Modifier.width(22.dp))
             Key(tqTone, "Torque", Perf.nm?.let { tq(it).roundToInt().toString() }, if (imp) "lb-ft" else "Nm")
             Spacer(Modifier.weight(1f))
-            Text(Perf.rpm?.let { String.format(Locale.US, "%,d rpm", it.roundToInt()) } ?: "", fontSize = 15.sp, color = Dim)
+            Text(Perf.rpm?.let { String.format(Locale.US, "%,d rpm", it.roundToInt()) } ?: "rpm × 1000", fontSize = 15.sp, color = Dim)
         }
         Canvas(Modifier.weight(1f).fillMaxWidth()) {
             val left = 38.dp.toPx(); val bottom = 22.dp.toPx(); val topPad = 6.dp.toPx(); val right = 8.dp.toPx()
@@ -302,10 +302,10 @@ fun DynoView(modifier: Modifier) {
         }
         Text(
             when {
-                !Obd.live && curve.isEmpty() -> "Connect the adapter, then accelerate hard through one gear to draw the curve"
+                !Obd.live && curve.isEmpty() -> "Connect the adapter, then pull hard through one gear"
                 Perf.note != null -> Perf.note!!
-                curve.isEmpty() -> "Accelerate hard through one gear to draw the curve  ·  engine speed in thousands"
-                else -> "Highest torque the transmission computer reported at each engine speed, this drive"
+                curve.isEmpty() -> "Pull hard through one gear to draw the curve"
+                else -> "Best torque reading at each engine speed, this drive"
             },
             fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp),
         )
