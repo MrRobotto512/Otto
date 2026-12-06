@@ -73,7 +73,13 @@ object Video {
         val item = if (ch != null) Item(ch.name, ch.url, null) else {
             val key = Keys.youtube
             if (key.isEmpty()) return "Video search is not set up yet: it needs a YouTube search key. Saved channels work without one."
-            val q = VideoRules.search(query)
+            // "the video for this song": search for what the audio player says is on
+            val song = VideoRules.meansNowPlaying(query)
+            val q = if (song) {
+                if (Media.title.isNullOrBlank()) return "Nothing is playing, so I do not know which song you mean."
+                VideoRules.songSearch(Media.title, if (Media.channel != null) Media.artist?.takeIf { it.contains(" · ") } else Media.artist)
+                    ?: return "The player is not showing a song and an artist right now, so I cannot look up its video."
+            } else VideoRules.search(query)
             val found = try {
                 withContext(Dispatchers.IO) {
                     val url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=1" +

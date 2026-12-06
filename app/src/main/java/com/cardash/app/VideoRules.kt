@@ -22,6 +22,29 @@ object VideoRules {
         return list.firstOrNull { key(it.name) == q }
     }
 
+    private val ASK = setOf("play", "show", "watch", "see", "put", "pull", "up", "on", "me", "us", "the", "a", "its", "music", "video", "official", "for", "of", "to", "in", "pop", "popup", "window", "please", "can", "could", "you", "i", "want", "wanna", "lets", "let")
+    private val THIS = setOf("this", "that", "it", "song", "track", "one", "current", "currently", "whats", "what", "thats", "is", "playing", "now", "right", "were", "we", "are", "listening", "hearing")
+
+    /**
+     * True when a video request names no song of its own and so means the one playing: "play the music video",
+     * "show the video for this song", "watch the video for what's playing". Any other word makes it a named request.
+     */
+    fun meansNowPlaying(query: String): Boolean {
+        val words = query.lowercase().replace("'", "").replace("’", "").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        return "video" in words && words.all { it in ASK || it in THIS }
+    }
+
+    /**
+     * The search for the music video of the song the player reports, or null when it reports no song or no artist:
+     * a title alone could be anyone's, and Otto does not guess. [artistLine] may carry a station after " · ".
+     */
+    fun songSearch(title: String?, artistLine: String?): String? {
+        val song = title.orEmpty().replace(Regex("""\s*\(\d{2,4}\)\s*$"""), "").trim()
+        val artist = artistLine.orEmpty().substringBefore(" · ").trim()
+        if (song.isEmpty() || artist.isEmpty() || artist.equals(song, ignoreCase = true)) return null
+        return "$artist $song official music video"
+    }
+
     /** What to hand the video search: the request without "show me", "play the" and a trailing "video". */
     fun search(query: String): String = query.trim(' ', '.', '?', '!')
         .replace(Regex("^(?:(?:can you |please )?(?:show me|play me|play|put on|watch|show))\\s+", RegexOption.IGNORE_CASE), "")

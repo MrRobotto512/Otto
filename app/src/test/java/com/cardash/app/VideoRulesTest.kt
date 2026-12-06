@@ -45,4 +45,16 @@ class VideoRulesTest {
         assertEquals(0, VideoRules.unpack("").size); assertEquals(0, VideoRules.unpack("Bad|javascript:x").size)
         assertEquals("KXAN   Austin", VideoRules.channel("show me kxan austin live", back)?.name)
     }
+    @Test fun `a video request that names no song means the one playing`() {
+        for (yes in listOf("play the music video", "play the music video for this song", "show me the video for what's playing", "watch the video", "play the video for this song in a pop up", "video for this song", "play the official video for the song that is playing", "show its music video"))
+            assertTrue(yes, VideoRules.meansNowPlaying(yes))
+        for (no in listOf("play the Despacito video", "play the music video for Thriller", "show me Fox 7 live news", "watch cat videos", "play this song", "play music", ""))
+            assertFalse(no, VideoRules.meansNowPlaying(no))
+    }
+    @Test fun `the song search is built only from a song and an artist`() {
+        assertEquals("Bryan Adams Summer of '69 official music video", VideoRules.songSearch("Summer of '69 (85)", "Bryan Adams · 80s on 8"))
+        assertEquals("Eagles Hotel California official music video", VideoRules.songSearch("Hotel California", "Eagles"))
+        assertEquals(null, VideoRules.songSearch("A Talk Show", null)); assertEquals(null, VideoRules.songSearch(null, "Eagles")); assertEquals(null, VideoRules.songSearch("  ", "Eagles"))
+        assertEquals(null, VideoRules.songSearch("80s on 8", "80s on 8"))
+    }
 }
