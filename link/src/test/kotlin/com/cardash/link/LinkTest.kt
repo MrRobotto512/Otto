@@ -219,3 +219,61 @@ class LinkTest {
         assertNull(bad(car = "../etc")); assertNull(bad(key = "")); assertNull(bad(at = now + 3 * 86_400_000L)); assertNull(bad(at = 0)); assertNotNull(bad())
     }
 }
+
+class TripLogTest {
+    private val utc = java.util.TimeZone.getTimeZone("UTC")
+    private val t0 = 1_780_000_000_000L // 2026-05-28 20:26:40 UTC
+    private fun d(n: Int, km: Double = 16.09344, fuelL: Double = 3.78541) = SnapDrive(t0 + n * 3_600_000L, km, fuelL, 1800, 300)
+
+    @Test fun `the phone's record grows and the newer account of a drive wins`() {
+        var h = History(emptyList(), emptyList())
+        h = SnapRules.merge(h, listOf(d(0), d(1, km = 2.0)), listOf(SnapFill(t0, 20f, 95f, null)))
+        // the same drive again, longer now; one new drive; the first has dropped out of the summary
+        h = SnapRules.merge(h, listOf(d(2), d(1, km = 9.0)), listOf(SnapFill(t0, 20f, 95f, null), SnapFill(t0 + 5, 12f, 90f, 6.5f)))
+        org.junit.Assert.assertEquals(listOf(16.09344, 9.0, 16.09344), h.drives.map { it.km })
+        org.junit.Assert.assertEquals(2, h.fills.size)
+        // it survives being kept in a file, and a damaged file is an empty record, not a crash
+        val back = SnapMsg.readHistory(SnapMsg.history(h))
+        org.junit.Assert.assertEquals(h.drives.map { it.start to it.km }, back.drives.map { it.start to it.km })
+        org.junit.Assert.assertEquals(6.5f, back.fills[1].kmPerL)
+        org.junit.Assert.assertTrue(SnapMsg.readHistory("not json").drives.isEmpty())
+        org.junit.Assert.assertTrue(SnapMsg.readHistory("""{"drives":[{"start":5,"km":-1,"fuelL":1,"runS":10,"idleS":0}]}""").drives.isEmpty())
+        // the oldest go first when it is full
+        val many = SnapRules.merge(History(emptyList(), emptyList()), (0 until SnapRules.KEEP_DRIVES + 10).map { d(it) }, emptyList())
+        org.junit.Assert.assertEquals(SnapRules.KEEP_DRIVES, many.drives.size); org.junit.Assert.assertEquals(d(10).start, many.drives.first().start)
+    }
+
+    @Test fun `cost needs a price and enough driving`() {
+        // 10 miles on one gallon at 3.50
+        org.junit.Assert.assertEquals(3.5, SnapRules.cost(3.78541, 3.5f)!!, 0.001)
+        org.junit.Assert.assertEquals("35¢ a mile", SnapRules.perDist(16.09344, 3.78541, 3.5f, true))
+        org.junit.Assert.assertEquals("22¢ a km", SnapRules.perDist(16.09344, 3.78541, 3.5f, false))
+        org.junit.Assert.assertNull(SnapRules.cost(3.78541, null)); org.junit.Assert.assertNull(SnapRules.cost(3.78541, 0f))
+        org.junit.Assert.assertNull(SnapRules.perDist(16.0, 3.7, null, true))
+        // too short a drive for economy to mean anything: no cost per mile either
+        org.junit.Assert.assertNull(SnapRules.perDist(1.0, 0.5, 3.5f, true))
+        org.junit.Assert.assertEquals(42.0, SnapRules.fillCost(12f, 3.5f)!!, 0.001); org.junit.Assert.assertNull(SnapRules.fillCost(12f, null))
+        org.junit.Assert.assertEquals("$42.00", SnapRules.money(42.0))
+    }
+
+    @Test fun `the price crosses with the summary only when it is believable`() {
+        fun price(v: String) = SnapMsg.read(org.json.JSONObject("""{"t":"snap","id":"armada","car":"Truck","price":$v}"""))!!.price
+        org.junit.Assert.assertEquals(3.09f, price("3.09")); org.junit.Assert.assertNull(price("0")); org.junit.Assert.assertNull(price("99")); org.junit.Assert.assertNull(price("\"x\""))
+        org.junit.Assert.assertNull(SnapMsg.read(org.json.JSONObject("""{"t":"snap","id":"armada","car":"Truck"}"""))!!.price)
+        val s = Snap("armada", "Truck", true, null, 0, null, null, 0, null, 0, 0.0, 0f, emptyList(), emptyList(), emptyList(), emptyList(), price = 3.09f)
+        org.junit.Assert.assertEquals(3.09f, SnapMsg.read(org.json.JSONObject(SnapMsg.write(s)))!!.price)
+    }
+
+    @Test fun `the export says what is an estimate and leaves blank what is not known`() {
+        val csv = SnapRules.drivesCsv(listOf(d(1, km = 1.0, fuelL = 0.1), d(0)), true, 3.5f, utc).split("\r\n")
+        org.junit.Assert.assertEquals("Date,Start,Miles,Engine on (min),Standing (min),Fuel est. (gal),Economy est. (mpg),Fuel cost est.", csv[0])
+        org.junit.Assert.assertEquals("2026-05-28,20:26,10.0,30,5,1.00,10.0,3.50", csv[1])
+        // a short hop: no economy figure
+        org.junit.Assert.assertEquals("2026-05-28,21:26,0.6,30,5,0.03,,0.09", csv[2])
+        org.junit.Assert.assertEquals("", csv[3])
+        val metric = SnapRules.drivesCsv(listOf(d(0)), false, null, utc).split("\r\n")
+        org.junit.Assert.assertEquals("2026-05-28,20:26,16.1,30,5,3.79,23.5,", metric[1])
+        val fills = SnapRules.fillsCsv(listOf(SnapFill(t0, 20.4f, 95f, null), SnapFill(t0 + 86_400_000L, 12f, 90f, 6.5f)), true, utc).split("\r\n")
+        org.junit.Assert.assertEquals("2026-05-28,20:26,20.4,95,", fills[1]); org.junit.Assert.assertEquals("2026-05-29,20:26,12.0,90,15.3", fills[2])
+    }
+}

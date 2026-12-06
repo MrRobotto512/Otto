@@ -399,6 +399,8 @@ object PhoneSnap {
             drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt())) },
             Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
             Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
+            // the price of the grade this vehicle runs on, when one is set
+            (if (Fuel.premiumFor(car.premium, car.id in Prefs.otherGrade)) Prefs.gasPremium else Prefs.gasPrice).takeIf { it > 0f },
         )
     }
 

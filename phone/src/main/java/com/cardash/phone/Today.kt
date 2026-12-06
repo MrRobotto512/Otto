@@ -2,6 +2,7 @@ package com.cardash.phone
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,6 +131,8 @@ internal fun TodayTab() {
         }
     }
 
+    if (s.drives.isNotEmpty() || s.fills.isNotEmpty() || Store.historyOf(s).drives.isNotEmpty()) OpenRow("Trip log, fuel and costs", "Every drive Otto has told this phone about, with export") { Nav.log = true }
+
     if (s.fills.isNotEmpty()) {
         val day = remember { SimpleDateFormat("EEE d MMM", Locale.getDefault()) }
         Label("Fill-ups")
@@ -169,8 +172,21 @@ private fun RowScope.Stat(name: String, value: String?, sub: String?, at: Long, 
     }
 }
 
+/** A row that opens another screen. */
 @Composable
-private fun RowScope.Figure(value: String, unit: String) {
+internal fun OpenRow(title: String, sub: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().clip(shape).background(Accent.copy(alpha = 0.10f)).border(1.dp, Accent.copy(alpha = 0.55f), shape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1)
+            Body(sub, Dim, 14, lines = 1)
+        }
+        Text("›", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Accent)
+    }
+}
+
+@Composable
+internal fun RowScope.Figure(value: String, unit: String) {
     Column(Modifier.weight(1f)) {
         Text(value, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Ink, maxLines = 1)
         Text(unit.uppercase(), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.5.sp, color = Dim, maxLines = 1)

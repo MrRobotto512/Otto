@@ -103,7 +103,11 @@ internal val Raj = FontFamily(Font(R.font.rajdhani_medium, FontWeight.Medium), F
 
 enum class Tab(val label: String, val icon: ImageVector) { TODAY("Today", Icons.Filled.Speed), SEND("Send", Icons.Filled.NearMe), PARKED("Parked", Icons.Filled.LocalParking), SERVICE("Service", Icons.Filled.Build), LINK("Link", Icons.Filled.Link) }
 
-object Nav { var tab by mutableStateOf(Tab.TODAY) }
+object Nav {
+    var tab by mutableStateOf(Tab.TODAY)
+    /** The trip log, a screen of its own reached from Today. */
+    var log by mutableStateOf(false)
+}
 
 class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit)
 
@@ -117,9 +121,14 @@ fun App(act: Actions) {
         ) {
             Header()
             if (!Store.paired) Welcome(act) else {
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val logOpen = Nav.log && Nav.tab == Tab.TODAY
+                androidx.activity.compose.BackHandler(logOpen) { Nav.log = false }
+                // the trip log scrolls on its own, so opening it starts at its top and closing it returns to where Today was
+                val main = rememberScrollState(); val log = rememberScrollState()
+                androidx.compose.runtime.LaunchedEffect(logOpen) { if (logOpen) log.scrollTo(0) }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(if (logOpen) log else main).padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (Nav.tab) {
-                        Tab.TODAY -> TodayTab()
+                        Tab.TODAY -> if (logOpen) TripLog() else TodayTab()
                         Tab.SEND -> SendTab()
                         Tab.PARKED -> ParkedTab(act)
                         Tab.SERVICE -> ServiceTab()
@@ -256,7 +265,7 @@ internal fun BottomBar() {
         Row(Modifier.fillMaxWidth().background(Color(0xFF0A0D12)).height(70.dp)) {
             Tab.entries.forEach { t ->
                 val on = Nav.tab == t
-                Column(Modifier.weight(1f).fillMaxSize().clickable { Nav.tab = t }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).fillMaxSize().clickable { Nav.tab = t; Nav.log = false }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.width(34.dp).height(3.dp).clip(RoundedCornerShape(bottomStart = 3.dp, bottomEnd = 3.dp)).background(if (on) Accent else Color.Transparent))
                     Spacer(Modifier.height(11.dp))
                     Icon(t.icon, null, Modifier.size(24.dp), tint = if (on) Accent else Faint)

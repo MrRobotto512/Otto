@@ -44,6 +44,8 @@ class Snap(
     val drives: List<SnapDrive>, val fills: List<SnapFill>,
     /** Jobs logged as done, oldest first. */
     val log: List<SnapLog> = emptyList(),
+    /** What a gallon of the fuel this vehicle runs on costs, as set on the tablet; null when no price is set. */
+    val price: Float? = null,
 )
 
 /** Every vehicle the tablet holds something about, and which one it is in now. */
@@ -92,18 +94,40 @@ object SnapMsg {
         if (s.codes != null) { put("codes", s.codes); put("codesAt", s.codesAt) }
         put("notes", JSONArray().apply { s.notes.take(MAX_NOTES).forEach { put(JSONObject().put("level", it.level).put("title", it.title).put("detail", it.detail)) } })
         put("service", JSONArray().apply { s.service.take(MAX_SERVICE).forEach { put(JSONObject().put("key", it.key).put("name", it.name).put("text", it.text).apply { if (it.used != null) put("used", it.used.toDouble()) }) } })
-        put("drives", JSONArray().apply { s.drives.takeLast(MAX_DRIVES).forEach { put(JSONObject().put("start", it.start).put("km", it.km).put("fuelL", it.fuelL).put("runS", it.runS).put("idleS", it.idleS)) } })
-        put("fills", JSONArray().apply { s.fills.takeLast(MAX_FILLS).forEach { put(JSONObject().put("at", it.at).put("gal", it.gal.toDouble()).put("toPct", it.toPct.toDouble()).apply { if (it.kmPerL != null) put("kmPerL", it.kmPerL.toDouble()) }) } })
+        put("drives", JSONArray().apply { s.drives.takeLast(MAX_DRIVES).forEach { put(driveJson(it)) } })
+        put("fills", JSONArray().apply { s.fills.takeLast(MAX_FILLS).forEach { put(fillJson(it)) } })
+        if (s.price != null) put("price", s.price.toDouble())
         put("log", JSONArray().apply { s.log.takeLast(MAX_LOG).forEach { put(JSONObject().put("key", it.key).put("name", it.name).put("at", it.at)) } })
     }.toString()
+
+    private fun num(j: JSONObject, k: String, range: ClosedFloatingPointRange<Double>): Double? = if (!j.has(k)) null else j.optDouble(k).takeIf { !it.isNaN() && it in range }
+    private fun time(j: JSONObject, k: String): Long? = j.optLong(k, -1).takeIf { it > 0 }
+    private fun drive(j: JSONObject): SnapDrive? {
+        val start = time(j, "start"); val km = num(j, "km", 0.0..5000.0); val fuelL = num(j, "fuelL", 0.0..1000.0); val run = j.optInt("runS", -1); val idle = j.optInt("idleS", -1)
+        return if (start == null || km == null || fuelL == null || run !in 0..604_800 || idle !in 0..run) null else SnapDrive(start, km, fuelL, run, idle)
+    }
+    private fun fill(j: JSONObject): SnapFill? {
+        val at = time(j, "at"); val gal = num(j, "gal", 0.1..200.0); val to = num(j, "toPct", 0.0..100.0)
+        return if (at == null || gal == null || to == null) null else SnapFill(at, gal.toFloat(), to.toFloat(), num(j, "kmPerL", 0.5..50.0)?.toFloat())
+    }
+    private fun driveJson(d: SnapDrive) = JSONObject().put("start", d.start).put("km", d.km).put("fuelL", d.fuelL).put("runS", d.runS).put("idleS", d.idleS)
+    private fun fillJson(f: SnapFill) = JSONObject().put("at", f.at).put("gal", f.gal.toDouble()).put("toPct", f.toPct.toDouble()).apply { if (f.kmPerL != null) put("kmPerL", f.kmPerL.toDouble()) }
+
+    /** The phone's own long record of one vehicle's drives and fill-ups, as text to keep in a file. */
+    fun history(h: History): String = JSONObject().put("drives", JSONArray().apply { h.drives.forEach { put(driveJson(it)) } }).put("fills", JSONArray().apply { h.fills.forEach { put(fillJson(it)) } }).toString()
+
+    /** Reads it back by the same rules as a summary: an impossible entry is dropped on its own. Anything unreadable is an empty record. */
+    fun readHistory(text: String): History {
+        val o = try { JSONObject(text) } catch (e: Exception) { return History(emptyList(), emptyList()) }
+        fun <T> all(k: String, f: (JSONObject) -> T?): List<T> = o.optJSONArray(k)?.let { a -> (0 until minOf(a.length(), SnapRules.KEEP_DRIVES)).mapNotNull { i -> a.optJSONObject(i)?.let(f) } } ?: emptyList()
+        return History(all("drives", ::drive).sortedBy { it.start }, all("fills", ::fill).sortedBy { it.at })
+    }
 
     /** Null unless it is a summary. A figure that is missing or impossible is dropped on its own; the rest stands. */
     fun read(o: JSONObject): Snap? {
         if (o.optString("t") != "snap") return null
         val car = clean(o.optString("car"), 40); if (car.isEmpty()) return null
         val id = o.optString("id").takeIf { okId(it) } ?: return null
-        fun num(j: JSONObject, k: String, range: ClosedFloatingPointRange<Double>): Double? = if (!j.has(k)) null else j.optDouble(k).takeIf { !it.isNaN() && it in range }
-        fun time(j: JSONObject, k: String): Long? = j.optLong(k, -1).takeIf { it > 0 }
         fun <T> list(k: String, max: Int, f: (JSONObject) -> T?): List<T> = o.optJSONArray(k)?.let { a -> (0 until minOf(a.length(), max)).mapNotNull { i -> a.optJSONObject(i)?.let(f) } } ?: emptyList()
         val fuelAt = time(o, "fuelAt"); val fuel = num(o, "fuelPct", 0.0..100.0)?.takeIf { fuelAt != null }
         val restAt = time(o, "restAt"); val rest = num(o, "restV", 6.0..18.0)?.takeIf { restAt != null }
@@ -115,18 +139,16 @@ object SnapMsg {
             num(o, "km", 0.0..5_000_000.0) ?: 0.0, (num(o, "engineH", 0.0..500_000.0) ?: 0.0).toFloat(),
             list("notes", MAX_NOTES) { j -> clean(j.optString("title"), 120).takeIf { it.isNotEmpty() }?.let { SnapNote(j.optInt("level").coerceIn(0, 2), it, clean(j.optString("detail"), 600)) } },
             list("service", MAX_SERVICE) { j -> clean(j.optString("name"), 60).takeIf { it.isNotEmpty() }?.let { n -> j.optString("key").takeIf { k -> okId(k) }?.let { k -> SnapService(k, n, num(j, "used", 0.0..100.0)?.toFloat(), clean(j.optString("text"), 300)) } } },
-            list("drives", MAX_DRIVES) { j ->
-                val start = time(j, "start"); val km = num(j, "km", 0.0..5000.0); val fuelL = num(j, "fuelL", 0.0..1000.0); val run = j.optInt("runS", -1); val idle = j.optInt("idleS", -1)
-                if (start == null || km == null || fuelL == null || run !in 0..604_800 || idle !in 0..run) null else SnapDrive(start, km, fuelL, run, idle)
-            }.sortedBy { it.start },
-            list("fills", MAX_FILLS) { j ->
-                val at = time(j, "at"); val gal = num(j, "gal", 0.1..200.0); val to = num(j, "toPct", 0.0..100.0)
-                if (at == null || gal == null || to == null) null else SnapFill(at, gal.toFloat(), to.toFloat(), num(j, "kmPerL", 0.5..50.0)?.toFloat())
-            }.sortedBy { it.at },
+            list("drives", MAX_DRIVES, ::drive).sortedBy { it.start },
+            list("fills", MAX_FILLS, ::fill).sortedBy { it.at },
             list("log", MAX_LOG) { j -> val at = time(j, "at"); val n = clean(j.optString("name"), 60); val k = j.optString("key"); if (at == null || n.isEmpty() || !okId(k)) null else SnapLog(k, n, at) }.sortedBy { it.at },
+            num(o, "price", 0.5..15.0)?.toFloat(),
         )
     }
 }
+
+/** Drives and fill-ups kept on the phone for longer than a summary carries. Oldest first. */
+class History(val drives: List<SnapDrive>, val fills: List<SnapFill>)
 
 /** Several drives added up. */
 class DriveTotal(val drives: Int, val km: Double, val fuelL: Double, val runS: Long, val idleS: Long)
@@ -136,6 +158,65 @@ object SnapRules {
     const val WEEK_MS = 7 * 86_400_000L
     private const val MI = 0.621371
     private const val GAL = 3.78541
+
+    /** How much the phone keeps per vehicle: several years of ordinary driving. The oldest go first. */
+    const val KEEP_DRIVES = 4000
+    const val KEEP_FILLS = 600
+
+    /**
+     * Adds a summary's drives and fill-ups to what the phone already keeps. The tablet's newer account of the same
+     * drive (same start) replaces the older one, since a drive in progress grows. Nothing is made up between them.
+     */
+    fun merge(kept: History, drives: List<SnapDrive>, fills: List<SnapFill>): History = History(
+        (kept.drives.associateBy { it.start } + drives.associateBy { it.start }).values.sortedBy { it.start }.takeLast(KEEP_DRIVES),
+        (kept.fills.associateBy { it.at } + fills.associateBy { it.at }).values.sortedBy { it.at }.takeLast(KEEP_FILLS),
+    )
+
+    fun money(v: Double): String = String.format(Locale.US, "$%.2f", v)
+
+    /** What the fuel a stretch of driving used would cost at [price] a gallon. Null with no price: no price, no cost. */
+    fun cost(fuelL: Double, price: Float?): Double? = if (price != null && price > 0f && fuelL > 0) fuelL / GAL * price else null
+
+    /** Fuel cost for each mile or kilometre, e.g. "21¢ a mile". Null until there is a price and enough driving for it to mean anything. */
+    fun perDist(km: Double, fuelL: Double, price: Float?, imperial: Boolean): String? {
+        val c = cost(fuelL, price) ?: return null
+        if (mpg(km, fuelL) == null) return null
+        return String.format(Locale.US, "%.0f¢ a %s", c / (if (imperial) km * MI else km) * 100, if (imperial) "mile" else "km")
+    }
+
+    /** What a fill-up of [gal] gallons costs at [price]. The price is the one set now, not the one paid that day. */
+    fun fillCost(gal: Float, price: Float?): Double? = if (price != null && price > 0f) gal.toDouble() * price else null
+
+    private fun stamp(zone: java.util.TimeZone, pattern: String) = java.text.SimpleDateFormat(pattern, Locale.US).apply { timeZone = zone }
+    private fun f(v: Double, places: Int) = String.format(Locale.US, "%.${places}f", v)
+
+    /**
+     * The drives as a spreadsheet file, oldest first. Estimates are named as estimates in the column headings, and a
+     * figure there is no basis for is left empty.
+     */
+    fun drivesCsv(drives: List<SnapDrive>, imperial: Boolean, price: Float?, zone: java.util.TimeZone): String {
+        val day = stamp(zone, "yyyy-MM-dd"); val hm = stamp(zone, "HH:mm")
+        val sb = StringBuilder("Date,Start,${if (imperial) "Miles" else "Km"},Engine on (min),Standing (min),${if (imperial) "Fuel est. (gal)" else "Fuel est. (L)"},${if (imperial) "Economy est. (mpg)" else "Economy est. (L/100 km)"},Fuel cost est.\r\n")
+        for (d in drives.sortedBy { it.start }) {
+            val t = java.util.Date(d.start)
+            val eco = mpg(d.km, d.fuelL)?.let { if (imperial) f(it, 1) else f(d.fuelL / d.km * 100, 1) } ?: ""
+            sb.append(day.format(t)).append(',').append(hm.format(t)).append(',').append(f(if (imperial) d.km * MI else d.km, 1)).append(',')
+                .append(f(d.runS / 60.0, 0)).append(',').append(f(d.idleS / 60.0, 0)).append(',').append(f(if (imperial) d.fuelL / GAL else d.fuelL, 2)).append(',')
+                .append(eco).append(',').append(cost(d.fuelL, price)?.let { f(it, 2) } ?: "").append("\r\n")
+        }
+        return sb.toString()
+    }
+
+    fun fillsCsv(fills: List<SnapFill>, imperial: Boolean, zone: java.util.TimeZone): String {
+        val day = stamp(zone, "yyyy-MM-dd"); val hm = stamp(zone, "HH:mm")
+        val sb = StringBuilder("Date,Time,Added est. (gal),Tank after (%),${if (imperial) "Economy since last fill (mpg)" else "Economy since last fill (L/100 km)"}\r\n")
+        for (x in fills.sortedBy { it.at }) {
+            val t = java.util.Date(x.at)
+            sb.append(day.format(t)).append(',').append(hm.format(t)).append(',').append(f(x.gal.toDouble(), 1)).append(',').append(f(x.toPct.toDouble(), 0)).append(',')
+                .append(x.kmPerL?.let { if (imperial) f(it * 2.35215, 1) else f(100.0 / it, 1) } ?: "").append("\r\n")
+        }
+        return sb.toString()
+    }
 
     /** The drives that started in [from, to). */
     fun total(drives: List<SnapDrive>, from: Long, to: Long): DriveTotal {

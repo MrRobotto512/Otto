@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.cardash.link.Dest
+import com.cardash.link.History
+import com.cardash.link.SnapRules
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
 import com.cardash.link.Pairing
@@ -65,13 +67,40 @@ object Store {
     /** Jobs marked done here that the tablet has not confirmed yet, oldest first. */
     val svcQueue = mutableStateListOf<SvcDone>()
 
-    fun saveSnap(text: String, now: Long) {
+    /**
+     * Each vehicle's drives and fill-ups, added to with every summary so the record reaches back further than one
+     * summary does. Kept in this phone's own files only.
+     */
+    var history by mutableStateOf(mapOf<String, History>()); private set
+    private var dir: java.io.File? = null
+    private fun file(id: String) = dir?.let { java.io.File(it, "history-$id.json") }
+    fun historyOf(s: Snap): History = history[s.id] ?: History(s.drives, s.fills)
+
+    /** [record] false is for looking at a made-up summary: it is shown but never written into the kept record. */
+    @Synchronized
+    fun saveSnap(text: String, now: Long, record: Boolean = true) {
         val g = Msg.parse(text)?.let { SnapMsg.readAll(it) } ?: return
         cars = g.cars; currentCar = g.current; snapAt = now
         prefs.edit().putString("garage", text).putLong("snapAt", now).apply()
+        if (!record) { history = g.cars.associate { it.id to History(it.drives, it.fills) }; return }
+        val next = HashMap(history)
+        for (c in g.cars) {
+            val was = next[c.id] ?: History(emptyList(), emptyList())
+            val h = SnapRules.merge(was, c.drives, c.fills)
+            next[c.id] = h
+            val same = h.drives.size == was.drives.size && h.fills.size == was.fills.size && h.drives.lastOrNull()?.let { a -> was.drives.lastOrNull()?.let { b -> a.start == b.start && a.km == b.km && a.runS == b.runS } } != false
+            if (!same) runCatching { file(c.id)?.writeText(SnapMsg.history(h)) }
+        }
+        history = next
     }
 
-    fun clearSnap() { cars = emptyList(); currentCar = ""; snapAt = 0; svcQueue.clear(); prefs.edit().remove("garage").remove("snapAt").remove("svc").apply() }
+    private fun loadHistory() {
+        history = dir?.listFiles { f -> f.name.startsWith("history-") && f.name.endsWith(".json") }?.associate { f ->
+            f.name.removePrefix("history-").removeSuffix(".json") to (runCatching { SnapMsg.readHistory(f.readText()) }.getOrNull() ?: History(emptyList(), emptyList()))
+        } ?: emptyMap()
+    }
+
+    fun clearSnap() { cars = emptyList(); currentCar = ""; snapAt = 0; svcQueue.clear(); prefs.edit().remove("garage").remove("snapAt").remove("svc").apply(); loadHistory() }
     fun pick(id: String) { picked = id; prefs.edit().putString("picked", id).apply() }
 
     fun markDone(car: String, key: String, name: String, now: Long) {
@@ -81,6 +110,7 @@ object Store {
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phone", Context.MODE_PRIVATE)
+        dir = ctx.filesDir; loadHistory()
         phoneId = prefs.getString("phoneId", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("phoneId", it).apply() }
         val s = prefs.getString("secret", null)?.let { runCatching { Base64.decode(open(it), Base64.NO_WRAP) }.getOrNull() }
         if (s != null && s.size == LinkRules.SECRET_BYTES) { secret = s; tabletId = prefs.getString("tabletId", null); tabletName = prefs.getString("tabletName", null) ?: "Otto" }
@@ -101,6 +131,7 @@ object Store {
     fun unpair() {
         secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
         prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
+        dir?.listFiles { f -> f.name.startsWith("history-") }?.forEach { it.delete() }; history = emptyMap()
         savePark(null); saveKeep(false)
     }
 
