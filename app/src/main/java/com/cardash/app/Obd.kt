@@ -538,6 +538,25 @@ object Obd {
                 if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"
             }
         }
+        /**
+         * Engine torque for the Performance view (docs/CHECKS.md 5g): one read request to the page the pack names,
+         * each round while that view is open. Five rounds without an answer end it until the next connection.
+         */
+        val perfJob = if (pn == '6') PerfRules.torqueJob(Packs.forCar(Cars.current)) else null
+        var perfFails = 0
+        fun pollPerf(rpm: Float?) {
+            val (m, page) = perfJob ?: return
+            val p = module(m.request, m.reply) {
+                if (m.leave != null || readOpened.add(m.request)) m.session?.let { cmd(it) }
+                try {
+                    var p = Body.payload(cmd(page.read, 1500), page.answer)
+                    if (p == null && m.session != null) { cmd(m.session); p = Body.payload(cmd(page.read, 1500), page.answer) }
+                    p
+                } finally { m.leave?.let { cmd(it) } }
+            }
+            if (p == null) { if (++perfFails >= 5) Perf.note = "The transmission computer is not answering, so torque is not read" } else { perfFails = 0; Perf.note = null }
+            Perf.torque(p?.let { PerfRules.torque(page, it) }, rpm)
+        }
         /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
         fun pollRearDial(): Boolean = module("744", "764") {
             val v = ClimateBus.rearDial(ClimateTests.page(cmd("2102", 1500)))
@@ -714,6 +733,7 @@ object Obd {
             }
             var d = data
             val sp = q("0D")
+            val spAt = SystemClock.elapsedRealtime()
             val rp = q("0C")
             if (sp == null && rp == null) { if (++fails > 8) throw silent("Lost vehicle data") } else fails = 0
             sp?.let { d = d.copy(speedKmh = it[0].toFloat()) }
@@ -744,6 +764,12 @@ object Obd {
             data = d
             record(d)
             Health.feed(d)
+            sp?.let { Perf.speed(spAt / 1000.0, it[0].toFloat()) }
+            Perf.drive(d.runtimeS)
+            if (Perf.watching) {
+                q("0E")?.let { Perf.timing = it[0] / 2f - 64f }
+                if (perfJob != null && perfFails < 5) pollPerf(if (rp != null) d.rpm else null)
+            }
             if (bodyFails < 5 && cycle % 3 == 1) {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }

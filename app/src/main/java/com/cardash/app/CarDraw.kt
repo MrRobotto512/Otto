@@ -162,18 +162,22 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     val art = artFor(car.shape)
     val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
     var auto by remember(car.id) { mutableStateOf(false) }
-    // 0 from the side, 1 from above, 2 the engine (on a vehicle that has an engine drawing); a tap moves to the next
+    // 0 from the side, 1 from above, then the vehicle's other views; a tap moves to the next
     var byHand by remember(car.id) { mutableStateOf<Int?>(null) }
     val engine = EngineRules.art(car)
-    val views = if (engine != null) 3 else 2
+    // the views in order: side, above, then the engine and the performance figures where the vehicle has them
+    val kinds = listOfNotNull("side", "above", if (engine != null) "engine" else null, if (PerfRules.torqueJob(Packs.forCar(car)) != null) "perf" else null)
+    val views = kinds.size
     LaunchedEffect(needsTop) {
         if (needsTop) { byHand = null; auto = true } else { delay(3000); auto = false }
     }
     val view = byHand ?: if (auto) 1 else 0
     Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Crossfade(view, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = (view + 1) % views }, label = "view") { shown ->
-            if (shown == 2 && engine != null) EngineView(car, engine, Modifier.fillMaxSize().padding(top = 6.dp))
-            else if (shown == 1) TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
+            val kind = kinds.getOrElse(shown) { "side" }
+            if (kind == "engine" && engine != null) EngineView(car, engine, Modifier.fillMaxSize().padding(top = 6.dp))
+            else if (kind == "perf") PerfView(Modifier.fillMaxSize().padding(top = 6.dp))
+            else if (kind == "above") TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
             else { val marks = marks(body); Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, marks) } } }
         }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

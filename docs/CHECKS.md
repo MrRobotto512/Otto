@@ -422,6 +422,27 @@ pressure) are in the pack but not marked confirmed, so they are not shown.
 The scan tool labels several QX56 values with the wrong unit (Fahrenheit shown as "deg C", pound-feet as "Nm", psi as
 "kPa"). The pack stores what the truck sends: Celsius, newton-metres, kilopascals.
 
+### 5g. Performance view (Vehicle page, drawing after the engine)
+
+Offered on a vehicle whose pack has a confirmed "Engine torque" reading in Nm (today the QX56 only). It raises no
+warning and judges nothing; every figure is a reading or plain arithmetic on readings.
+
+- **Torque** is the transmission computer's own engine-torque figure, the number it shifts by. One read request to
+  the page the pack names, each round while the view is open, and not otherwise. It is the computer's estimate, not a
+  dyno measurement. In the pack it was matched against the scan tool at idle only (about 8 Nm in Park, 2026-12-06);
+  it has not been seen under load. A value above 800 Nm is not shown (the field would read that way if the computer
+  ever reports a negative torque by wrapping round).
+- **Power** is that torque times engine speed (standard request 0C, read in the same round, so a fraction of a second
+  apart): kW = Nm x rpm / 9549. Peaks are the highest seen since the view was opened this drive.
+- **Timing advance** (standard request 0E), engine load, intake air and air flow are shown as read. No "pulling
+  timing" flag is raised: what counts as normal advance for this engine at a given load is not known yet, so that
+  limit stays off until drives have been recorded.
+- **Timers** run whenever the adapter is connected: 0-60, 30-50 and 50-70 mph (0-100, 50-80, 80-120 km/h in metric).
+  Speed is the vehicle's own figure in whole km/h, read about twice a second, so the start and the finish are each
+  known only to within one reading. The time shown is the middle of what the readings allow, with the plus-or-minus
+  beside it; nothing is interpolated. A run is dropped if the speed falls 3 km/h below its highest, if two readings
+  are more than 2 s apart, or after 90 s. "Best" is the shortest this drive (since the engine was started).
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |

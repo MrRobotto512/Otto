@@ -736,4 +736,40 @@ class CodeWordsTest {
         assertEquals("1.193 A", Readings.text(Reading("M", "A", 1.193f, "A", 0.001f), t, "°")); assertEquals("579 rpm", Readings.text(Reading("M", "R", 579f, "rpm", 1f), t, "°"))
         assertEquals("0.0 deg", Readings.text(Reading("M", "S", -0.04f, "deg", 0.1f), t, "°")); assertEquals("25 W/m²", Readings.text(Reading("M", "S", 25f, "W/m2", 5f), t, "°"))
     }
+
+    @Test fun `performance view reads torque only where a pack confirms it`() {
+        val qx = Packs.forCar(Cars.presets.first { it.id == "qx56" })
+        val (m, page) = PerfRules.torqueJob(qx)!!
+        assertEquals("Transmission", m.name); assertNull(m.leave)
+        assertNull(PerfRules.torqueJob(Packs.forCar(Cars.presets.first { it.id == "armada" }))); assertNull(PerfRules.torqueJob(null))
+        val b = IntArray(page.minBytes)
+        b[63] = 0x0F; b[64] = 0xA0   // 4000 x 0.1 = 400 Nm
+        assertEquals(400f, PerfRules.torque(page, b)!!, 0.01f)
+        b[63] = 0xFF; b[64] = 0xF0   // a wrapped negative is not a torque
+        assertNull(PerfRules.torque(page, b)); assertNull(PerfRules.torque(page, IntArray(page.minBytes - 1)))
+        // one lb-ft at 5252 rpm is one horsepower
+        assertEquals(1f, PerfRules.hp(PerfRules.kw(1f / PerfRules.lbft(1f), 5252f)), 0.002f)
+        assertEquals(listOf("0–60 mph", "30–50 mph", "50–70 mph"), PerfRules.sprints(true).map { it.first })
+        assertEquals("—", PerfRules.time(null)); assertEquals("9.4 s ±0.5", PerfRules.time(SprintResult(9.42f, 0.5f)))
+    }
+
+    @Test fun `timed runs give the middle of what the readings allow`() {
+        // 10 km/h gained each second, read twice a second, moving off at t = 2.2 s: 60 mph (96.56) comes 9.656 s later
+        fun run(s: Sprint, lift: Double? = null, gap: Double? = null): SprintResult? {
+            var out: SprintResult? = null; var t = 0.0
+            while (t < 20) {
+                var v = Math.floor(maxOf(0.0, (t - 2.2) * 10)).toFloat()
+                if (lift != null && t > lift) v = 30f
+                if (gap == null || t < gap || t > gap + 3) s.step(t, v)?.let { out = it }
+                t += 0.5
+            }
+            return out
+        }
+        val r = run(Sprint(0f, 60 * PerfRules.MILE))!!
+        assertTrue(Math.abs(r.seconds - 9.656f) <= r.within); assertEquals(0.5f, r.within, 0.01f)
+        val pass = run(Sprint(30 * PerfRules.MILE, 50 * PerfRules.MILE))!!
+        assertTrue(Math.abs(pass.seconds - 3.22f) <= pass.within)
+        assertNull(run(Sprint(0f, 60 * PerfRules.MILE), lift = 8.0))   // lifted off before the target
+        assertNull(run(Sprint(0f, 60 * PerfRules.MILE), gap = 6.0))    // readings missing for three seconds
+    }
 }
