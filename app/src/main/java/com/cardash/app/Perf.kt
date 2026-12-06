@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -151,12 +150,12 @@ fun PerfView(modifier: Modifier) {
                 Perf.peakNm?.let { "peak ${(if (imp) PerfRules.lbft(it.first) else it.first).roundToInt()} at ${at(it.second)}" }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small("Timing advance", Perf.timing?.let { String.format(Locale.US, "%.1f°", it) }, Modifier.weight(1f))
-            Small("Engine load", d.loadPct?.let { "${it.roundToInt()}%" }, Modifier.weight(1f))
+            Small("Advance", Perf.timing?.let { String.format(Locale.US, "%.1f°", it) }, Modifier.weight(1f))
+            Small("Load", d.loadPct?.let { "${it.roundToInt()}%" }, Modifier.weight(1f))
             Small("Intake air", d.intakeC?.let { Fmt.temp(it) + Fmt.tempUnit }, Modifier.weight(1f))
             Small("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) }, Modifier.weight(1f))
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF12161D)).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF12161D)).padding(horizontal = 14.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 Text("Timed runs", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1.1f))
                 Text("Last", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
@@ -164,10 +163,10 @@ fun PerfView(modifier: Modifier) {
             }
             for ((label, _, _) in PerfRules.sprints(imp)) {
                 val r = Perf.times[label]
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, fontSize = 16.sp, color = Color(0xFFD5DAE1), modifier = Modifier.weight(1.1f), maxLines = 1)
-                    Text(PerfRules.time(r?.first), fontSize = 16.sp, color = if (r == null) Dim else Color.White, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text(PerfRules.time(r?.second), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (r == null) Dim else Good, modifier = Modifier.weight(1f), maxLines = 1)
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, fontSize = 15.sp, color = Color(0xFFD5DAE1), modifier = Modifier.weight(1.1f), maxLines = 1)
+                    Text(PerfRules.time(r?.first), fontSize = 15.sp, color = if (r == null) Dim else Color.White, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text(PerfRules.time(r?.second), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (r == null) Dim else Good, modifier = Modifier.weight(1f), maxLines = 1)
                 }
             }
         }
@@ -184,22 +183,21 @@ fun PerfView(modifier: Modifier) {
 
 @Composable
 private fun Big(title: String, value: String?, unit: String, under: String?, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF12161D)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF12161D)).padding(horizontal = 16.dp, vertical = 7.dp)) {
         Text(title, fontSize = 14.sp, color = Dim)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 54.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White, maxLines = 1)
+            Text(value ?: "—", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White, maxLines = 1)
             Spacer(Modifier.width(8.dp))
-            Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.padding(bottom = 10.dp))
+            Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.padding(bottom = 7.dp))
         }
         Text(under ?: "no peak yet", fontSize = 13.sp, color = Dim, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
     }
 }
 
 @Composable
 private fun Small(title: String, value: String?, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF12161D)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF12161D)).padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text(title, fontSize = 12.sp, color = Dim, maxLines = 1)
-        Text(value ?: "—", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else Color.White, maxLines = 1)
+        Text(value ?: "—", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else Color.White, maxLines = 1)
     }
 }
