@@ -28,7 +28,7 @@ object Prefs {
     var demo by mutableStateOf(false)
     var traffic by mutableStateOf(true)
     /** Which of the owner's vehicles the tablet is in (see Cars). */
-    var car by mutableStateOf("qx56")
+    var car by mutableStateOf("generic")
     /** Show boost / manifold pressure readouts. Off for naturally aspirated engines. */
     var turbo by mutableStateOf(false)
     /** Tilted chase camera with 3D buildings while a route is active. */
@@ -99,6 +99,7 @@ object Prefs {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("cardash", Context.MODE_PRIVATE)
         Keys.init(ctx)
+        Cars.init(ctx)
         PhoneLink.init(ctx)
         obdMac = sp.getString("obdMac", null)
         obdName = sp.getString("obdName", null)
@@ -108,7 +109,7 @@ object Prefs {
         voice = sp.getBoolean("voice", true)
         demo = sp.getBoolean("demo", false)
         traffic = sp.getBoolean("traffic", true)
-        car = sp.getString("car", "qx56") ?: "qx56"
+        car = sp.getString("car", "generic") ?: "generic"
         turbo = sp.getBoolean("turbo", false)
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)

@@ -55,7 +55,10 @@ import com.cardash.link.LinkHandshake
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
 import com.cardash.link.PosMsg
+import com.cardash.link.Garage
 import com.cardash.link.Snap
+import com.cardash.link.SnapLog
+import com.cardash.link.SvcDone
 import com.cardash.link.SnapDrive
 import com.cardash.link.SnapFill
 import com.cardash.link.SnapMsg
@@ -231,6 +234,16 @@ object PhoneLink {
                         }
                     }
                     "ping" -> a.channel.send(Msg.pong())
+                    "svc" -> {
+                        val d = SnapMsg.readDone(m, System.currentTimeMillis()) ?: continue
+                        val done = java.util.concurrent.CountDownLatch(1)
+                        var said = ""
+                        // the log is the dashboard's own: it is changed on the main thread, like a tap on the Health page
+                        main.post { said = runCatching { PhoneSnap.logDone(d) }.getOrDefault("Otto could not log that."); done.countDown() }
+                        done.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
+                        PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
                     "dest" -> {
                         val d = Msg.readDest(m) ?: continue
                         main.post { offer = d }
@@ -351,37 +364,62 @@ fun ColumnScope.PhonePage(ctx: Context) {
 }
 
 /**
- * The vehicle summary sent to a linked phone: the last timed fuel reading, the battery before a recent start, the
- * codes on the last recorded drive, what the health check has to say, the service log and the recorded drives.
- * Only what Otto has read from the real truck: nothing in demo mode, and a figure it does not have is left out.
+ * The vehicle summaries sent to a linked phone, one for every vehicle this tablet holds something about: the last
+ * timed fuel reading, the battery before a recent start, the codes on the last recorded drive, what the health
+ * check has to say, the service log and the recorded drives. Only what Otto has read from the real vehicle:
+ * nothing in demo mode, and a figure it does not have is left out.
  */
 object PhoneSnap {
     private const val DAYS = 35
     /** A drive file's totals, kept until the file grows: path to (length, totals). */
     private val sums = HashMap<String, Pair<Long, DriveSum?>>()
 
+    private fun drives(car: String, since: Long): List<DriveSum> = DriveLog.files(car, since).mapNotNull { f ->
+        val len = f.length()
+        val hit = sums[f.path]
+        if (hit != null && hit.first == len) hit.second else runCatching { f.useLines { Week.drive(it) } }.getOrNull().also { sums[f.path] = len to it }
+    }
+
+    /** What a job is called, for a key from the service or repair lists. */
+    fun jobName(key: String): String? = Health.SERVICE.firstOrNull { it.key == key }?.name ?: Health.REPAIRS.firstOrNull { it.first == key }?.second
+
+    private fun one(car: Car, now: Long): Snap {
+        val trips = Health.trips.filter { it.car == car.id }
+        val fuel = Health.fuelKnown(car.id)
+        val rest = trips.takeLast(3).lastOrNull { it.restV != null }
+        val last = trips.lastOrNull()
+        return Snap(
+            car.id, car.name, Prefs.imperial,
+            fuel?.first, fuel?.second ?: 0, fuel?.takeIf { car.confirmed }?.let { it.first / 100.0 * car.tankGal * car.mpg * 1.609344 },
+            rest?.restV, rest?.start ?: 0,
+            last?.codes, last?.let { it.start + it.runS * 1000L } ?: 0,
+            Health.kmOf(car.id), Health.hoursOf(car.id),
+            Health.findings(trips, car.id).map { SnapNote(it.level, it.title, it.detail) },
+            Health.SERVICE.map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
+            drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt())) },
+            Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
+            Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
+        )
+    }
+
     @Synchronized
     fun build(now: Long = System.currentTimeMillis()): String? = runCatching {
         if (Prefs.demo) return null
-        val car = Cars.current
-        val trips = Health.trips.filter { it.car == car.id }
-        val drives = DriveLog.files(car.id, now - DAYS * 86_400_000L).mapNotNull { f ->
-            val len = f.length()
-            val hit = sums[f.path]
-            if (hit != null && hit.first == len) hit.second else runCatching { f.useLines { Week.drive(it) } }.getOrNull().also { sums[f.path] = len to it }
-        }.filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt())) }
-        val fuel = Health.fuelKnown()
-        val rest = trips.takeLast(3).lastOrNull { it.restV != null }
-        val last = trips.lastOrNull()
-        SnapMsg.write(Snap(
-            car.name, Prefs.imperial,
-            fuel?.first, fuel?.second ?: 0, fuel?.let { it.first / 100.0 * car.tankGal * car.mpg * 1.609344 },
-            rest?.restV, rest?.start ?: 0,
-            last?.codes, last?.let { it.start + it.runS * 1000L } ?: 0,
-            Health.km(), Health.hours(),
-            Health.findings(trips).map { SnapNote(it.level, it.title, it.detail) },
-            Health.SERVICE.map { item -> Health.serviceState(item).let { SnapService(item.name, it.used, it.text) } },
-            drives, Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
-        ))
+        val seen = Health.carsSeen()
+        val current = Cars.current
+        // the vehicle the tablet is in comes first; a stand-in "my vehicle" with nothing recorded is not a vehicle
+        val cars = (listOf(current) + Cars.list.filter { it.id != current.id && it.id in seen }).filter { it.id != Cars.GENERIC.id || it.id in seen }
+        SnapMsg.writeAll(Garage(cars.map { one(it, now) }, current.id))
     }.getOrNull()
+
+    /** Puts a job the phone reported into that vehicle's log. The distance and engine time since are what its recorded drives since then add up to. */
+    @Synchronized
+    fun logDone(d: SvcDone): String {
+        val car = Cars.list.firstOrNull { it.id == d.car } ?: return "Otto does not have that vehicle any more."
+        val name = jobName(d.key) ?: return "Otto does not know that job."
+        if (Prefs.demo) return "Otto is in demo mode, so nothing was logged."
+        val since = if (System.currentTimeMillis() - d.at > 600_000) drives(car.id, d.at).filter { it.startMs >= d.at } else emptyList()
+        val added = Health.logFor(car.id, d.key, d.at, since.sumOf { it.km }, since.sumOf { it.runS }.toLong())
+        return if (added) "Logged: $name, ${car.name}." else "$name was already logged for then."
+    }
 }

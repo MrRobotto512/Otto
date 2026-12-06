@@ -173,7 +173,12 @@ object Health {
             val o = if (text.trimStart().startsWith("[")) JSONObject().put("trips", JSONArray(text)) else JSONObject(text)
             fun <T> list(k: String, f: (JSONObject) -> T): List<T> = o.optJSONArray(k)?.let { a -> List(a.length()) { f(a.getJSONObject(it)) } } ?: emptyList()
             trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }; warned = list("warned") { Warned.from(it) }
-            totalKm = o.optDouble("km", 0.0); engineS = o.optLong("engineS"); idleS = o.optLong("idleS")
+            counts.clear()
+            val cs = o.optJSONObject("counts")
+            if (cs != null) cs.keys().forEach { k -> cs.optJSONObject(k)?.let { c -> counts[k] = Count(c.optDouble("km", 0.0), c.optLong("engineS"), c.optLong("idleS")) } }
+            // before the counters were kept per vehicle there was one set: it belongs to the vehicle the tablet was in
+            else if (o.has("km")) counts[Cars.current.id] = Count(o.optDouble("km", 0.0), o.optLong("engineS"), o.optLong("idleS"))
+            lastFuelCar = o.optString("lastFuelCar")
             if (o.has("lastFuel")) lastFuel = o.optDouble("lastFuel").toFloat()
             lastFuelAt = o.optLong("lastFuelAt")
         }
@@ -188,7 +193,8 @@ object Health {
                 put("log", JSONArray().apply { log.forEach { put(it.json()) } })
                 put("events", JSONArray().apply { events.forEach { put(it.json()) } })
                 put("warned", JSONArray().apply { warned.forEach { put(it.json()) } })
-                put("km", totalKm); put("engineS", engineS); put("idleS", idleS)
+                put("counts", JSONObject().apply { counts.forEach { (k, c) -> put(k, JSONObject().put("km", c.km).put("engineS", c.engineS).put("idleS", c.idleS)) } })
+                put("lastFuelCar", lastFuelCar)
                 lastFuel?.let { put("lastFuel", it.toDouble()) }
                 if (lastFuelAt > 0) put("lastFuelAt", lastFuelAt)
             }.toString())
@@ -288,16 +294,25 @@ object Health {
     var log by mutableStateOf(listOf<LogEntry>())
         private set
     /** Counted by this tablet while it is connected: distance, engine running time, and the part of that spent stopped. */
-    var totalKm = 0.0
-        private set
-    var engineS = 0L
-        private set
-    var idleS = 0L
-        private set
+    private class Count(var km: Double = 0.0, var engineS: Long = 0, var idleS: Long = 0)
+    /** One set of counters for each vehicle, so moving the tablet between vehicles does not mix their distances. */
+    private val counts = HashMap<String, Count>()
+    private fun count(car: String = Cars.current.id) = counts.getOrPut(car) { Count() }
+    var totalKm: Double
+        get() = count().km
+        private set(v) { count().km = v }
+    var engineS: Long
+        get() = count().engineS
+        private set(v) { count().engineS = v }
+    var idleS: Long
+        get() = count().idleS
+        private set(v) { count().idleS = v }
+    /** Which vehicle the last fuel reading came from: a reading from another vehicle says nothing about this one's tank. */
+    private var lastFuelCar = ""
     private var lastFuel: Float? = null
     private var lastFuelAt = 0L
     /** The last steady fuel reading from the real truck and when it was taken; null until one has been timed. */
-    fun fuelKnown(): Pair<Float, Long>? = lastFuel?.let { f -> if (lastFuelAt > 0) f to lastFuelAt else null }
+    fun fuelKnown(car: String = Cars.current.id): Pair<Float, Long>? = lastFuel?.let { f -> if (lastFuelAt > 0 && lastFuelCar == car) f to lastFuelAt else null }
     private var fuelChecked = false
     private var lastCodes = 0
 
@@ -318,7 +333,7 @@ object Health {
         if (!fuelChecked) {
             if (Clock.up() - upAt < 20_000) return // let the gauge settle
             fuelChecked = true
-            val was = lastFuel
+            val was = lastFuel.takeIf { lastFuelCar == Cars.current.id }
             if (was != null && f - was >= (if (speed > 0f) 12f else 8f)) {
                 val car = Cars.current
                 val prev = fills.lastOrNull { it.car == car.id }
@@ -329,7 +344,7 @@ object Health {
                 fills = (fills + fill).takeLast(200)
                 Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good, flourish = true)
             }
-            lastFuel = f; lastFuelAt = Clock.wall()
+            lastFuel = f; lastFuelAt = Clock.wall(); lastFuelCar = Cars.current.id
             save()
         } else { lastFuel = (lastFuel ?: f) * 0.9f + f * 0.1f; lastFuelAt = Clock.wall() }
     }
@@ -383,6 +398,20 @@ object Health {
     fun shownLog(): List<LogEntry> = if (Prefs.demo) demoLog else log.filter { it.car == Cars.current.id }
     fun km(): Double = if (Prefs.demo) 9650.0 else totalKm
     fun hours(): Float = if (Prefs.demo) 310f else engineS / 3600f
+    /** The real counters and log for one vehicle, whichever vehicle the tablet is in now. Never demo figures. */
+    fun kmOf(car: String): Double = counts[car]?.km ?: 0.0
+    fun hoursOf(car: String): Float = (counts[car]?.engineS ?: 0L) / 3600f
+    fun logOf(car: String): List<LogEntry> = log.filter { it.car == car }
+    /** Every vehicle this tablet holds anything about. */
+    fun carsSeen(): Set<String> = (trips.map { it.car } + fills.map { it.car } + log.map { it.car } + counts.keys).toSet()
+
+    /** A job logged from the phone for [car]. [kmSince] and the engine time since are what that vehicle has done since [at]. Returns false when it is already there. */
+    fun logFor(car: String, key: String, at: Long, kmSince: Double, ranSince: Long): Boolean {
+        if (log.any { it.car == car && it.key == key && abs(it.at - at) < 60_000 }) return false
+        log = (log + LogEntry(at, car, key, (kmOf(car) - kmSince).coerceAtLeast(0.0), ((counts[car]?.engineS ?: 0L) - ranSince).coerceAtLeast(0))).sortedBy { it.at }
+        save()
+        return true
+    }
     fun idleShare(): Float? = if (Prefs.demo) 0.31f else if (engineS > 3600) idleS.toFloat() / engineS else null
 
     /** The owner logging a job as done today. */
@@ -403,11 +432,11 @@ object Health {
     fun undo(e: LogEntry) { if (Prefs.demo) demoLog = demoLog - e else { log = log - e; save() } }
 
     /** How much of a job's interval has been used since it was last logged. */
-    fun serviceState(item: ServiceItem): ServiceState {
-        val last = shownLog().lastOrNull { it.key == item.key } ?: return ServiceState(null, "Not logged yet. Log the next one to start tracking it.", "")
-        val mi = ((km() - last.km) * 0.621371).coerceAtLeast(0.0)
+    fun serviceState(item: ServiceItem, car: String? = null): ServiceState {
+        val last = (if (car == null) shownLog() else logOf(car)).lastOrNull { it.key == item.key } ?: return ServiceState(null, "Not logged yet. Log the next one to start tracking it.", "")
+        val mi = (((if (car == null) km() else kmOf(car)) - last.km) * 0.621371).coerceAtLeast(0.0)
         val months = (Clock.wall() - last.at) / 2_629_800_000.0
-        val hrs = (hours() - last.engineS / 3600f).coerceAtLeast(0f)
+        val hrs = ((if (car == null) hours() else hoursOf(car)) - last.engineS / 3600f).coerceAtLeast(0f)
         val parts = listOf("distance" to (mi / item.miles).toFloat(), "time" to (months / item.months).toFloat(), "engine hours" to if (item.hours > 0) hrs / item.hours else 0f)
         val (by, used) = parts.maxByOrNull { it.second }!!
         val since = (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", mi) else String.format(Locale.US, "%,.0f km", mi / 0.621371)) +
@@ -487,7 +516,7 @@ object Health {
     fun wipe() {
         check(file == null) { "wipe() is for replays only; this tablet has stored data" }
         trips = emptyList(); fills = emptyList(); log = emptyList(); events = emptyList(); warned = emptyList()
-        acc = null; restV = null; totalKm = 0.0; engineS = 0; idleS = 0; lastFuel = null; lastFuelAt = 0; lastCodes = 0; last = null
+        acc = null; restV = null; counts.clear(); lastFuelCar = ""; lastFuel = null; lastFuelAt = 0; lastCodes = 0; last = null
         linkUp()
     }
 
@@ -581,7 +610,7 @@ object Health {
 
     fun recent(list: List<TripRec>, get: (TripRec) -> Float?): Float? = med(list.takeLast(RECENT), get)
 
-    fun findings(list: List<TripRec>): List<HealthNote> {
+    fun findings(list: List<TripRec>, car: String? = null): List<HealthNote> {
         val out = ArrayList<HealthNote>()
         fun v(x: Float) = String.format(Locale.US, "%.1f V", x)
         fun t(x: Float) = Fmt.temp(x) + Fmt.tempUnit
@@ -637,7 +666,7 @@ object Health {
                 "$fl flared upshift${if (fl == 1) "" else "s"} and $sl slip${if (sl == 1) "" else "s"} at steady load over the last ${rec.size} drive${if (rec.size == 1) "" else "s"}. Each one is in the Logbook with the readings at that moment. Once or twice on a grade can be normal; a pattern is worth a fluid check.")
         }
         for (item in SERVICE) {
-            val st = serviceState(item)
+            val st = serviceState(item, car)
             val u = st.used ?: continue
             if (u >= 1.1f) out += HealthNote(0, "${item.name} is overdue", st.text)
             else if (u >= 0.9f) out += HealthNote(0, "${item.name} is due soon", st.text)

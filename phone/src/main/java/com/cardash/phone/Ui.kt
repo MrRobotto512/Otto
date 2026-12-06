@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -100,7 +101,7 @@ internal val Faint = Color(0xFF5A6473)
 internal val Orbitron = FontFamily(Font(R.font.orbitron))
 internal val Raj = FontFamily(Font(R.font.rajdhani_medium, FontWeight.Medium), Font(R.font.rajdhani_bold, FontWeight.Bold))
 
-enum class Tab(val label: String, val icon: ImageVector) { TODAY("Today", Icons.Filled.Speed), SEND("Send", Icons.Filled.NearMe), PARKED("Parked", Icons.Filled.LocalParking), LINK("Link", Icons.Filled.Link) }
+enum class Tab(val label: String, val icon: ImageVector) { TODAY("Today", Icons.Filled.Speed), SEND("Send", Icons.Filled.NearMe), PARKED("Parked", Icons.Filled.LocalParking), SERVICE("Service", Icons.Filled.Build), LINK("Link", Icons.Filled.Link) }
 
 object Nav { var tab by mutableStateOf(Tab.TODAY) }
 
@@ -121,6 +122,7 @@ fun App(act: Actions) {
                         Tab.TODAY -> TodayTab()
                         Tab.SEND -> SendTab()
                         Tab.PARKED -> ParkedTab(act)
+                        Tab.SERVICE -> ServiceTab()
                         Tab.LINK -> LinkTab(act)
                     }
                     Spacer(Modifier.height(8.dp))
@@ -259,7 +261,7 @@ internal fun BottomBar() {
                     Spacer(Modifier.height(11.dp))
                     Icon(t.icon, null, Modifier.size(24.dp), tint = if (on) Accent else Faint)
                     Spacer(Modifier.height(3.dp))
-                    Text(t.label.uppercase(), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 2.sp, color = if (on) Ink else Faint)
+                    Text(t.label.uppercase(), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 1.sp, color = if (on) Ink else Faint, maxLines = 1)
                 }
             }
         }

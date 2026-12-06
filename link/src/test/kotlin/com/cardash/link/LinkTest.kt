@@ -154,12 +154,13 @@ class LinkTest {
             assertNull(bad, PosMsg.read(JSONObject(bad), now))
     }
 
-    private fun sample(now: Long) = Snap(
-        "Armada", true, 62f, now - 3_600_000, 380.0, 12.5f, now - 7_200_000, 0, now - 3_600_000, 15_530.0, 310f,
+    private fun sample(now: Long, id: String = "armada") = Snap(
+        id, "Armada", true, 62f, now - 3_600_000, 380.0, 12.5f, now - 7_200_000, 0, now - 3_600_000, 15_530.0, 310f,
         listOf(SnapNote(0, "Engine oil and filter is due soon", "92% used, by distance"), SnapNote(1, "Charging is weak", "Usually 13.1 V")),
-        listOf(SnapService("Engine oil and filter", 0.92f, "Last done 1 Jun"), SnapService("Brake fluid", null, "Not logged yet.")),
+        listOf(SnapService("oil", "Engine oil and filter", 0.92f, "Last done 1 Jun"), SnapService("brake", "Brake fluid", null, "Not logged yet.")),
         listOf(SnapDrive(now - 2 * 86_400_000L, 20.0, 3.0, 1500, 300), SnapDrive(now - 9 * 86_400_000L, 100.0, 12.0, 4000, 200)),
         listOf(SnapFill(now - 5 * 86_400_000L, 18.5f, 96f, 5.9f)),
+        listOf(SnapLog("oil", "Engine oil and filter", now - 150 * 86_400_000L)),
     )
 
     @Test fun `a summary survives the trip and impossible figures are dropped one by one`() {
@@ -174,7 +175,7 @@ class LinkTest {
         val b = SnapMsg.read(o)!!
         assertNull(b.fuelPct); assertNull(b.rangeKm); assertNull(b.restV); assertEquals(1, b.drives.size); assertEquals(1, b.notes.size); assertEquals(0, b.codes)
         // nothing known is nothing shown
-        val bare = SnapMsg.read(JSONObject("{\"t\":\"snap\",\"car\":\"Armada\"}"))!!
+        val bare = SnapMsg.read(JSONObject("{\"t\":\"snap\",\"id\":\"armada\",\"car\":\"Armada\"}"))!!
         assertNull(bare.fuelPct); assertNull(bare.codes); assertTrue(bare.drives.isEmpty())
         assertNull(SnapMsg.read(JSONObject("{\"t\":\"snap\"}"))); assertNull(SnapMsg.read(JSONObject("{\"t\":\"pos\",\"car\":\"x\"}")))
     }
@@ -183,7 +184,7 @@ class LinkTest {
         val now = 1_800_000_000_000L
         val s = sample(now)
         assertEquals("Have it checked this week", SnapRules.headline(s))
-        fun with(notes: List<SnapNote>, codes: Int?, drives: List<SnapDrive> = s.drives) = Snap(s.car, true, null, 0, null, null, 0, codes, if (codes == null) 0 else now, 0.0, 0f, notes, emptyList(), drives, emptyList())
+        fun with(notes: List<SnapNote>, codes: Int?, drives: List<SnapDrive> = s.drives) = Snap(s.id, s.car, true, null, 0, null, null, 0, codes, if (codes == null) 0 else now, 0.0, 0f, notes, emptyList(), drives, emptyList())
         assertEquals("Nothing to report", SnapRules.headline(with(emptyList(), 0)))
         assertEquals("2 fault codes stored", SnapRules.headline(with(emptyList(), 2)))
         assertEquals("One thing to keep an eye on", SnapRules.headline(with(listOf(SnapNote(0, "a", "")), 0)))
@@ -198,5 +199,23 @@ class LinkTest {
         assertEquals("25 min", SnapRules.duration(1500)); assertEquals("1 h 7 min", SnapRules.duration(4000))
         assertEquals("just now", SnapRules.age(now - 30_000, now)); assertEquals("45 min ago", SnapRules.age(now - 45 * 60_000, now)); assertEquals("3 h ago", SnapRules.age(now - 3 * 3_600_000L, now)); assertEquals("2 days ago", SnapRules.age(now - 2 * 86_400_000L - 5, now))
         assertEquals(listOf("Engine oil and filter"), SnapRules.tracked(s).map { it.name })
+    }
+
+    @Test fun `a garage keeps each vehicle apart and a job done crosses only when it makes sense`() {
+        val now = 1_800_000_000_000L
+        val g = SnapMsg.readAll(JSONObject(SnapMsg.writeAll(Garage(listOf(sample(now), sample(now, "c-fordf150")), "c-fordf150"))))!!
+        assertEquals(listOf("armada", "c-fordf150"), g.cars.map { it.id }); assertEquals("c-fordf150", g.current)
+        assertEquals("oil", g.cars[0].service[0].key); assertEquals(1, g.cars[0].log.size)
+        // a vehicle with no usable id is left out, the same vehicle twice counts once, and a "current" that is not listed is nobody
+        val o = JSONObject(SnapMsg.writeAll(Garage(listOf(sample(now), sample(now), sample(now, "b")), "zzz")))
+        o.getJSONArray("cars").getJSONObject(2).put("id", "Not An Id")
+        val b = SnapMsg.readAll(o)!!
+        assertEquals(1, b.cars.size); assertEquals("", b.current)
+        assertNull(SnapMsg.readAll(JSONObject("{\"t\":\"snap\"}")))
+        val id = LinkRules.newId()
+        val d = SnapMsg.readDone(JSONObject(SnapMsg.done(SvcDone(id, "armada", "oil", "Engine oil and filter", now - 3_600_000))), now)!!
+        assertEquals("armada", d.car); assertEquals("oil", d.key); assertEquals(now - 3_600_000, d.at)
+        fun bad(car: String = "armada", key: String = "oil", at: Long = now) = SnapMsg.readDone(JSONObject(SnapMsg.done(SvcDone(id, car, key, "x", at))), now)
+        assertNull(bad(car = "../etc")); assertNull(bad(key = "")); assertNull(bad(at = now + 3 * 86_400_000L)); assertNull(bad(at = 0)); assertNotNull(bad())
     }
 }

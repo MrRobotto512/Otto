@@ -40,7 +40,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Bad = Color(0xFFFF5A5A)
+internal val Bad = Color(0xFFFF5A5A)
 
 /**
  * What Otto last knew about the truck, shown wherever the phone is. Everything here came from the tablet in one
@@ -64,6 +64,7 @@ internal fun TodayTab() {
     val worst = SnapRules.worst(s)
     val tint = when { worst == 2 -> Bad; worst == 1 -> Warn; worst == 0 -> Accent; (s.codes ?: 0) > 0 -> Warn; s.codes == null && s.drives.isEmpty() -> Dim; else -> Good }
 
+    VehicleSwitch()
     Label(s.car)
     Panel(glow = tint, pad = 20.dp) {
         Tag(if (linked) "Live from Otto" else "As of " + SnapRules.age(Store.snapAt, now), if (linked) Good else Dim)
@@ -107,26 +108,6 @@ internal fun TodayTab() {
             Body("Engine on for ${SnapRules.duration(week.runS)}, ${SnapRules.duration(week.idleS)} of it standing still.", Dim, 15)
         }
         if (before.drives > 0) Body("The seven days before: ${before.drives} drive${if (before.drives == 1) "" else "s"}, ${SnapRules.dist(before.km, s.imperial)}.", Faint, 15)
-    }
-
-    if (s.service.isNotEmpty()) {
-        val tracked = SnapRules.tracked(s)
-        Label("Service")
-        Panel(pad = 16.dp) {
-            tracked.forEach { j ->
-                val u = j.used!!
-                val c = if (u >= 1.1f) Bad else if (u >= 0.9f) Warn else Accent
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(j.name, Modifier.weight(1f), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (u >= 1.1f) "Overdue" else if (u >= 0.9f) "Due soon" else "${(u * 100).toInt()}% used", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (u >= 0.9f) c else Dim)
-                    }
-                    Bar(u, c)
-                }
-            }
-            val rest = s.service.size - tracked.size
-            if (rest > 0) Body(if (tracked.isEmpty()) "No jobs are logged yet. Log one on Otto's Health page and it is tracked from then on." else "$rest more job${if (rest == 1) " is" else "s are"} not logged yet. Log them on Otto's Health page to track them.", Faint, 15)
-        }
     }
 
     if (s.drives.isNotEmpty()) {
@@ -197,11 +178,11 @@ private fun RowScope.Figure(value: String, unit: String) {
 }
 
 @Composable
-private fun Bar(part: Float, tint: Color) {
+internal fun Bar(part: Float, tint: Color) {
     Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Line)) {
         Box(Modifier.fillMaxWidth(part.coerceIn(0.02f, 1f)).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.7f), tint))))
     }
 }
 
 @Composable
-private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.6f)))
+internal fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(Line.copy(alpha = 0.6f)))

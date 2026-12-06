@@ -343,4 +343,29 @@ class PagesTest {
         // a line that cannot be opened (a restored backup, another tablet's keystore) is dropped, not trusted
         assertEquals(0, PhoneRules.unpack(packed) { null }.size); assertEquals(0, PhoneRules.unpack("") { it }.size); assertEquals(0, PhoneRules.unpack("junk" + 9.toChar() + "name" + 9.toChar() + "AAAA") { it }.size)
     }
+
+    @Test fun `a vehicle of the owner's own is kept exactly and bad figures are refused`() {
+        val id = CarRules.newId("2016 Ford F-150", setOf("armada"))
+        assertEquals("c-2016fordf150", id)
+        assertEquals("c-2016fordf1502", CarRules.newId("2016 Ford F-150", setOf(id)))
+        assertEquals("c-car", CarRules.newId("***", emptySet()))
+        val car = CarRules.make(id, "2016 Ford F-150", "Red", 36f, 18f, 5f, "qx56", premium = false, confirmed = true)
+        val back = CarRules.unpack(CarRules.pack(listOf(car))).single()
+        assertEquals(id, back.id); assertEquals("2016 Ford F-150", back.name); assertEquals(36f, back.tankGal, 1e-4f); assertEquals(18f, back.mpg, 1e-4f); assertEquals(5f, back.litres, 1e-4f)
+        assertEquals("Red", back.colorName); assertEquals(true, back.custom); assertEquals(true, back.confirmed); assertEquals(false, back.premium)
+        // an id that could reach outside the vehicle's own files, or junk, is not a vehicle
+        val tab = 9.toChar(); val nl = 10.toChar()
+        fun line(id: String, name: String, tank: String = "20.0") = listOf(id, name, "Grey", tank, "20.0", "3.0", "qx56", "false", "true").joinToString(tab.toString())
+        assertEquals(0, CarRules.unpack(line("../x", "a") + nl + line("armada", "a") + nl + line("c-ok", "")).size)
+        // figures that do not read back leave the vehicle, but no longer confirmed
+        assertFalse(CarRules.unpack(line("c-ok", "Truck", tank = "banana")).single().confirmed); assertTrue(CarRules.unpack(line("c-ok", "Truck")).single().confirmed)
+        assertEquals(0, CarRules.unpack("not a vehicle").size); assertEquals(0, CarRules.unpack(null).size)
+        assertNull(CarRules.tank(0f)); assertNull(CarRules.tank(500f)); assertNull(CarRules.tank(null)); assertEquals(26f, CarRules.tank(26f)!!, 1e-4f)
+        assertNull(CarRules.mpg(1f)); assertNull(CarRules.litres(40f)); assertEquals(3.5f, CarRules.litres(3.5f)!!, 1e-4f)
+        // the model has to match as a whole word: a Maxima is not a "Max", and another make's truck is nobody's Armada
+        assertTrue(CarRules.sameModel("2009 Nissan Armada", "2009 Nissan Armada")); assertTrue(CarRules.sameModel("2015 Nissan Armada", "2009 Nissan Armada"))
+        assertFalse(CarRules.sameModel("2016 Ford F-150", "2009 Nissan Armada")); assertFalse(CarRules.sameModel("2020 Ram Promaster", "2018 Ram Pro"))
+        // the built-in profiles are unchanged and none of them is the stand-in
+        assertEquals(listOf("qx56", "armada", "maxima", "qx80"), Cars.presets.map { it.id }); assertFalse(Cars.GENERIC.confirmed)
+    }
 }

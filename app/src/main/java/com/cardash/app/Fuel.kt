@@ -67,7 +67,7 @@ object Fuel {
     fun mpgNow() = mpg(Obd.tripKm, Obd.tripFuelL, Cars.current.mpg)
 
     /** Cost of the rest of the route under way, or null with no route or no price. */
-    fun routeCost(): Double? = if (Nav.route == null) null else cost(Nav.remainingM, mpgNow().first, price())
+    fun routeCost(): Double? = if (Nav.route == null || (!Cars.current.confirmed && !Prefs.demo)) null else cost(Nav.remainingM, mpgNow().first, price())
 
     private fun basis(): String {
         val (m, own) = mpgNow()

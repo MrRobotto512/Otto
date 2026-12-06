@@ -126,7 +126,7 @@ object LinkClient {
     /** Sends whatever is waiting, if the link is up. Safe to call at any time. */
     fun flush() {
         val ch = channel ?: return
-        scope.launch { runCatching { Store.queue.toList().forEach { ch.send(Msg.dest(it)) } } }
+        scope.launch { runCatching { Store.queue.toList().forEach { ch.send(Msg.dest(it)) }; Store.svcQueue.toList().forEach { ch.send(com.cardash.link.SnapMsg.done(it)) } } }
     }
 
     private fun discover(ctx: Context) {
@@ -193,7 +193,7 @@ object LinkClient {
                     val text = ch.receive() ?: break
                     val m = Msg.parse(text) ?: continue
                     when (m.optString("t")) {
-                        "snap" -> Store.saveSnap(text, System.currentTimeMillis())
+                        "garage" -> Store.saveSnap(text, System.currentTimeMillis())
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
                         "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }

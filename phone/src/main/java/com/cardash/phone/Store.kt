@@ -17,6 +17,7 @@ import com.cardash.link.Pairing
 import com.cardash.link.Pos
 import com.cardash.link.Snap
 import com.cardash.link.SnapMsg
+import com.cardash.link.SvcDone
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -54,23 +55,38 @@ object Store {
     var keep by mutableStateOf(false); private set
 
     /** The last vehicle summary the tablet gave, and when this phone received it. Kept on this phone only. */
-    var snap by mutableStateOf<Snap?>(null); private set
+    var cars by mutableStateOf(listOf<Snap>()); private set
+    /** The vehicle the tablet was in when it last spoke, and the one chosen on this phone to look at. */
+    var currentCar by mutableStateOf(""); private set
+    var picked by mutableStateOf<String?>(null); private set
     var snapAt by mutableStateOf(0L); private set
+    /** The vehicle on screen: the one chosen here, else the one the tablet is in. */
+    val snap: Snap? get() = cars.firstOrNull { it.id == picked } ?: cars.firstOrNull { it.id == currentCar } ?: cars.firstOrNull()
+    /** Jobs marked done here that the tablet has not confirmed yet, oldest first. */
+    val svcQueue = mutableStateListOf<SvcDone>()
 
     fun saveSnap(text: String, now: Long) {
-        val s = Msg.parse(text)?.let { SnapMsg.read(it) } ?: return
-        snap = s; snapAt = now
-        prefs.edit().putString("snap", text).putLong("snapAt", now).apply()
+        val g = Msg.parse(text)?.let { SnapMsg.readAll(it) } ?: return
+        cars = g.cars; currentCar = g.current; snapAt = now
+        prefs.edit().putString("garage", text).putLong("snapAt", now).apply()
     }
 
-    fun clearSnap() { snap = null; snapAt = 0; prefs.edit().remove("snap").remove("snapAt").apply() }
+    fun clearSnap() { cars = emptyList(); currentCar = ""; snapAt = 0; svcQueue.clear(); prefs.edit().remove("garage").remove("snapAt").remove("svc").apply() }
+    fun pick(id: String) { picked = id; prefs.edit().putString("picked", id).apply() }
+
+    fun markDone(car: String, key: String, name: String, now: Long) {
+        svcQueue.add(SvcDone(LinkRules.newId(), car, key, name, now)); while (svcQueue.size > 20) svcQueue.removeAt(0); saveSvc()
+    }
+    private fun saveSvc() = prefs.edit().putString("svc", JSONArray().apply { svcQueue.forEach { put(JSONObject(SnapMsg.done(it))) } }.toString()).apply()
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phone", Context.MODE_PRIVATE)
         phoneId = prefs.getString("phoneId", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("phoneId", it).apply() }
         val s = prefs.getString("secret", null)?.let { runCatching { Base64.decode(open(it), Base64.NO_WRAP) }.getOrNull() }
         if (s != null && s.size == LinkRules.SECRET_BYTES) { secret = s; tabletId = prefs.getString("tabletId", null); tabletName = prefs.getString("tabletName", null) ?: "Otto" }
-        prefs.getString("snap", null)?.let { t -> Msg.parse(t)?.let { SnapMsg.read(it) } }?.let { snap = it; snapAt = prefs.getLong("snapAt", 0) }
+        prefs.getString("garage", null)?.let { t -> Msg.parse(t)?.let { SnapMsg.readAll(it) } }?.let { cars = it.cars; currentCar = it.current; snapAt = prefs.getLong("snapAt", 0) }
+        picked = prefs.getString("picked", null)
+        runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
         runCatching { JSONArray(prefs.getString("recent", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { recent.add(it) } }
@@ -83,8 +99,8 @@ object Store {
     }
 
     fun unpair() {
-        secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; snap = null; snapAt = 0
-        prefs.edit().remove("snap").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
+        secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
+        prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         savePark(null); saveKeep(false)
     }
 
@@ -104,7 +120,10 @@ object Store {
         prefs.edit().putString("recent", JSONArray().apply { recent.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()
     }
     fun forgetRecent(d: Dest) { recent.remove(d); prefs.edit().putString("recent", JSONArray().apply { recent.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply() }
-    fun done(id: String): Dest? = queue.firstOrNull { it.id == id }?.also { queue.remove(it); saveQueue() }
+    fun done(id: String): Dest? {
+        svcQueue.firstOrNull { it.id == id }?.let { svcQueue.remove(it); saveSvc() }
+        return queue.firstOrNull { it.id == id }?.also { queue.remove(it); saveQueue() }
+    }
     private fun saveQueue() = prefs.edit().putString("queue", JSONArray().apply { queue.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()
 
     private fun key(): SecretKey {
