@@ -423,7 +423,7 @@ private fun ModuleInfo(f: Fault, scan: ScanResult?) {
     KV("Same code elsewhere", scan?.faults.orEmpty().filter { it.code == f.code && it.module != f.module }.joinToString(", ") { it.module }.ifEmpty { "no" })
     KV("Modules answering", if (mods.isEmpty()) "—" else "${mods.count { it.second != "No answer" }} of ${mods.size}")
     KV("Battery", d.voltage?.let { String.format(Locale.US, "%.1f V", it) } ?: "—", when { d.voltage == null -> Dim; d.voltage < 12.2f -> Warn; else -> Good })
-    if (f.module == "Body control") Body.data?.let { b -> KV("Driver door / fan / A/C", "${if (b.driverDoorOpen) "open" else "shut"}  ${if (b.fanOn) "on" else "off"}  ${if (b.acOn) "on" else "off"}") }
+    if (f.module == "Body control") Body.data?.takeIf { it.frontDoorsKnown && it.fan != null && it.ac != null }?.let { b -> KV("Driver door / fan / A/C", "${if (b.driverDoorOpen) "open" else "shut"}  ${if (b.fanOn) "on" else "off"}  ${if (b.acOn) "on" else "off"}") }
 }
 
 @Composable

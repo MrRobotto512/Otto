@@ -1,0 +1,1121 @@
+{
+ "pack": 1,
+ "id": "infiniti-qx56-2012",
+ "name": "Infiniti QX56, engine, transmission, climate and chassis readings",
+ "notes": "Matched against a scan-tool log and its live-data recordings made on a 2012 QX56 5.6 L, December 2026, parked with the engine idling. Byte numbers count from the reply's service byte (0x61 or 0x62 = byte 0); two-byte numbers have the high byte first. A signal is marked confirmed where its value changed during the recording and the bytes followed it, or where it sits in an unbroken run of neighbours that all matched to the last digit shown. The body, power module and lane camera pages answered on the vehicle but nothing in them has been matched yet: they are here so the recorder can read them.",
+ "match": [
+  {
+   "make": "Infiniti",
+   "model": "QX56",
+   "from": 2012,
+   "to": 2012
+  }
+ ],
+ "modules": [
+  {
+   "name": "Body",
+   "request": "745",
+   "reply": "765",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 0,
+     "signals": []
+    }
+   ]
+  },
+  {
+   "name": "Climate",
+   "request": "744",
+   "reply": "764",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2110",
+     "minBytes": 40,
+     "signals": [
+      {
+       "label": "Outside sensor, raw",
+       "byte": 2,
+       "scale": 1,
+       "offset": -40,
+       "unit": "C",
+       "confirmed": true
+      },
+      {
+       "key": "temp.cabin",
+       "label": "Cabin",
+       "byte": 3,
+       "scale": 1,
+       "offset": -40,
+       "unit": "C",
+       "confirmed": true
+      },
+      {
+       "label": "Air intake",
+       "byte": 4,
+       "scale": 1,
+       "offset": -40,
+       "unit": "C",
+       "confirmed": true
+      },
+      {
+       "key": "sun.driver",
+       "label": "Sun, driver side",
+       "byte": 5,
+       "scale": 5,
+       "unit": "W/m2",
+       "confirmed": true
+      },
+      {
+       "key": "temp.outside",
+       "label": "Outside",
+       "byte": 6,
+       "scale": 1,
+       "offset": -40,
+       "unit": "C",
+       "confirmed": true
+      },
+      {
+       "label": "Engine coolant",
+       "byte": 21,
+       "scale": 1,
+       "offset": -40,
+       "unit": "C",
+       "confirmed": true
+      },
+      {
+       "key": "sun.passenger",
+       "label": "Sun, passenger side",
+       "byte": 25,
+       "scale": 5,
+       "unit": "W/m2",
+       "confirmed": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Engine",
+   "request": "7E0",
+   "reply": "7E8",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "221101",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Coolant",
+       "byte": 3,
+       "scale": 1,
+       "offset": -50,
+       "unit": "C",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221103",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Battery voltage",
+       "byte": 3,
+       "scale": 0.08,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221106",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Intake air",
+       "byte": 3,
+       "scale": 1,
+       "offset": -50,
+       "unit": "C",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221111",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Fuel tank temperature",
+       "byte": 3,
+       "scale": 1,
+       "offset": -50,
+       "unit": "C",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221114",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Fuel level sensor",
+       "byte": 3,
+       "scale": 0.04,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221115",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Fuel vapour pressure sensor",
+       "byte": 3,
+       "scale": 0.02,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221117",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Engine load",
+       "byte": 3,
+       "scale": 0.390625,
+       "unit": "%",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22111A",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Rear oxygen sensor, bank 1",
+       "byte": 3,
+       "scale": 0.01,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22111B",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Rear oxygen sensor, bank 2",
+       "byte": 3,
+       "scale": 0.01,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22112A",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Manifold pressure sensor",
+       "byte": 3,
+       "scale": 0.02,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221138",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Intake valve solenoid, bank 1",
+       "byte": 3,
+       "scale": 0.390625,
+       "unit": "%",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221139",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Intake valve solenoid, bank 2",
+       "byte": 3,
+       "scale": 0.390625,
+       "unit": "%",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22114E",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "A/F sensor heater, bank 1",
+       "byte": 3,
+       "scale": 0.4,
+       "unit": "%",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22114F",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "A/F sensor heater, bank 2",
+       "byte": 3,
+       "scale": 0.4,
+       "unit": "%",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221182",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Battery temperature sensor",
+       "byte": 3,
+       "scale": 0.02,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22118C",
+     "minBytes": 4,
+     "signals": [
+      {
+       "label": "Injection timing",
+       "byte": 3,
+       "scale": 0.25,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221204",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Air flow sensor",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221208",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Base fuel schedule",
+       "byte": 3,
+       "scale": 0.00048828125,
+       "bytes": 2,
+       "unit": "ms",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221209",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Air flow",
+       "byte": 3,
+       "scale": 0.01,
+       "bytes": 2,
+       "unit": "g/s",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22120D",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Accelerator sensor 1",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22120E",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Accelerator sensor 2",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22120F",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Throttle sensor 1",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221210",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Throttle sensor 2",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221219",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Engine speed",
+       "byte": 3,
+       "scale": 1,
+       "bytes": 2,
+       "unit": "rpm",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221223",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "A/C pressure sensor",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221225",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "A/F sensor, bank 1",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221226",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "A/F sensor, bank 2",
+       "byte": 3,
+       "scale": 0.005,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221246",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Battery current sensor",
+       "byte": 3,
+       "scale": 5,
+       "bytes": 2,
+       "unit": "mV",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22125A",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Valve lift sensor, bank 1",
+       "byte": 3,
+       "scale": 0.0048,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22125B",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Valve lift sensor, bank 2",
+       "byte": 3,
+       "scale": 0.0048,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22125D",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Valve lift angle, bank 1",
+       "byte": 3,
+       "scale": 0.0055,
+       "bytes": 2,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22125E",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Valve lift angle, bank 2",
+       "byte": 3,
+       "scale": 0.0055,
+       "bytes": 2,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221265",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Cooling fan speed",
+       "byte": 3,
+       "scale": 0.0625,
+       "bytes": 2,
+       "unit": "rpm",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22126A",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "High-pressure pump angle",
+       "byte": 3,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221277",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Fuel rail pressure sensor",
+       "byte": 3,
+       "scale": 5,
+       "bytes": 2,
+       "unit": "mV",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22127A",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Low fuel pressure sensor",
+       "byte": 3,
+       "scale": 5,
+       "bytes": 2,
+       "unit": "mV",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22127B",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Engine computer temperature 1",
+       "byte": 3,
+       "scale": 0.125,
+       "offset": -50,
+       "bytes": 2,
+       "unit": "C",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "22127C",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Engine computer temperature 2",
+       "byte": 3,
+       "scale": 0.125,
+       "offset": -50,
+       "bytes": 2,
+       "unit": "C",
+       "confirmed": true
+      }
+     ]
+    },
+    {
+     "read": "221249",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "A/F adjustment, bank 1",
+       "byte": 3,
+       "scale": 0.002,
+       "bytes": 2,
+       "signed": true,
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "read": "22124A",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "A/F adjustment, bank 2",
+       "byte": 3,
+       "scale": 0.002,
+       "bytes": 2,
+       "signed": true,
+       "unit": ""
+      }
+     ]
+    },
+    {
+     "read": "22124D",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Intake valve timing, bank 1",
+       "byte": 3,
+       "scale": 0.5,
+       "offset": -16384,
+       "bytes": 2,
+       "unit": "deg"
+      }
+     ]
+    },
+    {
+     "read": "22124E",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Intake valve timing, bank 2",
+       "byte": 3,
+       "scale": 0.5,
+       "offset": -16384,
+       "bytes": 2,
+       "unit": "deg"
+      }
+     ]
+    },
+    {
+     "read": "221211",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Injector pulse, bank 1",
+       "byte": 3,
+       "scale": 0.0128,
+       "bytes": 2,
+       "unit": "ms"
+      }
+     ]
+    },
+    {
+     "read": "221212",
+     "minBytes": 5,
+     "signals": [
+      {
+       "label": "Injector pulse, bank 2",
+       "byte": 3,
+       "scale": 0.0128,
+       "bytes": 2,
+       "unit": "ms"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Transmission",
+   "request": "7E1",
+   "reply": "7E9",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 108,
+     "signals": [
+      {
+       "label": "Fluid temperature sensor",
+       "byte": 23,
+       "scale": 0.02,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Battery voltage",
+       "byte": 25,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Line pressure solenoid",
+       "byte": 27,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Converter clutch solenoid",
+       "byte": 29,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Low brake solenoid",
+       "byte": 31,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Front brake solenoid",
+       "byte": 33,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "High/low reverse clutch solenoid",
+       "byte": 35,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Input clutch solenoid",
+       "byte": 37,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Direct clutch solenoid",
+       "byte": 39,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "2-3-4-6 brake solenoid",
+       "byte": 41,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Line pressure solenoid, measured",
+       "byte": 43,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Converter clutch solenoid, measured",
+       "byte": 45,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Low brake solenoid, measured",
+       "byte": 47,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Front brake solenoid, measured",
+       "byte": 49,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "High/low reverse solenoid, measured",
+       "byte": 51,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Input clutch solenoid, measured",
+       "byte": 53,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Direct clutch solenoid, measured",
+       "byte": 55,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "2-3-4-6 brake solenoid, measured",
+       "byte": 57,
+       "scale": 0.001,
+       "bytes": 2,
+       "unit": "A",
+       "confirmed": true
+      },
+      {
+       "label": "Engine torque",
+       "byte": 63,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "Nm",
+       "confirmed": true
+      },
+      {
+       "label": "Input torque",
+       "byte": 69,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "Nm",
+       "confirmed": true
+      },
+      {
+       "label": "Line pressure target",
+       "byte": 71,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "kPa",
+       "confirmed": true
+      },
+      {
+       "label": "Converter clutch target",
+       "byte": 73,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "kPa"
+      },
+      {
+       "label": "Low brake target",
+       "byte": 75,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "kPa",
+       "confirmed": true
+      },
+      {
+       "label": "Front brake target",
+       "byte": 77,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "kPa",
+       "confirmed": true
+      },
+      {
+       "label": "High/low reverse target",
+       "byte": 79,
+       "scale": 0.1,
+       "bytes": 2,
+       "unit": "kPa",
+       "confirmed": true
+      },
+      {
+       "label": "Road slope",
+       "byte": 101,
+       "scale": 0.01,
+       "bytes": 2,
+       "unit": "%",
+       "confirmed": true
+      },
+      {
+       "label": "Fluid temperature",
+       "byte": 21,
+       "scale": 1,
+       "offset": -55,
+       "unit": "C"
+      },
+      {
+       "label": "Input shaft speed",
+       "byte": 9,
+       "scale": 1,
+       "bytes": 2,
+       "unit": "rpm"
+      },
+      {
+       "label": "Engine speed",
+       "byte": 15,
+       "scale": 1,
+       "bytes": 2,
+       "unit": "rpm"
+      },
+      {
+       "label": "Converter slip",
+       "byte": 17,
+       "scale": 1,
+       "bytes": 2,
+       "unit": "rpm"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Suspension",
+   "request": "704",
+   "reply": "724",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 10,
+     "signals": [
+      {
+       "label": "Supply voltage",
+       "byte": 2,
+       "scale": 0.1,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Ride height sensor",
+       "byte": 4,
+       "scale": 0.02,
+       "unit": "V"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Headlight aiming",
+   "request": "75C",
+   "reply": "77C",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 22,
+     "signals": [
+      {
+       "label": "Steering angle",
+       "byte": 4,
+       "scale": 0.1,
+       "bytes": 2,
+       "signed": true,
+       "unit": "deg",
+       "confirmed": true
+      },
+      {
+       "label": "Rear height sensor",
+       "byte": 10,
+       "scale": 0.0048828125,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Front height sensor",
+       "byte": 12,
+       "scale": 0.0048828125,
+       "bytes": 2,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Right headlight swivel sensor",
+       "byte": 16,
+       "scale": 0.0009765625,
+       "bytes": 2,
+       "signed": true,
+       "unit": "deg",
+       "confirmed": true
+      },
+      {
+       "label": "Left headlight swivel sensor",
+       "byte": 18,
+       "scale": 0.0009765625,
+       "bytes": 2,
+       "signed": true,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Cruise radar",
+   "request": "723",
+   "reply": "735",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 96,
+     "signals": [
+      {
+       "label": "Supply voltage",
+       "byte": 9,
+       "scale": 0.118,
+       "unit": "V",
+       "confirmed": true
+      },
+      {
+       "label": "Steering angle",
+       "byte": 28,
+       "scale": 0.1,
+       "bytes": 2,
+       "signed": true,
+       "unit": "deg",
+       "confirmed": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Pedal actuator",
+   "request": "71A",
+   "reply": "73A",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2105",
+     "minBytes": 12,
+     "signals": [
+      {
+       "label": "Supply voltage",
+       "byte": 8,
+       "scale": 0.08,
+       "unit": "V",
+       "confirmed": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "IPDM",
+   "request": "74D",
+   "reply": "76D",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2110",
+     "minBytes": 0,
+     "signals": []
+    }
+   ]
+  },
+  {
+   "name": "Lane camera",
+   "request": "707",
+   "reply": "727",
+   "session": "10C0",
+   "pages": [
+    {
+     "read": "2101",
+     "minBytes": 0,
+     "signals": []
+    }
+   ]
+  }
+ ]
+}

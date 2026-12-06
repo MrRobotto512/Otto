@@ -3,6 +3,7 @@ package com.cardash.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -24,14 +25,14 @@ class PagesTest {
     }
     @Test fun `climate shows a dash for anything not read`() {
         val t = { c: Float -> "${c.toInt()} C" }
-        val none = ClimateRules.facts(null, null, null, null, null, t)
+        val none = ClimateRules.facts(null, null, null, null, null, temp = t)
         assertEquals(listOf("A/C", "Fan", "Air to", "Recirculate", "Outside"), none.map { it.label })
         assertEquals(listOf<String?>(null, null, null, null, null), none.map { it.value })
         val some = ClimateRules.facts(fanOn = true, acOn = false, fanSpeed = null, ambientC = null, weatherC = 22f, temp = t)
         assertEquals(listOf("Off", "On", null, null, "22 C"), some.map { it.value })
         assertEquals("Weather service, not the vehicle", some[4].source)
         // the vehicle's own sensor and the climate module's fan speed win when they are read
-        val full = ClimateRules.facts(true, true, 4, 18f, 22f, t)
+        val full = ClimateRules.facts(true, true, 4, 18f, 22f, temp = t)
         assertEquals("Speed 4", full[1].value); assertEquals("18 C", full[4].value); assertEquals("The vehicle's own sensor", full[4].source)
     }
     @Test fun `favorites survive being stored and unknown apps are dropped`() {
@@ -392,7 +393,7 @@ class PagesTest {
     )
 
     @Test fun `the Armada pack reads the body computer exactly as the code it replaced`() {
-        assertEquals(listOf("nissan-armada-2009"), Packs.builtIn.map { it.id })
+        assertEquals(listOf("nissan-armada-2009", "infiniti-qx56-2012"), Packs.builtIn.map { it.id })
         val pack = Packs.byId("nissan-armada-2009")!!
         val rnd = java.util.Random(7)
         repeat(2000) {
@@ -413,7 +414,12 @@ class PagesTest {
         // it is for the vehicle it was proven on and no other
         assertTrue(PackRules.matches(pack, "2009 Nissan Armada")); assertTrue(PackRules.matches(pack, "2009 NISSAN Armada"))
         assertFalse(PackRules.matches(pack, "2012 Nissan Armada")); assertFalse(PackRules.matches(pack, "2009 Nissan Armada SE")); assertFalse(PackRules.matches(pack, "2009 Nissan Titan")); assertFalse(PackRules.matches(pack, "Nissan Armada"))
-        assertTrue(Body.supported(Cars.presets.first { it.id == "armada" })); assertFalse(Body.supported(Cars.presets.first { it.id == "qx56" })); assertFalse(Body.supported(Cars.GENERIC))
+        assertTrue(Body.supported(Cars.presets.first { it.id == "armada" })); assertFalse(Body.supported(Cars.GENERIC))
+        // the QX56's body computer is read so the recorder can find its doors and lamps, but nothing in it is known yet: nothing is called closed, off or shut
+        val qx = Cars.presets.first { it.id == "qx56" }
+        assertTrue(Body.supported(qx))
+        val blank = Body.decode(IntArray(60), Packs.forCar(qx))!!
+        assertFalse(blank.frontDoorsKnown); assertFalse(blank.signalsKnown); assertNull(blank.fan); assertNull(blank.ac); assertTrue(blank.open.isEmpty()); assertTrue(blank.lit.isEmpty())
     }
 
     @Test fun `a pack can only read, and one bad line refuses the whole pack`() {
@@ -653,5 +659,57 @@ class CodeWordsTest {
         // and it survives the trip to the phone
         val back = com.cardash.link.SnapMsg.readCodes(com.cardash.link.SnapMsg.codesJson(listOf(lean, body)))
         assertEquals(listOf("P0171", "B2190"), back.map { it.code }); assertEquals(lean.causes.size.coerceAtMost(com.cardash.link.SnapMsg.MAX_CAUSES), back[0].causes.size)
+    }
+    private fun hex(h: String) = IntArray(h.length / 2) { h.substring(it * 2, it * 2 + 2).toInt(16) }
+
+    // Answers the 2012 QX56 gave on 2026-12-06, and what the scan tool showed for them at the same moment.
+    @Test fun `the QX56 pack reads the truck's own answers as the scan tool showed them`() {
+        val pack = Packs.byId("infiniti-qx56-2012")!!
+        assertTrue(PackRules.matches(pack, "2012 Infiniti QX56")); assertFalse(PackRules.matches(pack, "2019 Infiniti QX80"))
+        val jobs = Readings.jobs(pack)
+        fun read(module: String, page: String, answer: String) = Readings.decode(jobs.first { it.module.name == module && it.page.read == page }, hex(answer)).associate { it.label to it.value }
+        val c = read("Climate", "2110", "6110463F4102423F0041020200006A4100414166007F000000056A00000000000000000000000000")
+        assertEquals(26f, c["Outside"]!!, 0.001f); assertEquals(23f, c["Cabin"]!!, 0.001f); assertEquals(30f, c["Outside sensor, raw"]!!, 0.001f)
+        assertEquals(10f, c["Sun, driver side"]!!, 0.001f); assertEquals(25f, c["Sun, passenger side"]!!, 0.001f); assertEquals(87f, c["Engine coolant"]!!, 0.001f)
+        val t = read("Transmission", "2101", "61010000000000000002450000010B0261001B000074742C8C34CB035E0000000004A9000004A7049E00000260000100050320000D031F031E000400000000006E006E006E007C1324F63C000035983598000000000000FF00000200000301470001010000026E0004000000")
+        assertEquals(13.515f, t["Battery voltage"]!!, 0.001f); assertEquals(0.862f, t["Line pressure solenoid"]!!, 0.001f); assertEquals(1.193f, t["Front brake solenoid"]!!, 0.001f)
+        assertEquals(0.88f, t["Fluid temperature sensor"]!!, 0.001f); assertEquals(490f, t["Line pressure target"]!!, 0.01f); assertEquals(6.22f, t["Road slope"]!!, 0.001f)
+        // not settled yet, so not shown: one matching point, or a figure that cannot be right
+        assertNull(t["Fluid temperature"]); assertNull(t["Converter clutch target"]); assertNull(t["Engine speed"])
+        val h = read("Headlight aiming", "2101", "61010000FF680000017F029103A03A40FCA3FDC90000")
+        assertEquals(-15.2f, h["Steering angle"]!!, 0.001f); assertEquals(4.531f, h["Front height sensor"]!!, 0.001f); assertEquals(-0.841f, h["Right headlight swivel sensor"]!!, 0.001f)
+        assertEquals(-15.2f, read("Cruise radar", "2101", "610100000000000000775F00000000FF00000000E28000001DFD3800FF68000021000700000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000")["Steering angle"]!!, 0.001f)
+        assertEquals(14.16f, read("Engine", "221103", "621103B1")["Battery voltage"]!!, 0.001f)
+        assertEquals(29.875f, read("Engine", "22127B", "62127B027F")["Engine computer temperature 1"]!!, 0.001f)
+        // an answer cut short gives nothing at all, not the part that arrived
+        assertTrue(Readings.decode(jobs.first { it.module.name == "Climate" }, hex("6110463F41")).isEmpty())
+        // every request in it is a read, and the Climate page finds its sensors
+        assertTrue(pack.modules.all { m -> m.session == "10C0" && m.pages.all { PackRules.readOnly(it.read) } })
+        val qx = Cars.list.first { it.id == "qx56" }
+        assertEquals("2110", Climate.sensorPage(qx)!!.second.read); assertNull(Climate.sensorPage(Cars.list.first { it.id == "armada" }))
+        val s = Climate.sensorsIn("0:6110463F4102\r1:423F0041020200\r2:006A4100414166\r3:007F000000056A\r4:00000000000000\r5:00000000000000", Climate.sensorPage(qx)!!.second)!!
+        assertEquals(23f, s["temp.cabin"]!!, 0.001f); assertEquals(26f, s["temp.outside"]!!, 0.001f)
+        val facts = ClimateRules.facts(null, null, null, 18f, 22f, s) { "${it.toInt()} C" }
+        assertEquals(listOf("A/C", "Fan", "Air to", "Recirculate", "Outside", "Cabin", "Sun"), facts.map { it.label })
+        assertEquals("26 C", facts[4].value); assertEquals("Climate module", facts[4].source); assertEquals("23 C", facts[5].value); assertEquals("10 / 25 W/m²", facts[6].value)
+    }
+
+    @Test fun `pack numbers can be two bytes, signed and shifted, and are shown to a sensible number of places`() {
+        fun pack(sig: String) = """{"pack":1,"id":"abc","name":"x","match":[{"make":"A","model":"B","from":2012,"to":2012}],"modules":[{"name":"M","request":"7E0","reply":"7E8","pages":[{"read":"221101","minBytes":5,"signals":[$sig]}]}]}"""
+        val p = PackRules.parse(pack("""{"label":"T","byte":3,"bytes":2,"signed":true,"scale":0.5,"offset":-10,"unit":"C","confirmed":true}"""))
+        val j = Readings.jobs(p).single()
+        assertEquals(-10.5f, Readings.decode(j, hex("621101FFFF")).single().value, 0.001f); assertEquals(6.5f, Readings.decode(j, hex("6211010021")).single().value, 0.001f)
+        // what is written out reads back the same
+        val again = PackRules.parse(PackRules.write(p)).modules[0].pages[0].signals[0]
+        assertEquals(2, again.bytes); assertTrue(again.signed); assertEquals(-10f, again.offset, 0f)
+        // a number that would run past the answer, or is three bytes wide, is refused
+        assertThrows(PackException::class.java) { PackRules.parse(pack("""{"label":"T","byte":4,"bytes":2,"scale":1,"confirmed":true}""")) }
+        assertThrows(PackException::class.java) { PackRules.parse(pack("""{"label":"T","byte":3,"bytes":3,"scale":1}""")) }
+        // an unconfirmed number is never read
+        assertTrue(Readings.jobs(PackRules.parse(pack("""{"label":"T","byte":3,"scale":1}"""))).isEmpty())
+        val t = { c: Float -> "${c.toInt()}" }
+        assertEquals("87°", Readings.text(Reading("M", "Coolant", 87f, "C", 1f), t, "°")); assertEquals("14.16 V", Readings.text(Reading("M", "V", 14.16f, "V", 0.08f), t, "°"))
+        assertEquals("1.193 A", Readings.text(Reading("M", "A", 1.193f, "A", 0.001f), t, "°")); assertEquals("579 rpm", Readings.text(Reading("M", "R", 579f, "rpm", 1f), t, "°"))
+        assertEquals("0.0 deg", Readings.text(Reading("M", "S", -0.04f, "deg", 0.1f), t, "°")); assertEquals("25 W/m²", Readings.text(Reading("M", "S", 25f, "W/m2", 5f), t, "°"))
     }
 }

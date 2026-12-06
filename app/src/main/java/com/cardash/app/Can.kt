@@ -70,7 +70,7 @@ object Can {
     var listenOnly by mutableStateOf(false)
 
     /** The modules this vehicle's pack says can be asked for a page of live data. None without a pack. */
-    fun sources(car: Car): List<Source> = Packs.forCar(car)?.modules?.mapNotNull { m -> m.pages.firstOrNull()?.let { Source(m.name, m.request, m.reply, it.read) } } ?: emptyList()
+    fun sources(car: Car): List<Source> = Packs.forCar(car)?.modules?.mapNotNull { m -> m.pages.firstOrNull()?.takeIf { it.read.startsWith("21") }?.let { Source(m.name, m.request, m.reply, it.read) } } ?: emptyList()
     /** True when recording means asking modules rather than listening. */
     val asking get() = !listenOnly && sources(Cars.current).isNotEmpty()
     private fun sourceName(id: Int) = Cars.list.flatMap { sources(it) }.firstOrNull { it.id == id }?.name

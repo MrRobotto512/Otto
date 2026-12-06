@@ -62,6 +62,20 @@ object Climate {
         if (was != null && was != now) { hotUntil = android.os.SystemClock.elapsedRealtime() + 15_000; pop = ClimatePop(listOf(if (now) "Rear defrost on" else "Rear defrost off"), read?.let { ClimateBus.summary(it) { c -> Fmt.temp(c) + "°" } } ?: "", ++popSeq) }
     }
 
+    /**
+     * The climate module's own sensors, where the vehicle's pack reads them (the 2012 QX56): Celsius by "temp.cabin" and
+     * "temp.outside", sunlight in W/m2 by "sun.driver" and "sun.passenger". Null when not read.
+     */
+    var sensors by mutableStateOf<Map<String, Float>?>(null)
+    /** The page of the climate module that holds [sensors] on this vehicle, or null when its pack has none that are confirmed. */
+    fun sensorPage(car: Car): Pair<PackModule, PackPage>? {
+        val m = Packs.forCar(car)?.module("Climate") ?: return null
+        val p = m.pages.firstOrNull { pg -> pg.signals.any { it.confirmed && !it.isBit } } ?: return null
+        return m to p
+    }
+    /** The sensors in an adapter answer to [page], or null when the answer is not a whole one. */
+    fun sensorsIn(resp: String, page: PackPage): Map<String, Float>? = Body.payload(resp, page.answer)?.let { PackRules.numbers(page, it) }?.takeIf { it.isNotEmpty() }
+
     /** Where the rear temperature dial is set, 0 = full cold to 1 = full hot, from the climate module's page. Null when not read. */
     var rearDial by mutableStateOf<Float?>(null)
 

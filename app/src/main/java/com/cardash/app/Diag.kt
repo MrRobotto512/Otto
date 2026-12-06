@@ -93,7 +93,9 @@ object Diag {
             ModuleDef("Climate control", "744", "764", "17FF00"), ModuleDef("IPDM engine room", "74D", "76D", "17FF00"),
             ModuleDef("Module 74C", "74C", "76C", "17FF00"), ModuleDef("Module 747", "747", "767", "17FF00"),
         )
-        // 2012 QX56: UDS request, reply is (code hi, code mid, code lo, status) each
+        // 2012 QX56: every address and request here is one the truck answered in a scan-tool log on 2026-12-06.
+        // Most take the UDS request, reply (code hi, code mid, code lo, status) each; three take the older one.
+        // A module is named only where its live data in the same log showed what it is.
         // the 2019 QX80 is asked the same way as the QX56 it replaced; not yet tried on it
         "qx56", "qx80" -> listOf(
             ModuleDef("Transmission", "7E1", "7E9", "1902AF"), ModuleDef("ABS / stability", "740", "760", "1902FF"),
@@ -101,6 +103,12 @@ object Diag {
             ModuleDef("Climate control", "744", "764", "1902FF"), ModuleDef("IPDM engine room", "74D", "76D", "1902FF"),
             ModuleDef("Cruise / driver assist", "75D", "77D", "1902FF"), ModuleDef("Driver seat", "74F", "76F", "1902FF"),
             ModuleDef("Suspension", "704", "724", "1902FF"),
+            ModuleDef("Cruise radar", "723", "735", "17FF00"), ModuleDef("Headlight aiming", "75C", "77C", "17FF00"),
+            ModuleDef("Lane camera", "707", "727", "1902FF"), ModuleDef("Accelerator pedal actuator", "71A", "73A", "1902FF"),
+            ModuleDef("Side radar 73D", "73D", "73E", "1902FF"), ModuleDef("Side radar 7D4", "7D4", "7D5", "1902FF"),
+            ModuleDef("Module 752", "752", "772", "190208"), ModuleDef("Module 758", "758", "778", "17FF00"),
+            ModuleDef("Module 710", "710", "730", "1902FF"), ModuleDef("Module 747", "747", "767", "1902FF"),
+            ModuleDef("Module 713", "713", "733", "1902FF"), ModuleDef("Module 754", "754", "774", "1902FF"),
         )
         else -> emptyList()
     }
@@ -287,7 +295,8 @@ object Diag {
         val base = collect("Engine warm, at idle in Park. A/C switched off.", 40) { (it.coolantC ?: 100f) >= 70f && (it.rpm ?: 0f) in 350f..1300f }
         var seen: Boolean? = null
         val ac = collect("Now switch the A/C on with the fan on high. Stay at idle.", 70) { d ->
-            Body.data?.let { b -> seen = seen == true || b.acOn }
+            // only where this vehicle's pack reads the A/C request: a body computer that is read for nothing proves nothing
+            Body.data?.ac?.let { on -> seen = seen == true || on }
             (d.rpm ?: 0f) in 200f..1300f
         }.takeLast(45)
         val b = base.mapNotNull { it.rpm }; val a = ac.mapNotNull { it.rpm }

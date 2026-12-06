@@ -26,9 +26,24 @@ class PackException(message: String) : Exception(message)
 /** One on/off signal the recorder found and the owner checked: where it is, and the value it has when the thing is on or open. [bit] 0 is the lowest. */
 class Heard(val label: String, val id: Int, val byte: Int, val bit: Int, val active: Int)
 
-/** One signal in a page: a single bit ([mask], on when set unless [onWhenClear]) or one byte times [scale]. */
-class PackSignal(val key: String, val label: String, val byte: Int, val mask: Int, val onWhenClear: Boolean, val scale: Float?, val unit: String, val confirmed: Boolean) {
+/**
+ * One signal in a page: a single bit ([mask], on when set unless [onWhenClear]) or a number times [scale] plus [offset]
+ * (temperatures are often sent 40 or 50 too high so they never go below zero). A number is one byte, or two with the
+ * high byte first ([bytes]), and counts below zero when [signed].
+ */
+class PackSignal(val key: String, val label: String, val byte: Int, val mask: Int, val onWhenClear: Boolean, val scale: Float?, val unit: String, val confirmed: Boolean,
+                 val offset: Float = 0f, val bytes: Int = 1, val signed: Boolean = false) {
     val isBit get() = scale == null
+    /** The last byte of the answer this signal needs. */
+    val end get() = byte + bytes - 1
+    /** The number in a whole answer [b]; null when the answer stops short of it. */
+    fun number(b: IntArray): Float? {
+        val k = scale ?: return null
+        if (end >= b.size) return null
+        var raw = if (bytes == 2) b[byte] * 256 + b[byte + 1] else b[byte]
+        if (signed && raw >= (if (bytes == 2) 0x8000 else 0x80)) raw -= if (bytes == 2) 0x10000 else 0x100
+        return raw * k + offset
+    }
 }
 
 /** One page of live data: the read request, how long a whole answer is, and what is in it. */
@@ -89,7 +104,7 @@ object PackRules {
                 if (min !in 0..4095) throw PackException("$mName: impossible answer length")
                 val signals = arr(p, "signals").map { signal(it, mName, 2..4094) }
                 // a confirmed signal past the end of the shortest whole answer would be read from bytes that are not there
-                if (min > 0) signals.firstOrNull { it.confirmed && it.byte >= min }?.let { throw PackException("$mName: ${it.label} lies beyond the answer") }
+                if (min > 0) signals.firstOrNull { it.confirmed && it.end >= min }?.let { throw PackException("$mName: ${it.label} lies beyond the answer") }
                 PackPage(read, min, signals)
             }
             if (pages.isEmpty()) throw PackException("$mName: nothing to read")
@@ -115,7 +130,9 @@ object PackRules {
         if (byte !in bytes) throw PackException("$where: $label is not at a possible place")
         val scale = if (s.has("scale")) s.optDouble("scale").takeIf { !it.isNaN() && it != 0.0 }?.toFloat() ?: throw PackException("$where: $label has no usable scale") else null
         val mask = if (scale == null) s.optString("mask").toIntOrNull(16)?.takeIf { it in 1..255 && it and (it - 1) == 0 } ?: throw PackException("$where: $label is not one bit") else 0xFF
-        return PackSignal(clean(s.optString("key"), 30), label, byte, mask, s.optBoolean("onWhenClear"), scale, clean(s.optString("unit"), 8), s.optBoolean("confirmed"))
+        val offset = if (scale != null && s.has("offset")) s.optDouble("offset").takeIf { !it.isNaN() && it in -100000.0..100000.0 }?.toFloat() ?: throw PackException("$where: $label has no usable offset") else 0f
+        val n = if (scale != null && s.has("bytes")) s.optInt("bytes").takeIf { it in 1..2 && byte + it - 1 <= bytes.last } ?: throw PackException("$where: $label is not one or two bytes") else 1
+        return PackSignal(clean(s.optString("key"), 30), label, byte, mask, s.optBoolean("onWhenClear"), scale, clean(s.optString("unit"), 8), s.optBoolean("confirmed"), offset, n, scale != null && s.optBoolean("signed"))
     }
 
     /** A pack as text, the same form [parse] reads. Carries only what a pack holds: no VIN, place, time or recording. */
@@ -123,7 +140,7 @@ object PackRules {
         fun sig(s: PackSignal) = JSONObject().apply {
             if (s.key.isNotEmpty()) put("key", s.key)
             put("label", s.label); put("byte", s.byte)
-            if (s.scale == null) put("mask", String.format("%02X", s.mask)) else { put("scale", s.scale.toDouble()); if (s.unit.isNotEmpty()) put("unit", s.unit) }
+            if (s.scale == null) put("mask", String.format("%02X", s.mask)) else { put("scale", s.scale.toDouble()); if (s.offset != 0f) put("offset", s.offset.toDouble()); if (s.bytes == 2) put("bytes", 2); if (s.signed) put("signed", true); if (s.unit.isNotEmpty()) put("unit", s.unit) }
             if (s.onWhenClear) put("onWhenClear", true)
             if (s.confirmed) put("confirmed", true)
         }
@@ -227,7 +244,7 @@ object PackRules {
     fun numbers(page: PackPage, b: IntArray): Map<String, Float>? {
         if (b.size < page.minBytes) return null
         val out = LinkedHashMap<String, Float>()
-        for (s in page.signals) if (s.confirmed && !s.isBit && s.byte < b.size) out[s.key.ifEmpty { s.label }] = b[s.byte] * s.scale!!
+        for (s in page.signals) if (s.confirmed && !s.isBit) s.number(b)?.let { out[s.key.ifEmpty { s.label }] = it }
         return out
     }
 }
@@ -293,7 +310,7 @@ object Listen {
  * goes through the same rules; a pack that does not pass is left out and named in [refused] with the reason.
  */
 object Packs {
-    private val FILES = listOf("nissan-armada-2009")
+    private val FILES = listOf("nissan-armada-2009", "infiniti-qx56-2012")
     /** Refusals, as "file: reason", for the Vehicle page. */
     val refused = androidx.compose.runtime.mutableStateListOf<String>()
     /** Packs from the tablet's packs folder. */

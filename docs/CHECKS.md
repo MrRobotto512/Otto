@@ -386,6 +386,23 @@ request is not known yet.
     2,000 rpm) should show about 14 V if the adapter is honest; if it shows about 13 V, the adapter reads roughly
     a volt low and every charging limit needs that allowance on this truck. No limit has been changed yet.
 
+### 5e. More readings (Vehicle page) and the QX56 climate sensors
+
+The **More readings** list shows every measured value a vehicle's pack marks confirmed: sensor voltages, solenoid
+currents, temperatures. It draws no conclusions and raises no warnings; no check in this document uses these values
+yet. The modules are asked only while the list is open (the QX56's climate module is the one exception: its page is
+read every few seconds so the Climate page can show outside, cabin and sunlight). Every request is a read (service 21
+or 22) after the same diagnostic session the scan tool opens (10 C0). Nothing is written.
+
+A value in the QX56 pack counts as confirmed in one of two ways, both against the scan tool's own display of
+2026-12-06: its value changed during the recording and the bytes followed it; or it sits in an unbroken run of
+neighbouring values that each matched to the last digit shown. Values matched at a single point with nothing beside
+them (transmission fluid temperature, ride height) and one whose figure cannot be right (converter clutch target
+pressure) are in the pack but not marked confirmed, so they are not shown.
+
+The scan tool labels several QX56 values with the wrong unit (Fahrenheit shown as "deg C", pound-feet as "Nm", psi as
+"kPa"). The pack stores what the truck sends: Celsius, newton-metres, kilopascals.
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |
@@ -393,8 +410,10 @@ request is not known yet.
 | Drives recorded | 3 (1 in full) | 0 | 0 | 0 |
 | Limits from its own service manual | None | None | None | None |
 | Gear table for transmission checks | Yes, top gear measured | To confirm | The QX56's table (same 7-speed), to confirm | None: it has a CVT, so the gear, flare and lock-up checks are off |
-| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. parking lights, fog lights. Not found: hood, reverse (neither is reported by this computer) | Not checked | Not checked | Not checked |
+| Body computer decoded | All four doors, tailgate, brake pedal, lock and unlock buttons, headlights, high beams, signals. parking lights, fog lights. Not found: hood, reverse (neither is reported by this computer) | No: nothing was switched while it was recorded | Not checked | Not checked |
 | Checks proven on the vehicle | Flare (half), top gear (half), doors (half) | None | None | None |
+| Other modules read (More readings list) | Light sensor only | 79 values from 7 modules, matched to a scan-tool recording of 2026-12-06 made parked at idle; not yet read with Otto's own adapter | None | None |
+| Modules asked for codes | 6 | 21, each address and request taken from the same log | The QX56's list, not tried | None |
 
 The 2019 QX80 and 2010 Maxima were added on 2026-12-04 from published figures only (tank, engine size, redline,
 typical mpg); neither has been connected. Every limit on them is the generic one. The Maxima's engine sits crossways,

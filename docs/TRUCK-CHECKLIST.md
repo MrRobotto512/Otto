@@ -54,7 +54,11 @@ becomes the test.
 
 ## E. The 2012 QX56
 
-Nothing has been confirmed on it. Start with section A (one ordinary drive), then:
+On 2026-12-06 a scan-tool log and thirteen live-data recordings were made on it, parked and idling. From them Otto
+has a pack for it (`infiniti-qx56-2012`): 79 measured values across the engine, transmission, climate, suspension,
+headlight aiming, cruise radar and pedal actuator, and the full list of 21 modules for the code scan. Nothing has yet
+been confirmed with Otto's own adapter on the truck, and nothing that only switches on and off (doors, lamps, the
+hood) could be found, because nothing was switched while recording. Start with section A (one ordinary drive), then:
 
 | # | Do this | Settled by |
 |---|---|---|
@@ -62,6 +66,11 @@ Nothing has been confirmed on it. Start with section A (one ordinary drive), the
 | E2 | One ordinary drive | Its first recording and summary; whether its charging voltage is lowered on purpose like the Armada's |
 | E3 | Vehicle page while driving | Whether the gear shown matches the gear it is in (its gear table is unconfirmed) |
 | E4 | Open a front door with the tablet connected | Whether the door shows on the Vehicle page (its body computer is not decoded yet) |
+| E6 | Vehicle page → **More readings**, engine idling | Whether Otto's adapter gets the same answers the scan tool did: the list should fill within about ten seconds, with battery about 14 V in four places and coolant matching the gauge |
+| E7 | Climate page | "Outside", "Cabin" and "Sun" lines appear, marked "Climate module", and the cabin figure is believable |
+| E8 | Fault finder → scan | All 21 modules answer; before this only nine were asked |
+| E9 | With the scan tool recording **body computer** live data: open each door, the tailgate and the hood, switch headlights, high beams, signals | The recording that lets doors and lamps be found on this truck, as was done for the Armada |
+| E10 | With the scan tool recording **transmission** live data: a short drive through the gears | Settles fluid temperature (matched at one point only), the shaft speeds and the gear, which the tool showed blank while parked |
 | E5 | **Climate zones**, as C8, using the digital rear controls for Rear climate. The recorder only listens on this truck: nothing is sent to it | Bus recording. Whether the climate settings pass the diagnostic connector at all; if not, its climate module has to be found first |
 
 ## Done

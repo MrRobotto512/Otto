@@ -265,7 +265,7 @@ object Obd {
                 socket = null
             }
             coroutineContext.ensureActive()
-            data = VehicleData(); Body.reset(); Climate.read = null; Climate.rearDefrost = null; Climate.rearDial = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
+            data = VehicleData(); Body.reset(); Climate.read = null; Climate.sensors = null; Climate.rearDefrost = null; Climate.rearDial = null; dtcBusy = false; pending.clear(); Diag.finishScan(null)
             if (off && !asleep) { sleptAt = SystemClock.elapsedRealtime(); sleepLink(true) }
             if (asleep) continue
             delay(4000)
@@ -475,6 +475,50 @@ object Obd {
                 throw IOException("Reconnecting: the adapter did not return from listening")
             }
             Body.heard = listened.all(); Body.publish()
+        }
+        /** The climate module's sensors where the pack reads them: one read request to the page the pack names. Nothing is written. */
+        val sensorPage = if (pn == '6') Climate.sensorPage(Cars.current) else null
+        var sensorFails = if (sensorPage != null) 0 else 99
+        var sensorSetUp = false
+        fun pollSensors(): Boolean {
+            val (m, page) = sensorPage ?: return false
+            return module(m.request, m.reply) {
+                if (!sensorSetUp) { m.session?.let { cmd(it) }; sensorSetUp = true }
+                var v = Climate.sensorsIn(cmd(page.read, 1500), page)
+                if (v == null && m.session != null) { cmd(m.session); v = Climate.sensorsIn(cmd(page.read, 1500), page) }
+                Climate.sensors = v
+                v != null
+            }
+        }
+        /**
+         * The pack's other readings, for the list on the Vehicle page: up to eight read requests to one module a round,
+         * then on to the next. A module that does not answer is left after one try; twenty empty rounds end it.
+         */
+        val readJobs = if (pn == '6') Readings.jobs(Packs.forCar(Cars.current)) else emptyList()
+        var readAt = 0
+        var readEmpty = 0
+        val readOpened = HashSet<String>()
+        fun pollReadings() {
+            val m = readJobs[readAt % readJobs.size].module
+            var got = 0
+            module(m.request, m.reply) {
+                if (readOpened.add(m.request)) m.session?.let { cmd(it) }
+                var n = 0
+                while (n < 8 && readJobs[readAt % readJobs.size].module === m) {
+                    val j = readJobs[readAt % readJobs.size]
+                    var p = Body.payload(cmd(j.page.read, 1500), j.page.answer)
+                    if (p == null && got == 0 && n == 0 && m.session != null) { cmd(m.session); p = Body.payload(cmd(j.page.read, 1500), j.page.answer) }
+                    readAt++; n++
+                    if (p == null) {
+                        // not answering: skip the rest of this module for this round
+                        if (got == 0) while (readAt % readJobs.size != 0 && readJobs[readAt % readJobs.size].module === m) readAt++
+                        break
+                    }
+                    got++
+                    Readings.took(Readings.decode(j, p))
+                }
+            }
+            if (got > 0) readEmpty = 0 else if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"
         }
         /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
         fun pollRearDial(): Boolean = module("744", "764") {
@@ -687,6 +731,8 @@ object Obd {
             }
             if (pn == '6' && Cars.current.id == "armada" && !Climate.liveBroken && cycle % (if (Climate.eager) 3 else 6) == 2) climateGlance(glances++ % 3 == 2)
             if (listenFor.isNotEmpty() && !Listen.broken && cycle % 3 == 0) packGlance()
+            if (Readings.watching && readJobs.isNotEmpty() && readEmpty < 20) pollReadings() else if (!Readings.watching) readEmpty = 0
+            if (sensorFails < 5 && cycle % (if (Climate.watching) 4 else 16) == 1) { if (pollSensors()) sensorFails = 0 else if (++sensorFails >= 5) Climate.sensors = null }
             if (rearFails < 5 && cycle % (if (Climate.eager) 4 else 16) == 3) { if (pollRearDial()) rearFails = 0 else rearFails++ }
             val now = SystemClock.elapsedRealtime()
             integrate(d, (now - last) / 1000.0)

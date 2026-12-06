@@ -36,7 +36,8 @@ import kotlin.math.roundToInt
 /** Vehicle screen: an at-a-glance overview first, with the detailed diagnostics one tap away. */
 @Composable
 fun VehicleOverlay(onClose: () -> Unit) {
-    if (Ui.vehicleDiag && Diag.open) FaultFinder(onClose = { Diag.open = false })
+    if (Readings.open) ReadingsPage(onClose = { Readings.open = false })
+    else if (Ui.vehicleDiag && Diag.open) FaultFinder(onClose = { Diag.open = false })
     else if (Ui.vehicleDiag && Health.open) HealthPage(onClose = { Health.open = false })
     else if (Ui.vehicleDiag && Trans.open) TransPage(onClose = { Trans.open = false })
     else if (Ui.vehicleDiag) DiagnosticsOverlay(onClose = { Ui.vehicleDiag = false })
@@ -127,6 +128,8 @@ private fun CarOverview(onClose: () -> Unit) {
                     if (engine.isEmpty()) "Not read yet · needs the adapter connected" else engine.joinToString(" · "),
                     muted = engine.isEmpty(),
                 )
+                val more = Readings.count(Readings.jobs(Packs.forCar(car)))
+                if (more.first > 1) StatusRow(Icons.Filled.Sensors, "More readings", "${more.first} values from ${more.second} modules · sensors, solenoids, temperatures", onClick = { Readings.open = true })
                 StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · fault finder · transmission · trip", onClick = { Ui.vehicleDiag = true })
             }
         }

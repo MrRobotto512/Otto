@@ -71,12 +71,15 @@ object ClimateRules {
      * [fanSpeed] the climate module's own figure, [ambientC] the engine computer's outside-air sensor and
      * [weatherC] the forecast service's temperature for the area.
      */
-    fun facts(fanOn: Boolean?, acOn: Boolean?, fanSpeed: Int?, ambientC: Float?, weatherC: Float?, temp: (Float) -> String): List<ClimateFact> = listOf(
+    fun facts(fanOn: Boolean?, acOn: Boolean?, fanSpeed: Int?, ambientC: Float?, weatherC: Float?, sensors: Map<String, Float>? = null, temp: (Float) -> String): List<ClimateFact> = listOfNotNull(
         ClimateFact("A/C", acOn?.let { if (it) "On" else "Off" }, if (acOn != null) "Compressor request, body computer" else "Not read on this vehicle yet"),
         ClimateFact("Fan", fanSpeed?.let { "Speed $it" } ?: fanOn?.let { if (it) "On" else "Off" }, when { fanSpeed != null -> "Climate module"; fanOn != null -> "On or off only, body computer"; else -> "Not read on this vehicle yet" }),
         ClimateFact("Air to", null, "Not read yet"),
         ClimateFact("Recirculate", null, "Not read yet"),
-        ClimateFact("Outside", (ambientC ?: weatherC)?.let(temp), when { ambientC != null -> "The vehicle's own sensor"; weatherC != null -> "Weather service, not the vehicle"; else -> "Not known" }),
+        (sensors?.get("temp.outside") ?: ambientC ?: weatherC).let { c -> ClimateFact("Outside", c?.let(temp), when { sensors?.get("temp.outside") != null -> "Climate module"; ambientC != null -> "The vehicle's own sensor"; weatherC != null -> "Weather service, not the vehicle"; else -> "Not known" }) },
+        // the cabin and sunlight lines are only there on a vehicle whose climate module is read for them
+        sensors?.get("temp.cabin")?.let { ClimateFact("Cabin", temp(it), "Climate module") },
+        sensors?.get("sun.driver")?.let { d -> ClimateFact("Sun", sensors["sun.passenger"]?.let { p -> "${d.toInt()} / ${p.toInt()} W/m²" } ?: "${d.toInt()} W/m²", if (sensors["sun.passenger"] != null) "Driver / passenger side, climate module" else "Climate module") },
     )
 
     /** The colour a set temperature is shown in, cold blue through to hot red, as 0xAARRGGBB. */
@@ -125,7 +128,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val c = Climate.shown()
     val demo = Obd.status == ObdStatus.DEMO
     val body = Body.data
-    val facts = ClimateRules.facts(c?.fanOn ?: body?.fan, c?.ac ?: body?.ac, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
+    val facts = ClimateRules.facts(c?.fanOn ?: body?.fan, c?.ac ?: body?.ac, c?.fan, if (Obd.live) Obd.data.ambientC else null, Weather.tempC, if (demo) null else Climate.sensors) { "${Fmt.temp(it)}${Fmt.tempUnit}" }
     val moving = ClimateRules.airMoving(c?.fanOn ?: body?.fan, c?.fan)
     androidx.compose.runtime.DisposableEffect(Unit) { Climate.watching = true; onDispose { Climate.watching = false } }
     // demo mode steps through every air direction so each can be seen; otherwise only what the vehicle reported
