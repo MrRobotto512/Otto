@@ -175,7 +175,7 @@ object Health {
             // the first version of the file was just the list of drives
             val o = if (text.trimStart().startsWith("[")) JSONObject().put("trips", JSONArray(text)) else JSONObject(text)
             fun <T> list(k: String, f: (JSONObject) -> T): List<T> = o.optJSONArray(k)?.let { a -> List(a.length()) { f(a.getJSONObject(it)) } } ?: emptyList()
-            trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }; warned = list("warned") { Warned.from(it) }
+            trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; jobs = com.cardash.link.JobRules.unpack(o.optJSONArray("jobs")); events = list("events") { Event.from(it) }; warned = list("warned") { Warned.from(it) }
             counts.clear()
             val cs = o.optJSONObject("counts")
             if (cs != null) cs.keys().forEach { k -> cs.optJSONObject(k)?.let { c -> counts[k] = Count(c.optDouble("km", 0.0), c.optLong("engineS"), c.optLong("idleS")) } }
@@ -194,6 +194,7 @@ object Health {
                 put("trips", JSONArray().apply { trips.forEach { put(it.json()) } })
                 put("fills", JSONArray().apply { fills.forEach { put(it.json()) } })
                 put("log", JSONArray().apply { log.forEach { put(it.json()) } })
+                put("jobs", com.cardash.link.JobRules.pack(jobs))
                 put("events", JSONArray().apply { events.forEach { put(it.json()) } })
                 put("warned", JSONArray().apply { warned.forEach { put(it.json()) } })
                 put("counts", JSONObject().apply { counts.forEach { (k, c) -> put(k, JSONObject().put("km", c.km).put("engineS", c.engineS).put("idleS", c.idleS)) } })
@@ -328,6 +329,14 @@ object Health {
         ServiceItem("atf", "Transmission fluid", 60000, 60, 0),
         ServiceItem("coolant", "Engine coolant", 60000, 60, 0),
     )
+    /** Routine jobs the owner added, each for one vehicle. Counted like the built-in ones. */
+    var jobs by mutableStateOf(listOf<com.cardash.link.CustomJob>())
+        private set
+    /** The built-in jobs and the owner's own for [car]. */
+    fun serviceFor(car: String): List<ServiceItem> = SERVICE + jobs.filter { it.car == car }.map { ServiceItem(it.key, it.name, it.miles, it.months, 0) }
+    fun addJob(car: String, name: String, miles: Int, months: Int): Boolean { jobs = com.cardash.link.JobRules.add(jobs, car, name, miles, months) ?: return false; save(); return true }
+    /** Takes one of the owner's jobs off the list. What was logged for it stays in the file. */
+    fun removeJob(car: String, key: String): Boolean { val left = jobs.filterNot { it.car == car && it.key == key }; if (left.size == jobs.size) return false; jobs = left; save(); return true }
     val REPAIRS = listOf("fix-charge" to "Charging or battery", "fix-cool" to "Cooling system", "fix-fuel" to "Fuel or air mixture", "fix-spark" to "Ignition or misfire", "fix-other" to "Other repair")
 
     /** The first steady fuel reading after a start is compared with the last one before: clearly higher means fuel went in. */
@@ -440,7 +449,7 @@ object Health {
         val mi = (((if (car == null) km() else kmOf(car)) - last.km) * 0.621371).coerceAtLeast(0.0)
         val months = (Clock.wall() - last.at) / 2_629_800_000.0
         val hrs = ((if (car == null) hours() else hoursOf(car)) - last.engineS / 3600f).coerceAtLeast(0f)
-        val parts = listOf("distance" to (mi / item.miles).toFloat(), "time" to (months / item.months).toFloat(), "engine hours" to if (item.hours > 0) hrs / item.hours else 0f)
+        val parts = listOf("distance" to if (item.miles > 0) (mi / item.miles).toFloat() else 0f, "time" to if (item.months > 0) (months / item.months).toFloat() else 0f, "engine hours" to if (item.hours > 0) hrs / item.hours else 0f)
         val (by, used) = parts.maxByOrNull { it.second }!!
         val since = (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", mi) else String.format(Locale.US, "%,.0f km", mi / 0.621371)) +
             (if (months >= 1) String.format(Locale.US, ", %.0f months", months) else "") + (if (item.hours > 0) String.format(Locale.US, ", %.0f engine hours", hrs) else "")
@@ -668,7 +677,7 @@ object Health {
             if (fl + sl > 0) out += HealthNote(if (fl + sl >= 3) 1 else 0, "The transmission slipped or flared",
                 "$fl flared upshift${if (fl == 1) "" else "s"} and $sl slip${if (sl == 1) "" else "s"} at steady load over the last ${rec.size} drive${if (rec.size == 1) "" else "s"}. Each one is in the Logbook with the readings at that moment. Once or twice on a grade can be normal; a pattern is worth a fluid check.")
         }
-        for (item in SERVICE) {
+        for (item in serviceFor(car ?: Cars.current.id)) {
             val st = serviceState(item, car)
             val u = st.used ?: continue
             if (u >= 1.1f) out += HealthNote(0, "${item.name} is overdue", st.text)
@@ -838,7 +847,7 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                     String.format(Locale.US, " and %.0f engine hours", Health.hours()) + (Health.idleShare()?.let { " (${(it * 100).roundToInt()}% of them stopped)" } ?: ""),
                 fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim,
             )
-            Health.SERVICE.forEach { item ->
+            Health.serviceFor(Cars.current.id).forEach { item ->
                 val st = Health.serviceState(item)
                 val c = when { st.used == null -> Dim; st.used >= 1.1f -> Bad; st.used >= 0.9f -> Warn; else -> Good }
                 Row(verticalAlignment = Alignment.CenterVertically) {

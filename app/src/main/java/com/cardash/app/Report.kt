@@ -113,7 +113,7 @@ object Report {
         b.append("</div>")
 
         h2("Service", "Counted from what was logged on the tablet. The intervals are general ones, not this vehicle's maintenance schedule.")
-        table(listOf("Job", "State", "Detail"), Health.SERVICE.map { item ->
+        table(listOf("Job", "State", "Detail"), Health.serviceFor(Cars.current.id).map { item ->
             val st = Health.serviceState(item)
             val tag = when { st.used == null -> "<span class=\"tag off\">Not logged</span>"; st.used >= 1.1f -> "<span class=\"tag bad\">Overdue</span>"; st.used >= 0.9f -> "<span class=\"tag warn\">Due soon</span>"; else -> "<span class=\"tag ok\">${(st.used * 100).roundToInt()}% used</span>" }
             listOf("<b>${esc(item.name)}</b>", tag, esc(st.text))
@@ -121,7 +121,7 @@ object Report {
 
         h2("Service and repair log")
         table(listOf("Date", "Job"), log.map { e ->
-            val name = Health.SERVICE.firstOrNull { it.key == e.key }?.name ?: Health.REPAIRS.firstOrNull { it.first == e.key }?.second?.let { "Repair: $it" } ?: e.key
+            val name = Health.serviceFor(e.car).firstOrNull { it.key == e.key }?.name ?: Health.REPAIRS.firstOrNull { it.first == e.key }?.second?.let { "Repair: $it" } ?: e.key
             listOf("<span class=\"n\">${day(e.at)}</span>", esc(name) + if (e.partial) " <span class=\"sub\">(entered later; distance counted only since)</span>" else "")
         }, "Nothing logged yet.")
         log.filter { it.key.startsWith("fix-") }.forEach { e ->

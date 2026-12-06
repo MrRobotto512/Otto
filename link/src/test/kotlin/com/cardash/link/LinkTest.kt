@@ -873,3 +873,44 @@ class SvcCostTest {
         assertNull(SvcRules.spentLine(log.filter { it.cost == 0f }, now))
     }
 }
+
+class JobRulesTest {
+    private val id = "0123456789abcdef"
+
+    @Test fun `a job needs a name and at least one sensible interval`() {
+        assertNull(JobRules.problem("Cabin filter", 15000, 12, 0))
+        assertNull(JobRules.problem("Wiper blades", 0, 12, 0))
+        assertNotNull(JobRules.problem(null, 15000, 12, 0)); assertNotNull(JobRules.problem("Cabin filter", 0, 0, 0))
+        assertNotNull(JobRules.problem("Cabin filter", 100, 0, 0)); assertNotNull(JobRules.problem("Cabin filter", 0, 500, 0))
+        assertNotNull(JobRules.problem("Cabin filter", null, 12, 0)); assertNotNull(JobRules.problem("Cabin filter", 15000, 12, JobRules.MAX))
+        assertEquals(15000, JobRules.number("15,000")); assertEquals(0, JobRules.number(" ")); assertNull(JobRules.number("often"))
+        assertEquals("Cabin filter", JobRules.name("  Cabin \n  filter ")); assertNull(JobRules.name("x"))
+        assertEquals("Every 15,000 mi or 12 months", JobRules.every(15000, 12)); assertEquals("Every 1 month", JobRules.every(0, 1)); assertEquals("Every 60,000 mi", JobRules.every(60000, 0))
+    }
+
+    @Test fun `jobs are kept per vehicle with keys of their own`() {
+        var held = JobRules.add(emptyList(), "armada", "Cabin filter", 15000, 12)!!
+        assertEquals("x-cabin-filter", held[0].key)
+        assertNull(JobRules.add(held, "armada", "cabin FILTER", 20000, 0))
+        held = JobRules.add(held, "qx56", "Cabin filter", 15000, 0)!!
+        held = JobRules.add(held, "armada", "Cabin-filter!", 0, 6)!!
+        assertEquals(listOf("x-cabin-filter", "x-cabin-filter", "x-cabin-filter-2"), held.map { it.key })
+        assertEquals("x-job", JobRules.key("Ёлка", emptySet()))
+        var full = emptyList<CustomJob>()
+        repeat(JobRules.MAX) { full = JobRules.add(full, "armada", "Job number $it", 1000, 0)!! }
+        assertNull(JobRules.add(full, "armada", "One more", 1000, 0)); assertNotNull(JobRules.add(full, "qx56", "One more", 1000, 0))
+        assertEquals(held, JobRules.unpack(JobRules.pack(held)))
+        assertEquals(emptyList<CustomJob>(), JobRules.unpack(org.json.JSONArray("""[{"car":"armada","key":"oil","name":"Oil","miles":5000,"months":6},{"car":"armada","key":"x-a","name":"A job","miles":0,"months":0}]""")))
+    }
+
+    @Test fun `add and remove requests are checked on the way in`() {
+        val a = JobRules.readAdd(JSONObject(JobRules.addMsg(id, "armada", "Timing belt", 105000, 84)))!!
+        assertEquals("Timing belt", a.name); assertEquals(105000, a.miles); assertEquals(84, a.months)
+        assertNull(JobRules.readAdd(JSONObject(JobRules.addMsg(id, "armada", "Timing belt", 0, 0))))
+        assertNull(JobRules.readAdd(JSONObject(JobRules.addMsg(id, "Armada!", "Timing belt", 1000, 0))))
+        assertEquals("x-timing-belt", JobRules.readDel(JSONObject(JobRules.delMsg(id, "armada", "x-timing-belt")))!!.key)
+        // a built-in job cannot be taken off
+        assertNull(JobRules.readDel(JSONObject(JobRules.delMsg(id, "armada", "oil"))))
+        assertFalse(GuestRules.may("job", guest = true)); assertFalse(GuestRules.may("jobdel", guest = true))
+    }
+}

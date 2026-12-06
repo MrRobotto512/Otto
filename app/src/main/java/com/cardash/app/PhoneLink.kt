@@ -316,6 +316,7 @@ object PhoneLink {
                 val m = Msg.parse(a.channel.receive() ?: break) ?: continue
                 if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; break }
                 if (!com.cardash.link.GuestRules.may(m.optString("t"), guest)) {
+                    if (m.optString("t") == "job" || m.optString("t") == "jobdel") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "svcundo") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "key") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.KeySetup.DENIED))
@@ -363,6 +364,16 @@ object PhoneLink {
                         main.post { said = runCatching { PhoneSnap.logDone(d) }.getOrDefault("Otto could not log that."); done.countDown() }
                         done.await(5, java.util.concurrent.TimeUnit.SECONDS)
                         a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
+                        PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
+                    "job", "jobdel" -> {
+                        val add = com.cardash.link.JobRules.readAdd(m); val del = com.cardash.link.JobRules.readDel(m)
+                        if (add == null && del == null) { a.channel.send(Msg.ack(m.optString("id"), false, "Otto could not read that job.")); continue }
+                        val done = java.util.concurrent.CountDownLatch(1)
+                        var said = ""
+                        main.post { said = runCatching { if (add != null) PhoneSnap.addJob(add) else PhoneSnap.removeJob(del!!) }.getOrDefault("Otto could not change the list."); done.countDown() }
+                        done.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        a.channel.send(Msg.ack(m.optString("id"), said.startsWith("Added") || said.startsWith("Removed"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
                     }
                     "svcundo" -> {
@@ -592,7 +603,7 @@ object PhoneSnap {
     }
 
     /** What a job is called, for a key from the service or repair lists. */
-    fun jobName(key: String): String? = Health.SERVICE.firstOrNull { it.key == key }?.name ?: Health.REPAIRS.firstOrNull { it.first == key }?.second
+    fun jobName(key: String, car: String = Cars.current.id): String? = Health.serviceFor(car).firstOrNull { it.key == key }?.name ?: Health.REPAIRS.firstOrNull { it.first == key }?.second
 
     private fun one(car: Car, now: Long): Snap {
         val trips = Health.trips.filter { it.car == car.id }
@@ -606,10 +617,10 @@ object PhoneSnap {
             last?.codes, last?.let { it.start + it.runS * 1000L } ?: 0,
             Health.kmOf(car.id), Health.hoursOf(car.id),
             Health.findings(trips, car.id).map { SnapNote(it.level, it.title, it.detail) },
-            Health.SERVICE.map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
+            Health.serviceFor(car.id).map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
             drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt()), PhoneLink.aboard(it.startMs, it.startMs + (it.runS * 1000).toLong()), it.style) },
             Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
-            Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at, e.cost, e.note) } },
+            Health.logOf(car.id).mapNotNull { e -> jobName(e.key, car.id)?.let { SnapLog(e.key, it, e.at, e.cost, e.note) } },
             // the price of the grade this vehicle runs on, when one is set
             (if (Fuel.premiumFor(car.premium, car.id in Prefs.otherGrade)) Prefs.gasPremium else Prefs.gasPrice).takeIf { it > 0f },
             Diag.kept[car.id]?.codes ?: emptyList(), Diag.kept[car.id]?.at ?: 0, Diag.kept[car.id]?.milOn == true,
@@ -628,18 +639,30 @@ object PhoneSnap {
 
     /** Puts a job the phone reported into that vehicle's log. The distance and engine time since are what its recorded drives since then add up to. */
     @Synchronized
+    fun addJob(a: com.cardash.link.JobRules.Add): String {
+        val car = Cars.list.firstOrNull { it.id == a.car } ?: return "Otto does not have that vehicle any more."
+        if (Prefs.demo) return "Otto is in demo mode, so nothing was changed."
+        return if (Health.addJob(car.id, a.name, a.miles, a.months)) "Added: ${a.name}, ${car.name}." else "Otto could not add that: the name is in use, or the list is full."
+    }
+    fun removeJob(d: com.cardash.link.JobRules.Del): String {
+        val car = Cars.list.firstOrNull { it.id == d.car } ?: return "Otto does not have that vehicle any more."
+        if (Prefs.demo) return "Otto is in demo mode, so nothing was changed."
+        val name = jobName(d.key, car.id)
+        return if (Health.removeJob(car.id, d.key)) "Removed: ${name ?: "job"}, ${car.name}." else "That job is not on Otto's list any more."
+    }
+
     /** Takes out the one entry the phone named, matched exactly. Nothing else in the log is touched. */
     fun undoDone(u: com.cardash.link.SvcUndo): String {
         val car = Cars.list.firstOrNull { it.id == u.car } ?: return "Otto does not have that vehicle any more."
         if (Prefs.demo) return "Otto is in demo mode, so nothing was changed."
         val e = Health.log.firstOrNull { it.car == u.car && it.key == u.key && it.at == u.at } ?: return "That entry is not in Otto's log any more."
         Health.undo(e)
-        return "Removed: ${jobName(u.key) ?: "entry"}, ${car.name}."
+        return "Removed: ${jobName(u.key, car.id) ?: "entry"}, ${car.name}."
     }
 
     fun logDone(d: SvcDone): String {
         val car = Cars.list.firstOrNull { it.id == d.car } ?: return "Otto does not have that vehicle any more."
-        val name = jobName(d.key) ?: return "Otto does not know that job."
+        val name = jobName(d.key, car.id) ?: return "Otto does not know that job."
         if (Prefs.demo) return "Otto is in demo mode, so nothing was logged."
         val since = if (System.currentTimeMillis() - d.at > 600_000) drives(car.id, d.at).filter { it.startMs >= d.at } else emptyList()
         val added = Health.logFor(car.id, d.key, d.at, since.sumOf { it.km }, since.sumOf { it.runS }.toLong(), d.cost, d.note)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +82,8 @@ internal fun ServiceTab() {
     var asking by remember { mutableStateOf<SnapService?>(null) }
     var whenDone by remember { mutableStateOf<Long?>(null) }
     var costText by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var dropJob by remember { mutableStateOf<SnapService?>(null) }
     var noteText by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<com.cardash.link.SnapLog?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -106,6 +109,7 @@ internal fun ServiceTab() {
                         )
                     }
                     val shape = RoundedCornerShape(12.dp)
+                    if (com.cardash.link.JobRules.isCustom(j.key)) Icon(Icons.Filled.Close, "Remove this job", Modifier.padding(end = 8.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).clickable { dropJob = j }.padding(5.dp), tint = Faint)
                     if (queued) Icon(Icons.Filled.Schedule, "Waiting for Otto", Modifier.size(22.dp), tint = Warn)
                     else Text(
                         "MARK DONE", Modifier.clip(shape).background(Accent.copy(alpha = 0.12f)).border(1.dp, Accent.copy(alpha = 0.5f), shape).clickable { whenDone = null; costText = ""; noteText = ""; asking = j }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -117,6 +121,12 @@ internal fun ServiceTab() {
         }
     }
 
+    if (!Store.guest && s.service.count { com.cardash.link.JobRules.isCustom(it.key) } < com.cardash.link.JobRules.MAX) {
+        val sh = RoundedCornerShape(16.dp)
+        Box(Modifier.fillMaxWidth().height(50.dp).clip(sh).border(1.dp, Line, sh).clickable { adding = true }, contentAlignment = Alignment.Center) {
+            Text("Add a job of your own", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
+        }
+    }
     Label("History")
     Panel(pad = 16.dp) {
         com.cardash.link.SvcRules.spentLine(s.log, System.currentTimeMillis())?.let { Body(it, Accent, 16); Rule() }
@@ -136,6 +146,56 @@ internal fun ServiceTab() {
     }
     Body("Intervals are counted from the distance and engine hours Otto records in this vehicle. Tap the cross beside an entry made by mistake to take it out again.", Faint, 14, Modifier.padding(horizontal = 4.dp))
 
+    if (adding) {
+        var name by remember { mutableStateOf("") }
+        var miles by remember { mutableStateOf("") }
+        var months by remember { mutableStateOf("") }
+        var wrong by remember { mutableStateOf("") }
+        val linked = LinkClient.state == LinkClient.State.CONNECTED
+        @Composable fun field(value: String, hint: String, number: Boolean, set: (String) -> Unit) {
+            val sh = RoundedCornerShape(12.dp)
+            Box(Modifier.fillMaxWidth().clip(sh).border(1.dp, Line, sh).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                if (value.isEmpty()) Body(hint, Faint, 16)
+                androidx.compose.foundation.text.BasicTextField(
+                    value, { set(it); wrong = "" }, Modifier.fillMaxWidth(), singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences),
+                )
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { adding = false }, containerColor = PanelTop,
+            title = { Text("A job for the ${s.car}", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    field(name, "Name, like Cabin air filter", false) { name = it.take(40) }
+                    field(miles, "Every how many miles (optional)", true) { miles = it.take(7) }
+                    field(months, "Every how many months (optional)", true) { months = it.take(3) }
+                    if (wrong.isNotEmpty()) Body(wrong, Warn, 15)
+                    Body(if (linked) "Otto counts it by whichever comes first, starting from the day you first mark it done." else "Otto is not in reach. Link the two, then add it.", Faint, 14)
+                }
+            },
+            confirmButton = {
+                if (linked) TextButton({
+                    val n = com.cardash.link.JobRules.name(name); val mi = com.cardash.link.JobRules.number(miles); val mo = com.cardash.link.JobRules.number(months)
+                    val p = com.cardash.link.JobRules.problem(n, mi, mo, s.service.count { com.cardash.link.JobRules.isCustom(it.key) })
+                        ?: if (s.service.any { it.name.equals(n, ignoreCase = true) }) "There is already a job with that name." else null
+                    if (p != null) wrong = p else { LinkClient.addJob(s.id, n!!, mi!!, mo!!); adding = false }
+                }) { Text("Add", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent) }
+            },
+            dismissButton = { TextButton({ adding = false }) { Text("Cancel", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink) } },
+        )
+    }
+    dropJob?.let { j ->
+        val linked = LinkClient.state == LinkClient.State.CONNECTED
+        AlertDialog(
+            onDismissRequest = { dropJob = null }, containerColor = PanelTop,
+            title = { Text("Remove ${j.name}?", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
+            text = { Body(if (linked) "Otto stops tracking it for the ${s.car}. Its past entries leave the history shown here." else "Otto is not in reach. Link the two, then remove it.", Dim, 17) },
+            confirmButton = { if (linked) TextButton({ LinkClient.removeJob(s.id, j.key); dropJob = null }) { Text("Remove", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Warn) } },
+            dismissButton = { TextButton({ dropJob = null }) { Text(if (linked) "Cancel" else "OK", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink) } },
+        )
+    }
     removing?.let { e ->
         val linked = LinkClient.state == LinkClient.State.CONNECTED
         AlertDialog(

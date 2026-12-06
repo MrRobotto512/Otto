@@ -83,6 +83,13 @@ object LinkClient {
     private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
     /** Tells the tablet this phone's name again, after it was changed. */
     fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
+    /** Adds a job of the owner's own to a vehicle's list on the tablet, or takes one off. Only while linked. */
+    fun addJob(car: String, name: String, miles: Int, months: Int) = sendNow(com.cardash.link.JobRules.addMsg(com.cardash.link.LinkRules.newId(), car, name, miles, months))
+    fun removeJob(car: String, key: String) = sendNow(com.cardash.link.JobRules.delMsg(com.cardash.link.LinkRules.newId(), car, key))
+    private fun sendNow(text: String) {
+        val ch = channel ?: return say("Link to Otto to change the list.", good = false)
+        scope.launch { runCatching { ch.send(text) }.onFailure { say("That did not reach Otto.", good = false) } }
+    }
     /** Asks the tablet to take one entry out of its service log. Only while linked: it is not kept for later. */
     fun undoService(car: String, key: String, at: Long) {
         val ch = channel ?: return say("Link to Otto to remove an entry.", good = false)
