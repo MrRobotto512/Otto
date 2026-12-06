@@ -54,8 +54,13 @@ object Can {
         "Driver temp", "Passenger temp", "Rear climate", "Fan speed",
         "Air mode", "A/C button", "Recirculate", "Front defrost",
     )
+    /**
+     * The track buttons on the steering wheel or the radio. Recording one shows whether a press can be seen from the
+     * diagnostic connector at all; on many vehicles these buttons are wired straight to the radio and it cannot.
+     */
+    val BUTTONS = listOf("Next track button", "Previous track button")
     /** Everything the recorder page offers. */
-    val ALL = ACTIONS + CLIMATE
+    val ALL = ACTIONS + CLIMATE + BUTTONS
 
     /** Learned signals the dashboard reports as "open". */
     val OPENABLE = listOf("Passenger door", "Rear left door", "Rear right door", "Tailgate", "Hood")
@@ -181,7 +186,7 @@ object Can {
             val climate = label in CLIMATE
             for (s in (if (climate) 30 else 15) downTo 1) {
                 countdown = s
-                status = if (climate) "$label: change it one step, wait 5 seconds, change it back, wait 5 seconds. Twice. $s s left" else "$label: work it 3 times, slowly. $s s left"
+                status = if (climate) "$label: change it one step, wait 5 seconds, change it back, wait 5 seconds. Twice. $s s left" else if (label in BUTTONS) "$label: press and hold it for a full second, let go, 3 times. $s s left" else "$label: work it 3 times, slowly. $s s left"
                 delay(1000)
             }
             countdown = 0

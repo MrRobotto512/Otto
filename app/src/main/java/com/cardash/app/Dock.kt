@@ -530,7 +530,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
                         }
                         Text(
                             when {
-                                mine -> if (label in Can.CLIMATE) "Change, wait, change back…" else "Work it 3 times…"
+                                mine -> if (label in Can.CLIMATE) "Change, wait, change back…" else if (label in Can.BUTTONS) "Hold 1 s, 3 times…" else "Work it 3 times…"
                                 known -> "Already read"
                                 found == null -> "Not tried"
                                 found.isEmpty() -> "Nothing found"
