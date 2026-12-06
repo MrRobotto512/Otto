@@ -70,7 +70,8 @@ internal fun TripLog() {
             if (cost != null) {
                 Rule()
                 Row(Modifier.fillMaxWidth()) {
-                    Figure(SnapRules.money(cost), "fuel, est.")
+                    // three figures share the row: from a hundred dollars up the cents are dropped so it fits
+                    Figure(if (cost >= 100) String.format(Locale.US, "$%,.0f", cost) else SnapRules.money(cost), "fuel, est.")
                     val per = SnapRules.perDist(month.km, month.fuelL, s.price, s.imperial)
                     Figure(per?.substringBefore(' ') ?: "–", if (per == null) "per ${if (s.imperial) "mile" else "km"}" else per.substringAfter(' ') + ", est.")
                     Figure(SnapRules.money(s.price!!.toDouble()), "a gallon, set")
