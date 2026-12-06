@@ -670,6 +670,23 @@ class CodeWordsTest {
         assertEquals("1081", PackRules.parse(PackRules.write(pack)).modules.first { it.name == "Engine" }.leave)
         assertThrows(PackException::class.java) { PackRules.parse(PackRules.write(pack).replace("\"1081\"", "\"1085\"")) }
     }
+    @Test fun `the engine view shows each cylinder's own counters and nothing it was not told`() {
+        // as read from the QX56 on 2026-12-06: cylinder 7 counted 1666 this drive, cylinder 3 counted 57
+        fun m(cyl: Int, tid: Int, v: Int) = M06(0xA1 + cyl, tid, 0x24, v, 0, 0xFFFF)
+        val results = listOf(m(7, 0x0C, 1666), m(7, 0x0B, 44), m(3, 0x0C, 57), m(3, 0x0B, 2), m(1, 0x0C, 0), m(1, 0x0B, 0), M06(0xA1, 0x0C, 0x24, 99, 0, 0xFFFF))
+        val c = EngineRules.cylinders(8, results, listOf("P0307", "P0300", "P0305"))
+        assertEquals(1666, c[6].drive); assertEquals(44, c[6].average); assertEquals(3, c[6].level)
+        assertEquals(57, c[2].drive); assertEquals(2, c[2].level)
+        assertEquals(0, c[0].drive); assertEquals(1, c[0].level)
+        assertNull(c[1].drive); assertEquals(0, c[1].level)
+        assertEquals(3, c[4].level) // a stored code marks the cylinder even with no counter reported
+        val art = EngineRules.art(Cars.presets.first { it.id == "qx56" })!!
+        // on the QX56 bank 1 (odd cylinders) is the driver side: the left of a picture whose front is up
+        assertFalse(art.place(1).third); assertTrue(art.place(2).third)
+        assertTrue(EngineRules.art(Cars.presets.first { it.id == "armada" })!!.place(1).third)
+        assertTrue(art.place(1).second < art.place(7).second); assertEquals(art.place(7).second, art.place(8).second, 0f)
+        assertEquals("short -3.9%  long +4.7%", EngineRules.trims(-3.9f, 4.7f)); assertNull(EngineRules.trims(null, null))
+    }
     @Test fun `the QX56 pack reads the truck's own answers as the scan tool showed them`() {
         val pack = Packs.byId("infiniti-qx56-2012")!!
         assertTrue(PackRules.matches(pack, "2012 Infiniti QX56")); assertFalse(PackRules.matches(pack, "2019 Infiniti QX80"))

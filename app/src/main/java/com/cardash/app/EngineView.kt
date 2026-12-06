@@ -1,0 +1,139 @@
+package com.cardash.app
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+/**
+ * An engine drawn from above with its front at the top, and where each cylinder's coil sits in the drawing
+ * (fractions of it). Bank 1 holds the odd cylinders, numbered from the front; [bank1Right] says whether bank 1
+ * is the right-hand side of the picture.
+ */
+class EngineArt(val image: Int, val aspect: Float, val bank1Right: Boolean, val rightX: Float, val leftX: Float, val rows: List<Float>) {
+    val cylinders get() = rows.size * 2
+    /** Where cylinder [n]'s coil is: x and y as fractions, and whether it is on the right of the picture. */
+    fun place(n: Int): Triple<Float, Float, Boolean> {
+        val bank1 = n % 2 == 1
+        val right = bank1 == bank1Right
+        return Triple(if (right) rightX else leftX, rows[(n - 1) / 2], right)
+    }
+}
+
+/** What the engine computer has counted for one cylinder. Null counts were not reported. */
+class CylinderState(val number: Int, val drive: Int?, val average: Int?, val coded: Boolean) {
+    /** 0 nothing reported, 1 no misfires counted, 2 misfires counted, 3 a misfire code is stored for it. */
+    val level get() = when { coded -> 3; drive == null && average == null -> 0; (drive ?: 0) > 0 || (average ?: 0) > 0 -> 2; else -> 1 }
+}
+
+object EngineRules {
+    /**
+     * The 5.6 litre V8 of the Armada, QX56 and QX80. The picture's front is up, so the driver is on its left; which
+     * side bank 1 is on comes from the vehicle's own entry (driver side on the QX56, as its owner confirmed).
+     */
+    fun art(car: Car): EngineArt? = if (car.id in setOf("armada", "qx56", "qx80"))
+        EngineArt(R.drawable.engine_v8, 1200f / 896f, car.bank1Side.startsWith("passenger"), 0.742f, 0.267f, listOf(0.393f, 0.504f, 0.616f, 0.731f)) else null
+
+    /**
+     * Each cylinder's misfire counters from the engine computer's own monitor results (mode 06: this drive, and
+     * the average of the last ten), and whether a misfire code naming it is stored. Nothing is estimated: a
+     * cylinder the computer did not report stays empty.
+     */
+    fun cylinders(count: Int, results: List<M06>, codes: Collection<String>): List<CylinderState> = (1..count).map { n ->
+        fun read(tid: Int) = results.firstOrNull { it.cylinder == n && it.tid == tid }?.value?.toInt()
+        CylinderState(n, read(0x0C), read(0x0B), String.format(Locale.US, "P03%02d", n) in codes)
+    }
+
+    fun trims(st: Float?, lt: Float?): String? = if (st == null && lt == null) null else
+        listOfNotNull(st?.let { String.format(Locale.US, "short %+.1f%%", it) }, lt?.let { String.format(Locale.US, "long %+.1f%%", it) }).joinToString("  ")
+}
+
+/**
+ * The engine from above: each cylinder's coil carries its number and the misfires the engine computer has counted
+ * on it this drive; under each bank, its fuel trims. The monitor results are asked for when the view opens and
+ * every half minute while it stays open; the request is a read.
+ */
+@Composable
+fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
+    val d = Obd.data
+    LaunchedEffect(Unit) {
+        while (true) {
+            if (Obd.live && System.currentTimeMillis() - Diag.mode06At > 25_000) Diag.requestMode06()
+            delay(30_000)
+        }
+    }
+    val codes = Diag.scan?.faults.orEmpty().map { it.code }
+    val cyl = EngineRules.cylinders(art.cylinders, Diag.mode06, codes)
+    val any = cyl.any { it.level > 0 }
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val h = minOf(maxHeight, maxWidth / art.aspect); val w = h * art.aspect
+            Box(Modifier.size(w, h)) {
+                Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.55f)
+                val dot = h * 0.085f
+                for (c in cyl) {
+                    val (x, y, right) = art.place(c.number)
+                    val tone = when (c.level) { 3 -> Bad; 2 -> Warn; 1 -> Good; else -> Color(0xFF5A6372) }
+                    Box(
+                        Modifier.offset(w * x - dot / 2, h * y - dot / 2).size(dot).clip(CircleShape)
+                            .background(if (c.level >= 2) tone.copy(alpha = 0.92f) else Color(0xFF12161D)).border(2.dp, tone, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(c.number.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.level >= 2) Color(0xFF12161D) else tone) }
+                    // the count sits outboard of the coil, over the exhaust side
+                    val label = c.drive?.toString() ?: if (c.average != null) "0" else ""
+                    val lw = w * 0.16f
+                    Text(
+                        label, fontSize = if (c.level >= 2) 19.sp else 14.sp, fontWeight = if (c.level >= 2) FontWeight.Bold else FontWeight.Normal,
+                        color = if (c.level >= 2) tone else Dim, maxLines = 1, textAlign = if (right) TextAlign.Start else TextAlign.End,
+                        modifier = Modifier.offset(if (right) w * x + dot * 0.75f else w * x - dot * 0.75f - lw, h * y - 12.dp).width(lw),
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            // bank 1 is under the side of the picture it is drawn on
+            val b1 = "Bank 1 · ${car.bank1Side}" to EngineRules.trims(d.stft1, d.ltft1)
+            val b2 = "Bank 2 · ${car.bank2Side}" to EngineRules.trims(d.stft2, d.ltft2)
+            for ((i, b) in (if (art.bank1Right) listOf(b2, b1) else listOf(b1, b2)).withIndex()) Column(horizontalAlignment = if (i == 0) Alignment.Start else Alignment.End) {
+                Text(b.first, fontSize = 13.sp, color = Dim, maxLines = 1)
+                Text(b.second ?: "—", fontSize = 14.sp, color = if (b.second == null) Dim else Color(0xFFD5DAE1), maxLines = 1)
+            }
+        }
+        Text(
+            when {
+                any -> "Misfires this drive, counted by the engine computer" + if (cyl.any { it.coded }) "  ·  red: a code is stored" else ""
+                Diag.mode06Busy -> "Reading the engine computer's misfire counters…"
+                !Obd.live -> "Connect the adapter to read the misfire counters"
+                else -> "This engine computer did not report misfire counters"
+            },
+            fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}

@@ -400,6 +400,19 @@ the adapter link dropped about every 30 seconds, which fits the engine computer 
 rpm requests while that session is open. A module that stays silent three rounds running (the pedal actuator did) is
 not asked again until the next connection.
 
+### 5f. Engine view (Vehicle page, third drawing)
+
+On the Armada, QX56 and QX80 the Vehicle page's drawing has a third view: the V8 from above, front up. Each coil
+carries its cylinder number and the misfires the engine computer itself has counted on that cylinder this drive (OBD
+mode 06, monitors A2 to A9, test 0C); nothing is estimated, and a cylinder with no counter reported stays grey. Green
+is a count of zero, amber any count above zero (this drive or the ten-drive average), red a stored misfire code naming
+the cylinder (from the last scan). Under each bank are its fuel trims. The counters are asked for when the view opens
+and every half minute while it is open; the request is a read. The view raises no warning of its own.
+
+Bank 1 (odd cylinders, numbered from the front) is drawn on the side the vehicle's own entry names. On the QX56 and
+QX80 that is the driver side (the owner's word, 2026-12-06; Otto said passenger side before that and was wrong). The
+Armada's entry still says passenger side and has not been checked.
+
 A value in the QX56 pack counts as confirmed in one of two ways, both against the scan tool's own display of
 2026-12-06: its value changed during the recording and the bytes followed it; or it sits in an unbroken run of
 neighbouring values that each matched to the last digit shown. Values matched at a single point with nothing beside

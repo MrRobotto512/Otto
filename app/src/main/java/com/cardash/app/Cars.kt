@@ -158,7 +158,8 @@ object Cars {
     val list: List<Car> get() = custom + presets
 
     val presets = listOf(
-        Car("qx56", "2012 Infiniti QX56", "White", Color(0xFFF4F5F7), Color(0xFFBFC3CA), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000),
+        Car("qx56", "2012 Infiniti QX56", "White", Color(0xFFF4F5F7), Color(0xFFBFC3CA), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000,
+            bank1Side = "driver side", bank2Side = "passenger side"),
         Car("armada", "2009 Nissan Armada", "Dark blue", Color(0xFF34416F), Color(0xFF1B2342), tankGal = 28f, mpg = 15f, redline = 6000, rpmMax = 7000,
             // factory manual for this truck: 2009 Armada 2WD, 5.6 L VK56DE
             manualDtc = "https://charm.li/Nissan-Datsun/2009/Armada%202WD%20V8-5.6L%20%28VK56DE%29%20Flex%20Fuel/Repair%20and%20Diagnosis/A%20L%20L%20%20Diagnostic%20Trouble%20Codes%20%28%20DTC%20%29/Testing%20and%20Inspection/",
@@ -168,7 +169,8 @@ object Cars {
         Car("maxima", "2010 Nissan Maxima", "Grey", Color(0xFF8A9099), Color(0xFF50555D), tankGal = 20f, mpg = 22f, redline = 6600, rpmMax = 7000,
             litres = 3.5f, bank1Side = "firewall side", bank2Side = "radiator side", shape = "sedan", rearClimate = false),
         // the QX56's successor: same body, 5.6 L V8 and 7-speed automatic. Paint colour not given yet.
-        Car("qx80", "2019 Infiniti QX80", "Mineral black", Color(0xFF2B2D33), Color(0xFF121317), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, shape = "qx56"),
+        Car("qx80", "2019 Infiniti QX80", "Mineral black", Color(0xFF2B2D33), Color(0xFF121317), tankGal = 26f, mpg = 16f, redline = 6400, rpmMax = 7000, shape = "qx56",
+            bank1Side = "driver side", bank2Side = "passenger side"),
     )
 
     val current: Car get() = list.firstOrNull { it.id == Prefs.car } ?: GENERIC

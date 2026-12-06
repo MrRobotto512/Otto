@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -161,18 +162,22 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     val art = artFor(car.shape)
     val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
     var auto by remember(car.id) { mutableStateOf(false) }
-    var byHand by remember(car.id) { mutableStateOf<Boolean?>(null) }
+    // 0 from the side, 1 from above, 2 the engine (on a vehicle that has an engine drawing); a tap moves to the next
+    var byHand by remember(car.id) { mutableStateOf<Int?>(null) }
+    val engine = EngineRules.art(car)
+    val views = if (engine != null) 3 else 2
     LaunchedEffect(needsTop) {
         if (needsTop) { byHand = null; auto = true } else { delay(3000); auto = false }
     }
-    val top = byHand ?: auto
+    val view = byHand ?: if (auto) 1 else 0
     Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Crossfade(top, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = !top }, label = "view") { fromAbove ->
-            if (fromAbove) TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
+        Crossfade(view, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = (view + 1) % views }, label = "view") { shown ->
+            if (shown == 2 && engine != null) EngineView(car, engine, Modifier.fillMaxSize().padding(top = 6.dp))
+            else if (shown == 1) TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
             else { val marks = marks(body); Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, marks) } } }
         }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in listOf(false, true)) Box(Modifier.size(if (i == top) 9.dp else 7.dp).clip(CircleShape).background(if (i == top) Color.White else Color(0xFF3A4150)))
+            for (i in 0 until views) Box(Modifier.size(if (i == view) 9.dp else 7.dp).clip(CircleShape).background(if (i == view) Color.White else Color(0xFF3A4150)))
         }
     }
 }
