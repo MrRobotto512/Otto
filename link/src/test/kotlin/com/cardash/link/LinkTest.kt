@@ -774,3 +774,43 @@ class BackupTest {
         assertFalse(GuestRules.may("restore", guest = true)); assertTrue(GuestRules.may("restore", guest = false))
     }
 }
+
+class KeySetupTest {
+    private val k = "abcdEFGH1234-5678_xyz"
+
+    @Test fun `a pasted key is tidied and checked before it is sent`() {
+        assertEquals(k, KeySetup.clean(" \"$k\"\n"))
+        assertEquals(k, KeySetup.clean("https://example.test/search?key=$k&x=1"))
+        assertNull(KeySetup.problem(k))
+        assertNotNull(KeySetup.problem("short")); assertNotNull(KeySetup.problem("has/slash/in/it/0123456789")); assertNotNull(KeySetup.problem("x".repeat(201)))
+        assertNull(KeySetup.send("i1", "tomtom", "short"))
+        assertNull(KeySetup.send("i1", "weather", k))
+        val o = org.json.JSONObject(KeySetup.send("i1", "gemini", "  $k ")!!)
+        assertEquals("gemini" to k, KeySetup.readSend(o))
+        assertEquals("i1", o.getString("id"))
+    }
+
+    @Test fun `the tablet refuses what is not a key for one of its services`() {
+        fun read(s: String) = KeySetup.readSend(org.json.JSONObject(s))
+        assertNull(read("""{"t":"key","kind":"weather","key":"$k"}"""))
+        assertNull(read("""{"t":"key","kind":"tomtom","key":"short"}"""))
+        assertNull(read("""{"t":"key","kind":"tomtom","key":" $k"}"""))
+        assertNull(read("""{"t":"dest","kind":"tomtom","key":"$k"}"""))
+        assertNull(read("""{"t":"key","kind":"tomtom"}"""))
+    }
+
+    @Test fun `the phone is told how each key stands and never the key`() {
+        val sent = listOf(KeyState("tomtom", true, true, "Working"), KeyState("gemini", true, false, "Refused (403): the service did not accept this key."), KeyState("youtube", false, null, ""), KeyState("other", true, true, "x"))
+        val text = KeySetup.state(sent)
+        assertFalse(text.contains("\"key\""))
+        val got = KeySetup.readState(org.json.JSONObject(text))!!
+        assertEquals(sent.take(3), got)
+        assertEquals("Working", KeySetup.line(got[0])); assertTrue(KeySetup.line(got[1]).startsWith("Refused")); assertEquals("Not set", KeySetup.line(got[2]))
+        assertEquals("Set, not checked yet", KeySetup.line(KeyState("tomtom", true, null, "")))
+        assertEquals("Otto has not said yet", KeySetup.line(null))
+        assertEquals(1, KeySetup.working(got))
+        assertNull(KeySetup.readState(org.json.JSONObject("""{"t":"keys"}""")))
+    }
+
+    @Test fun `a guest may not set a key`() { assertFalse(GuestRules.may("key", guest = true)) }
+}

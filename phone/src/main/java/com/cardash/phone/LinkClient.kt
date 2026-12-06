@@ -83,6 +83,14 @@ object LinkClient {
     private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
     /** Tells the tablet this phone's name again, after it was changed. */
     fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
+    /** How each of Otto's service keys stands on the tablet, while linked. Never the keys. */
+    var keys by mutableStateOf(listOf<com.cardash.link.KeyState>()); private set
+    /** Sends a service key to the tablet, once. It is not kept on this phone. */
+    fun sendKey(kind: String, raw: String) {
+        val ch = channel ?: return say("Not linked to Otto just now.", good = false)
+        val text = com.cardash.link.KeySetup.send(com.cardash.link.LinkRules.newId(), kind, raw) ?: return say("That is not a key Otto can use.", good = false)
+        scope.launch { runCatching { ch.send(text) }.onFailure { say("That did not reach Otto.", good = false) } }
+    }
     /** Asks the tablet to put a settings copy back. The tablet changes nothing until the driver agrees there. */
     fun restore(b: com.cardash.link.Backup) {
         val ch = channel ?: return say("Not linked to Otto just now.", good = false)
@@ -215,6 +223,7 @@ object LinkClient {
                         "ping" -> ch.send(Msg.pong())
                         // only the paired tablet's own copy is kept, and never by a guest
                         "backup" -> if (!Store.guest) com.cardash.link.BackupRules.read(m)?.takeIf { it.from == Store.tabletId }?.let { Store.keepBackup(it) }
+                        "keys" -> com.cardash.link.KeySetup.readState(m)?.let { keys = it }
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
                         "route" -> route = com.cardash.link.EtaRules.readRoute(m)
                         "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it); appCtx?.let { c -> OttoWidget.refresh(c) } }
@@ -225,7 +234,7 @@ object LinkClient {
                 pinger.cancel()
                 // The link is gone: the truck is where it last said it was, if that fix was still, sharp and recent.
                 val all = synchronized(seen) { seen.toList().also { seen.clear() } }
-                live = null; playing = null; route = null
+                live = null; playing = null; route = null; keys = emptyList()
                 if (Store.paired) Store.savePark(ParkRules.after(Store.parked, all, System.currentTimeMillis()))
             }
         }

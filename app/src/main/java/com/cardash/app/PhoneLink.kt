@@ -160,6 +160,13 @@ object PhoneLink {
     data class RestoreAsk(val copy: com.cardash.link.Backup, val phone: String, val done: Boolean = false)
     var restoreAsk by mutableStateOf<RestoreAsk?>(null)
     fun restoreNow() { val r = restoreAsk ?: return; if (r.done) return; Prefs.applyBackup(r.copy); restoreAsk = r.copy(done = true) }
+    /** A service key a phone sent, waiting for the driver to agree. Shown only by its last four characters. */
+    data class KeyAsk(val kind: KeyKind, val key: String, val phone: String)
+    val keyAsks = mutableStateListOf<KeyAsk>()
+    fun keySave() { val k = keyAsks.firstOrNull() ?: return; keyAsks.removeAt(0); Keys.set(k.kind, k.key); kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { Keys.check(k.kind) } }
+    fun keySkip() { if (keyAsks.isNotEmpty()) keyAsks.removeAt(0) }
+    /** How each key stands, for the phone: set or not, working or not. Never the key. */
+    fun keyStates(): List<com.cardash.link.KeyState> = KeyKind.entries.map { k -> val c = Keys.checks[k]; com.cardash.link.KeyState(k.id, Keys.get(k).isNotEmpty(), c?.ok, c?.text.orEmpty()) }
     /** The settings as they stand, for a phone paired in full to keep. */
     fun backup(): com.cardash.link.Backup = com.cardash.link.BackupRules.make(tabletId, System.currentTimeMillis(), Prefs.backupValues())
     /** A trip of several stops sent from a phone, and where the truck is in it. Each stop is put to the driver in turn. */
@@ -281,7 +288,7 @@ object PhoneLink {
             // what is playing and how loud, for the phone's remote: sent when it changes, and now and then besides
             thread(name = "phone-now", isDaemon = true) {
                 try {
-                    var last = ""; var lastRoute = ""; var tick = 0; var lastCopy: Map<String, Any>? = null
+                    var last = ""; var lastRoute = ""; var tick = 0; var lastCopy: Map<String, Any>? = null; var lastKeys = ""
                     while (!c.isClosed) {
                         val text = runCatching {
                             val am = Otto.app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -297,6 +304,7 @@ object PhoneLink {
                         }
                         // a copy of the settings for the phone to keep: on linking, and again when one changes; never to a guest
                         if (!guest && tick % 15 == 0) runCatching { backup() }.getOrNull()?.takeIf { it.items.isNotEmpty() && it.items != lastCopy }?.let { b -> a.channel.send(com.cardash.link.BackupRules.msg(b)); lastCopy = b.items }
+                        if (!guest && tick % 3 == 0) runCatching { com.cardash.link.KeySetup.state(keyStates()) }.getOrNull()?.takeIf { it != lastKeys }?.let { a.channel.send(it); lastKeys = it }
                         tick++
                         Thread.sleep(1000)
                     }
@@ -309,6 +317,7 @@ object PhoneLink {
                 if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; break }
                 if (!com.cardash.link.GuestRules.may(m.optString("t"), guest)) {
                     if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
+                    if (m.optString("t") == "key") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.KeySetup.DENIED))
                     if (m.optString("t") == "restore") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.BackupRules.DENIED))
                     continue
                 }
@@ -354,6 +363,13 @@ object PhoneLink {
                         done.await(5, java.util.concurrent.TimeUnit.SECONDS)
                         a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
+                    "key" -> {
+                        // stored only after the driver agrees on the tablet; one waiting key per service, the latest
+                        val got = com.cardash.link.KeySetup.readSend(m)
+                        val kind = got?.let { g -> KeyKind.entries.firstOrNull { it.id == g.first } }
+                        if (got == null || kind == null) a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.KeySetup.BAD))
+                        else { val who = name; main.post { keyAsks.removeAll { it.kind == kind }; keyAsks.add(KeyAsk(kind, got.second, who)) }; a.channel.send(Msg.ack(m.optString("id"), true, com.cardash.link.KeySetup.ASKING)) }
                     }
                     "restore" -> {
                         // nothing is changed here: the copy waits on a card until the driver agrees on the tablet
@@ -446,6 +462,29 @@ fun PhoneOfferLayer(modifier: Modifier) {
             if (!onTrip.last) { OutlinedButton({ PhoneLink.skipStop() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Skip", fontSize = 20.sp) }; Spacer(Modifier.width(10.dp)) }
             OutlinedButton({ PhoneLink.endTrip() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("End trip", fontSize = 20.sp, maxLines = 1) }
         } else OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
+    }
+}
+
+/** The card shown when a phone sends a service key. It is stored only when Save is tapped here. */
+@Composable
+fun KeyAskLayer(modifier: Modifier) {
+    if (PhoneLink.offer != null || PhoneLink.restoreAsk != null) return
+    val k = PhoneLink.keyAsks.firstOrNull() ?: return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(k.kind.icon, null, Modifier.size(40.dp), tint = Accent)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text("Save the ${k.kind.label} key from ${k.phone}?", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Key ending ${KeyRules.mask(k.key)}" + if (Keys.entered(k.kind)) " · replaces the one entered on this tablet" else "", fontSize = 16.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(18.dp))
+        Button({ PhoneLink.keySave() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text("Save", fontSize = 20.sp) }
+        Spacer(Modifier.width(10.dp))
+        OutlinedButton({ PhoneLink.keySkip() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Not now", fontSize = 20.sp, maxLines = 1) }
     }
 }
 
