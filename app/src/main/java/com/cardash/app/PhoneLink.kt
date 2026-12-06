@@ -291,22 +291,29 @@ fun ColumnScope.PhonePage(ctx: Context) {
     val text = PhoneLink.pairText()
     Text("The Otto Companion app on a phone can send destinations to this screen. The two talk directly over the Wi-Fi or hotspot they share, encrypted; nothing goes through a server.", fontSize = 15.sp, color = Dim)
     Row(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-        Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (text != null) {
                 val bits = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2)) }
-                Canvas(Modifier.size(280.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)) {
+                Canvas(Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)) {
                     val cell = size.width / bits.width
                     for (y in 0 until bits.height) for (x in 0 until bits.width) if (bits[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
-                Text("Scan this in Otto Companion. It works for one phone and for five minutes.", fontSize = 14.sp, color = Dim)
-                OutlinedButton({ PhoneLink.closePairing(ctx) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 14.dp)) { Text("Done", fontSize = 17.sp) }
+                Text("Scan this in Otto Companion. Good for one phone, for five minutes.", fontSize = 14.sp, color = Dim)
+                OutlinedButton({ PhoneLink.closePairing(ctx) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp)) { Text("Done", fontSize = 17.sp) }
             } else {
                 Button({ PhoneLink.openPairing(ctx) }, Modifier.fillMaxWidth(), enabled = PhoneLink.phones.size < PhoneRules.MAX_PHONES, contentPadding = PaddingValues(vertical = 16.dp)) { Text("Pair a phone", fontSize = 17.sp) }
                 Text("Shows a code to scan with the phone app.", fontSize = 14.sp, color = Dim)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (PhoneLink.phones.isEmpty()) "No phone is paired. Otto is not listening on the network." else "Paired phones", fontSize = 16.sp, color = Dim)
+            Text(
+                when {
+                    PhoneLink.phones.isNotEmpty() -> "Paired phones"
+                    text != null -> "Waiting for a phone to scan the code. Keep this page open until it shows here."
+                    else -> "No phone is paired. Otto is not listening on the network."
+                },
+                fontSize = 16.sp, color = Dim,
+            )
             PhoneLink.phones.toList().forEach { p ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
