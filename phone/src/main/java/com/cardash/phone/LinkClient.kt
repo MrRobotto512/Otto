@@ -83,6 +83,11 @@ object LinkClient {
     private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
     /** Tells the tablet this phone's name again, after it was changed. */
     fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
+    /** Asks the tablet to put a settings copy back. The tablet changes nothing until the driver agrees there. */
+    fun restore(b: com.cardash.link.Backup) {
+        val ch = channel ?: return say("Not linked to Otto just now.", good = false)
+        scope.launch { runCatching { ch.send(com.cardash.link.BackupRules.restore(com.cardash.link.LinkRules.newId(), b)) }.onFailure { say("That did not reach Otto.", good = false) } }
+    }
     /** Presses one of the remote's buttons on the tablet. Nothing happens when the link is down. */
     fun remote(act: String) { val ch = channel ?: return; scope.launch { runCatching { ch.send(com.cardash.link.Remote.act(act)) } } }
     private val seen = ArrayList<Pos>()
@@ -208,6 +213,8 @@ object LinkClient {
                         "garage" -> { Store.saveSnap(text, System.currentTimeMillis()); appCtx?.let { OttoWidget.refresh(it) } }
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
+                        // only the paired tablet's own copy is kept, and never by a guest
+                        "backup" -> if (!Store.guest) com.cardash.link.BackupRules.read(m)?.takeIf { it.from == Store.tabletId }?.let { Store.keepBackup(it) }
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
                         "route" -> route = com.cardash.link.EtaRules.readRoute(m)
                         "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it); appCtx?.let { c -> OttoWidget.refresh(c) } }

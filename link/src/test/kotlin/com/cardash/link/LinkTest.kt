@@ -703,3 +703,74 @@ class WidgetTest {
         assertEquals("No summary yet", WidgetRules.of(null, 0, 1, true, false).headline)
     }
 }
+
+class BackupTest {
+    private val id = "0123456789abcdef"
+    private val other = "fedcba9876543210"
+    private val zone = java.time.ZoneId.of("UTC")
+    private fun b(from: String = id, at: Long = 1_800_000_000_000, theme: Int = 2) =
+        BackupRules.make(from, at, mapOf("imperial" to true, "theme" to theme, "gasPrice" to 3.29f, "car" to "armada", "recents" to "[]"))
+
+    @Test fun `only named settings of the right kind are kept`() {
+        val made = BackupRules.make(id, 5, mapOf(
+            "imperial" to true, "theme" to "blue", "gasPrice" to 3.5f, "car" to "armada",
+            "obdMac" to "AA", "demo" to true, "tomtom" to "secret", "phones" to "x", "voiceName" to null, "voiceRate" to Float.NaN,
+        ))
+        assertEquals(setOf("imperial", "gasPrice", "car"), made.items.keys)
+        assertTrue(BackupRules.KEYS.keys.none { it.contains("obd") || it.contains("key", true) || it == "demo" || it == "trip" })
+    }
+
+    @Test fun `a copy survives the trip to the phone and back`() {
+        val sent = b()
+        val got = BackupRules.read(org.json.JSONObject(BackupRules.msg(sent)))!!
+        assertTrue(BackupRules.same(sent, got))
+        assertEquals(id, got.from); assertEquals(sent.at, got.at)
+        assertEquals(true, got.items["imperial"]); assertEquals(2, got.items["theme"]); assertEquals("armada", got.items["car"])
+        assertEquals(3.29, got.items["gasPrice"] as Double, 0.001)
+        val back = org.json.JSONObject(BackupRules.restore("r1", got))
+        assertEquals("restore", back.getString("t")); assertEquals("r1", back.getString("id"))
+        assertTrue(BackupRules.same(sent, BackupRules.read(back)))
+    }
+
+    @Test fun `what is not a sensible copy is refused`() {
+        fun read(s: String) = BackupRules.read(org.json.JSONObject(s))
+        assertNull(read("""{"t":"restore","v":2,"from":"$id","at":5,"s":{"imperial":true}}"""))
+        assertNull(read("""{"t":"restore","v":1,"from":"nobody","at":5,"s":{"imperial":true}}"""))
+        assertNull(read("""{"t":"restore","v":1,"from":"$id","at":0,"s":{"imperial":true}}"""))
+        assertNull(read("""{"t":"restore","v":1,"from":"$id","at":5,"s":{"obdMac":"AA","imperial":"yes"}}"""))
+        assertNull(read("""{"t":"restore","v":1,"from":"$id","at":5}"""))
+        val long = "x".repeat(BackupRules.MAX_TEXT + 1)
+        assertNull(read("""{"t":"restore","v":1,"from":"$id","at":5,"s":{"recents":"$long"}}"""))
+        // a stray setting is dropped, the rest stands
+        assertEquals(setOf("imperial"), read("""{"t":"restore","v":1,"from":"$id","at":5,"s":{"imperial":false,"secret":"x","theme":1.5}}""")!!.items.keys)
+    }
+
+    @Test fun `the phone keeps one copy for each tablet and the newest three`() {
+        var held = BackupRules.keep(emptyList(), b(at = 100))
+        // the same settings again later: nothing changes, the date stays
+        held = BackupRules.keep(held, b(at = 900))
+        assertEquals(listOf(100L), held.map { it.at })
+        // a setting changed: the copy for that tablet is replaced
+        held = BackupRules.keep(held, b(at = 1000, theme = 1))
+        assertEquals(1, held.size); assertEquals(1, held[0].items["theme"])
+        // a fresh install is another tablet: its defaults do not write over the copy worth having
+        held = BackupRules.keep(held, b(from = other, at = 2000, theme = 0))
+        assertEquals(listOf(other, id), held.map { it.from })
+        held = BackupRules.keep(held, b(from = "aaaaaaaaaaaaaaaa", at = 3000))
+        held = BackupRules.keep(held, b(from = "bbbbbbbbbbbbbbbb", at = 4000))
+        assertEquals(3, held.size); assertTrue(held.none { it.from == id })
+        val again = BackupRules.unpack(BackupRules.pack(held))
+        assertEquals(held.map { it.from to it.at }, again.map { it.from to it.at })
+        assertTrue(held.indices.all { BackupRules.same(held[it], again[it]) })
+        assertEquals(emptyList<Backup>(), BackupRules.unpack("not a list"))
+    }
+
+    @Test fun `a copy is described by its size and date`() {
+        assertEquals("5 settings · saved Fri 15 Jan", BackupRules.line(b(), zone))
+        assertEquals("1 setting · saved Thu 1 Jan", BackupRules.line(BackupRules.make(id, 1000, mapOf("voice" to true)), zone))
+    }
+
+    @Test fun `a guest may not send a copy back`() {
+        assertFalse(GuestRules.may("restore", guest = true)); assertTrue(GuestRules.may("restore", guest = false))
+    }
+}

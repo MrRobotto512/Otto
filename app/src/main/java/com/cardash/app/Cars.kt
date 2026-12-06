@@ -142,6 +142,12 @@ object Cars {
         sp?.edit()?.putString("cars", CarRules.pack(custom))?.apply()
     }
 
+    /** The owner's vehicles from a settings copy take the place of the list held now. */
+    fun restore(text: String) {
+        custom = CarRules.unpack(text)
+        sp?.edit()?.putString("cars", CarRules.pack(custom))?.apply()
+    }
+
     /** Takes a vehicle off the list. What was recorded in it stays on the tablet. */
     fun remove(id: String) {
         custom = custom.filter { it.id != id }

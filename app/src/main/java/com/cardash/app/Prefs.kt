@@ -101,6 +101,32 @@ object Prefs {
         Keys.init(ctx)
         Cars.init(ctx)
         PhoneLink.init(ctx)
+        load()
+    }
+
+    /** What goes in the copy a paired phone keeps: the settings [com.cardash.link.BackupRules] names, as they are stored. */
+    fun backupValues(): Map<String, Any?> = if (!::sp.isInitialized) emptyMap() else sp.all.filterKeys { it in com.cardash.link.BackupRules.KEYS } + ("cars" to CarRules.pack(Cars.custom))
+
+    /** Puts a copy back over the settings held now, and takes them up at once. Only what the copy names is touched. */
+    fun applyBackup(b: com.cardash.link.Backup) {
+        val e = sp.edit()
+        b.items.forEach { (k, v) ->
+            if (k == "cars") return@forEach
+            when (com.cardash.link.BackupRules.KEYS[k]) {
+                com.cardash.link.BackupRules.Kind.BOOL -> (v as? Boolean)?.let { e.putBoolean(k, it) }
+                com.cardash.link.BackupRules.Kind.INT -> (v as? Int)?.let { e.putInt(k, it) }
+                com.cardash.link.BackupRules.Kind.NUM -> (v as? Number)?.let { e.putFloat(k, it.toFloat()) }
+                com.cardash.link.BackupRules.Kind.TEXT -> (v as? String)?.let { e.putString(k, it) }
+                null -> {}
+            }
+        }
+        e.commit()
+        (b.items["cars"] as? String)?.let { Cars.restore(it) }
+        load()
+        if (car != Cars.GENERIC.id && Cars.list.none { it.id == car }) { car = Cars.GENERIC.id; save() }
+    }
+
+    private fun load() {
         obdMac = sp.getString("obdMac", null)
         obdName = sp.getString("obdName", null)
         obdBle = sp.getBoolean("obdBle", false)

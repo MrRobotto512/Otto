@@ -156,6 +156,12 @@ object PhoneLink {
     var pairingGuest by mutableStateOf(false); private set
     /** A destination a phone sent, waiting for the driver. */
     var offer by mutableStateOf<Dest?>(null)
+    /** A copy of the settings a phone wants to put back, waiting for the driver to agree. [done] once it has been applied. */
+    data class RestoreAsk(val copy: com.cardash.link.Backup, val phone: String, val done: Boolean = false)
+    var restoreAsk by mutableStateOf<RestoreAsk?>(null)
+    fun restoreNow() { val r = restoreAsk ?: return; if (r.done) return; Prefs.applyBackup(r.copy); restoreAsk = r.copy(done = true) }
+    /** The settings as they stand, for a phone paired in full to keep. */
+    fun backup(): com.cardash.link.Backup = com.cardash.link.BackupRules.make(tabletId, System.currentTimeMillis(), Prefs.backupValues())
     /** A trip of several stops sent from a phone, and where the truck is in it. Each stop is put to the driver in turn. */
     var trip by mutableStateOf<com.cardash.link.TripState?>(null)
         private set
@@ -275,7 +281,7 @@ object PhoneLink {
             // what is playing and how loud, for the phone's remote: sent when it changes, and now and then besides
             thread(name = "phone-now", isDaemon = true) {
                 try {
-                    var last = ""; var lastRoute = ""; var tick = 0
+                    var last = ""; var lastRoute = ""; var tick = 0; var lastCopy: Map<String, Any>? = null
                     while (!c.isClosed) {
                         val text = runCatching {
                             val am = Otto.app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -289,6 +295,8 @@ object PhoneLink {
                             }.getOrNull()
                             if (going != null && (going != lastRoute || tick % 20 == 0)) { a.channel.send(going); lastRoute = going }
                         }
+                        // a copy of the settings for the phone to keep: on linking, and again when one changes; never to a guest
+                        if (!guest && tick % 15 == 0) runCatching { backup() }.getOrNull()?.takeIf { it.items.isNotEmpty() && it.items != lastCopy }?.let { b -> a.channel.send(com.cardash.link.BackupRules.msg(b)); lastCopy = b.items }
                         tick++
                         Thread.sleep(1000)
                     }
@@ -301,6 +309,7 @@ object PhoneLink {
                 if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; break }
                 if (!com.cardash.link.GuestRules.may(m.optString("t"), guest)) {
                     if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
+                    if (m.optString("t") == "restore") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.BackupRules.DENIED))
                     continue
                 }
                 when (m.optString("t")) {
@@ -345,6 +354,12 @@ object PhoneLink {
                         done.await(5, java.util.concurrent.TimeUnit.SECONDS)
                         a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
+                    "restore" -> {
+                        // nothing is changed here: the copy waits on a card until the driver agrees on the tablet
+                        val b = com.cardash.link.BackupRules.read(m)
+                        if (b == null) a.channel.send(Msg.ack(m.optString("id"), false, "Otto could not read that copy."))
+                        else { val who = name; main.post { restoreAsk = RestoreAsk(b, who) }; a.channel.send(Msg.ack(m.optString("id"), true, com.cardash.link.BackupRules.ASKING)) }
                     }
                     "trip" -> {
                         val t = Msg.readTrip(m) ?: continue
@@ -431,6 +446,36 @@ fun PhoneOfferLayer(modifier: Modifier) {
             if (!onTrip.last) { OutlinedButton({ PhoneLink.skipStop() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Skip", fontSize = 20.sp) }; Spacer(Modifier.width(10.dp)) }
             OutlinedButton({ PhoneLink.endTrip() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("End trip", fontSize = 20.sp, maxLines = 1) }
         } else OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
+    }
+}
+
+/** The card shown when a phone asks to put a settings copy back. Nothing changes until Restore is tapped here. */
+@Composable
+fun RestoreAskLayer(modifier: Modifier) {
+    if (PhoneLink.offer != null) return
+    val r = PhoneLink.restoreAsk ?: return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(if (r.done) "Settings restored" else "Restore Otto's settings from ${r.phone}?", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (r.done) "Close and reopen Otto so every one of them takes hold."
+                else com.cardash.link.BackupRules.line(r.copy, java.time.ZoneId.systemDefault()) + " · replaces the settings on this tablet",
+                fontSize = 16.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(18.dp))
+        if (r.done) Button({ PhoneLink.restoreAsk = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text("OK", fontSize = 20.sp) }
+        else {
+            Button({ PhoneLink.restoreNow() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text("Restore", fontSize = 20.sp) }
+            Spacer(Modifier.width(10.dp))
+            OutlinedButton({ PhoneLink.restoreAsk = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Not now", fontSize = 20.sp, maxLines = 1) }
+        }
     }
 }
 

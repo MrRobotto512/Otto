@@ -108,6 +108,11 @@ object Store {
 
     /** When this phone's guest pairing ends, as the tablet said; 0 when it is paired in full. */
     var guestUntil by mutableStateOf(0L); private set
+    /** Copies of Otto's settings, one per tablet. Kept through unpairing: they are for the tablet that comes after a reset. */
+    var backups by mutableStateOf(listOf<com.cardash.link.Backup>()); private set
+    private fun holdBackups(l: List<com.cardash.link.Backup>) { if (l !== backups) { backups = l; prefs.edit().putString("backups", com.cardash.link.BackupRules.pack(l)).apply() } }
+    fun keepBackup(b: com.cardash.link.Backup) = holdBackups(com.cardash.link.BackupRules.keep(backups, b))
+    fun dropBackup(from: String) = holdBackups(backups.filter { it.from != from })
     val guest get() = guestUntil > 0
     fun setRole(until: Long) { if (until != guestUntil) { guestUntil = until; prefs.edit().putLong("guestUntil", until).apply() } }
 
@@ -175,6 +180,7 @@ object Store {
         runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
         runCatching { JSONArray(prefs.getString("plan", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { plan.add(it) } }
         leaves.addAll(com.cardash.link.LeaveRules.live(com.cardash.link.LeaveRules.unpack(prefs.getString("leaves", "[]") ?: "[]"), System.currentTimeMillis()))
+        backups = com.cardash.link.BackupRules.unpack(prefs.getString("backups", "[]") ?: "[]")
         guestUntil = prefs.getLong("guestUntil", 0); myName = prefs.getString("myName", "") ?: ""
         tripOut = prefs.getString("tripOut", null)?.let { Msg.parse(it) }?.let { Msg.readTrip(it) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
