@@ -60,6 +60,8 @@ object LinkClient {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var channel: LinkChannel? = null
+    /** The open connection, kept so that stopping can close it: a blocked read does not notice a cancelled job. */
+    @Volatile private var socket: Socket? = null
     @Volatile private var announced: String? = null
     private var nsd: NsdManager? = null
     private var listener: NsdManager.DiscoveryListener? = null
@@ -82,6 +84,7 @@ object LinkClient {
 
     fun stop() {
         job?.cancel(); job = null; channel = null
+        runCatching { socket?.close() }; socket = null
         runCatching { listener?.let { nsd?.stopServiceDiscovery(it) } }; listener = null
         runCatching { lock?.release() }; lock = null
         state = if (Store.paired) State.SEARCHING else State.NOT_PAIRED
@@ -138,6 +141,7 @@ object LinkClient {
     private suspend fun session() {
         val secret = Store.secret ?: return
         val sock = find() ?: return
+        socket = sock
         sock.use { s ->
             s.soTimeout = 8000
             val ch = LinkHandshake.phone(s.getInputStream(), s.getOutputStream(), Store.phoneId, secret)
