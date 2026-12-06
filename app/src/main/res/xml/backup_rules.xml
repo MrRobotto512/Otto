@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The entered service keys never leave the tablet in a backup. -->
+<!-- The entered service keys and the phone pairing secrets never leave the tablet in a backup. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="otto_keys.xml" />
+        <exclude domain="sharedpref" path="otto_phones.xml" />
 </full-backup-content>

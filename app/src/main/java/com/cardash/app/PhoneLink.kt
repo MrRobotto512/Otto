@@ -1,0 +1,321 @@
+package com.cardash.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Handler
+import android.os.Looper
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cardash.link.Dest
+import com.cardash.link.LinkException
+import com.cardash.link.LinkHandshake
+import com.cardash.link.LinkRules
+import com.cardash.link.Msg
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.KeyStore
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlin.concurrent.thread
+
+/** The plain decisions of the phone link, kept apart from Android so they can be tested. */
+object PhoneRules {
+    class Phone(val id: String, val name: String, val secret: ByteArray)
+
+    /** How long the pairing picture stays good. */
+    const val PAIR_MS = 5 * 60_000L
+    const val MAX_PHONES = 5
+    const val MAX_LINKS = 4
+
+    /** The secrets a connecting phone may prove itself with: its own if it is known, and the one on the pairing screen. */
+    fun secretsFor(id: String, phones: List<Phone>, pairing: ByteArray?): List<ByteArray> =
+        listOfNotNull(phones.firstOrNull { it.id == id }?.secret, pairing)
+
+    /** The list after a phone proved itself with the pairing secret: it replaces any older entry for the same phone. */
+    fun added(phones: List<Phone>, p: Phone): List<Phone> = (phones.filter { it.id != p.id } + p).takeLast(MAX_PHONES)
+
+    fun cleanName(name: String) = name.filter { it >= ' ' && it != '\t' }.trim().take(40).ifBlank { "Phone" }
+
+    fun pack(phones: List<Phone>, seal: (String) -> String) = phones.joinToString("\n") { it.id + "\t" + cleanName(it.name) + "\t" + seal(Base64Std.encode(it.secret)) }
+    fun unpack(text: String, open: (String) -> String?): List<Phone> = text.split('\n').mapNotNull { l ->
+        val p = l.split('\t'); if (p.size != 3 || !LinkRules.validId(p[0])) return@mapNotNull null
+        val s = open(p[2])?.let { Base64Std.decode(it) } ?: return@mapNotNull null
+        if (s.size != LinkRules.SECRET_BYTES) null else Phone(p[0], p[1], s)
+    }
+
+    /** What the phone is told when its destination arrives. */
+    fun taken(d: Dest) = if (d.exact) "${d.label} is on Otto's screen." else "Otto has ${d.label} and will search for it when you tap Find."
+}
+
+/** java.util.Base64, so the rules above run in tests on a computer (android.util.Base64 does not). */
+object Base64Std {
+    fun encode(b: ByteArray): String = java.util.Base64.getEncoder().encodeToString(b)
+    fun decode(s: String): ByteArray? = runCatching { java.util.Base64.getDecoder().decode(s) }.getOrNull()
+}
+
+/**
+ * The tablet's end of the phone link. While a phone is paired (or the pairing screen is open) Otto listens on the
+ * local network and announces itself there. A caller must prove it holds a pairing secret before any message is
+ * read; everything after that is encrypted. What a phone can do is limited to the message kinds handled below.
+ */
+object PhoneLink {
+    private const val ALIAS = "otto_phones"
+    private lateinit var prefs: SharedPreferences
+    private val main = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    var tabletId = ""; private set
+    val phones = mutableStateListOf<PhoneRules.Phone>()
+    /** Ids of the phones connected right now. */
+    val connected = mutableStateListOf<String>()
+    /** The secret on the pairing screen, while it is open. */
+    var pairing by mutableStateOf<ByteArray?>(null); private set
+    /** A destination a phone sent, waiting for the driver. */
+    var offer by mutableStateOf<Dest?>(null)
+
+    private var server: ServerSocket? = null
+    private var nsd: NsdManager.RegistrationListener? = null
+    private val links = AtomicInteger(0)
+    private var pairEnds = 0L
+
+    fun init(ctx: Context) {
+        prefs = ctx.getSharedPreferences("otto_phones", Context.MODE_PRIVATE)
+        tabletId = prefs.getString("id", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("id", it).apply() }
+        phones.clear(); phones.addAll(PhoneRules.unpack(prefs.getString("phones", "").orEmpty()) { runCatching { open(it) }.getOrNull() })
+        sync(ctx)
+    }
+
+    private fun save() = prefs.edit().putString("phones", PhoneRules.pack(phones.toList(), ::seal)).apply()
+
+    fun pairText(): String? = pairing?.let { LinkRules.pairText(tabletId, "Otto", it) }
+
+    fun openPairing(ctx: Context) { pairing = LinkRules.newSecret(); pairEnds = android.os.SystemClock.elapsedRealtime() + PhoneRules.PAIR_MS; sync(ctx) }
+    fun closePairing(ctx: Context) { pairing = null; sync(ctx) }
+    fun remove(ctx: Context, id: String) { phones.removeAll { it.id == id }; save(); sync(ctx) }
+
+    /** Listens only while there is someone to listen for. */
+    fun sync(ctx: Context) {
+        val want = phones.isNotEmpty() || pairing != null
+        if (want && server == null) start(ctx.applicationContext)
+        if (!want && server != null) stop(ctx.applicationContext)
+    }
+
+    private fun start(ctx: Context) {
+        val s = runCatching { ServerSocket(LinkRules.PORT) }.getOrElse { Log.i("Otto", "phone link: port busy"); return }
+        server = s
+        thread(name = "phone-link", isDaemon = true) {
+            while (!s.isClosed) {
+                val c = runCatching { s.accept() }.getOrNull() ?: break
+                if (links.get() >= PhoneRules.MAX_LINKS) { runCatching { c.close() }; continue }
+                links.incrementAndGet()
+                thread(name = "phone", isDaemon = true) { try { serve(c) } finally { links.decrementAndGet(); runCatching { c.close() } } }
+            }
+        }
+        runCatching {
+            val info = NsdServiceInfo().apply { serviceName = "Otto-$tabletId"; serviceType = LinkRules.SERVICE; port = LinkRules.PORT }
+            val l = object : NsdManager.RegistrationListener {
+                override fun onServiceRegistered(i: NsdServiceInfo) {}
+                override fun onRegistrationFailed(i: NsdServiceInfo, code: Int) { Log.i("Otto", "phone link: announce failed $code") }
+                override fun onServiceUnregistered(i: NsdServiceInfo) {}
+                override fun onUnregistrationFailed(i: NsdServiceInfo, code: Int) {}
+            }
+            (ctx.getSystemService(Context.NSD_SERVICE) as NsdManager).registerService(info, NsdManager.PROTOCOL_DNS_SD, l)
+            nsd = l
+        }
+    }
+
+    private fun stop(ctx: Context) {
+        runCatching { server?.close() }; server = null
+        runCatching { nsd?.let { (ctx.getSystemService(Context.NSD_SERVICE) as NsdManager).unregisterService(it) } }; nsd = null
+    }
+
+    private fun serve(c: Socket) {
+        var id: String? = null
+        try {
+            c.soTimeout = 8000
+            val live = pairing?.takeIf { android.os.SystemClock.elapsedRealtime() < pairEnds }
+            val known = phones.toList()
+            val a = LinkHandshake.tablet(c.getInputStream(), c.getOutputStream()) { PhoneRules.secretsFor(it, known, live) }
+            id = a.phoneId
+            val fresh = live != null && a.secret.contentEquals(live)
+            c.soTimeout = 60000
+            var name = known.firstOrNull { it.id == a.phoneId }?.name ?: "Phone"
+            main.post { if (a.phoneId !in connected) connected.add(a.phoneId) }
+            while (true) {
+                val m = Msg.parse(a.channel.receive() ?: break) ?: continue
+                when (m.optString("t")) {
+                    "hello" -> {
+                        name = PhoneRules.cleanName(m.optString("name"))
+                        // a phone that proved itself with the code on screen is remembered, and that code is used up
+                        if (fresh) main.post {
+                            if (pairing?.contentEquals(a.secret) == true) pairing = null
+                            val next = PhoneRules.added(phones.toList(), PhoneRules.Phone(a.phoneId, name, a.secret))
+                            phones.clear(); phones.addAll(next); save()
+                        }
+                    }
+                    "ping" -> a.channel.send(Msg.pong())
+                    "dest" -> {
+                        val d = Msg.readDest(m) ?: continue
+                        main.post { offer = d }
+                        a.channel.send(Msg.ack(d.id, true, PhoneRules.taken(d)))
+                    }
+                }
+                // a phone removed in Settings is cut off at its next message
+                if (!fresh && phones.none { it.id == a.phoneId }) break
+            }
+        } catch (e: LinkException) {
+            Log.i("Otto", "phone link refused: ${e.message}")
+        } catch (e: Exception) {
+        } finally {
+            id?.let { gone -> main.post { connected.remove(gone) } }
+        }
+    }
+
+    /** The driver accepted what the phone sent: an exact point is routed to; words are searched and shown as pins to pick from. */
+    fun accept() {
+        val d = offer ?: return
+        offer = null
+        if (d.exact) { Nav.navigateTo(Place(d.label, "Sent from your phone", d.lat!!, d.lon!!)); return }
+        val q = d.query ?: return
+        Nav.searching = true; Nav.error = null
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { Nav.search(q, Gps.loc).take(5) }
+                if (r.isEmpty()) Nav.error = "Nothing found for “$q”"
+                Nav.selected = null; Nav.resultsQuery = q; Nav.results = r
+            } catch (e: Exception) {
+                Nav.error = "Search failed — check the internet connection"
+            }
+            Nav.searching = false
+        }
+    }
+
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        g.init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        return g.generateKey()
+    }
+    private fun seal(s: String): String {
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return Base64.encodeToString(c.iv + c.doFinal(s.toByteArray()), Base64.NO_WRAP)
+    }
+    private fun open(s: String): String {
+        val b = Base64.decode(s, Base64.NO_WRAP)
+        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12)) }
+        return String(c.doFinal(b, 12, b.size - 12))
+    }
+}
+
+/** The card shown when a phone sends a destination: what it is, and two big buttons. Nothing happens until one is tapped. */
+@Composable
+fun PhoneOfferLayer(modifier: Modifier) {
+    val d = PhoneLink.offer ?: return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.padding(top = 14.dp).widthIn(max = 860.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(d.label, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (d.exact) "Sent from your phone" else "Sent from your phone · Otto will search for it", fontSize = 16.sp, color = Dim)
+        }
+        Spacer(Modifier.width(18.dp))
+        Button({ PhoneLink.accept() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text(if (d.exact) "Go" else "Find", fontSize = 20.sp) }
+        Spacer(Modifier.width(10.dp))
+        OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
+    }
+}
+
+/** Settings, Phone: the pairing picture and the phones that are paired. Fills the height; nothing scrolls. */
+@Composable
+fun ColumnScope.PhonePage(ctx: Context) {
+    DisposableEffect(Unit) { onDispose { PhoneLink.closePairing(ctx) } }
+    val text = PhoneLink.pairText()
+    Text("The Otto Companion app on a phone can send destinations to this screen. The two talk directly over the Wi-Fi or hotspot they share, encrypted; nothing goes through a server.", fontSize = 15.sp, color = Dim)
+    Row(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+        Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (text != null) {
+                val bits = remember(text) { QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 2)) }
+                Canvas(Modifier.size(280.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)) {
+                    val cell = size.width / bits.width
+                    for (y in 0 until bits.height) for (x in 0 until bits.width) if (bits[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
+                }
+                Text("Scan this in Otto Companion. It works for one phone and for five minutes.", fontSize = 14.sp, color = Dim)
+                OutlinedButton({ PhoneLink.closePairing(ctx) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 14.dp)) { Text("Done", fontSize = 17.sp) }
+            } else {
+                Button({ PhoneLink.openPairing(ctx) }, Modifier.fillMaxWidth(), enabled = PhoneLink.phones.size < PhoneRules.MAX_PHONES, contentPadding = PaddingValues(vertical = 16.dp)) { Text("Pair a phone", fontSize = 17.sp) }
+                Text("Shows a code to scan with the phone app.", fontSize = 14.sp, color = Dim)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (PhoneLink.phones.isEmpty()) "No phone is paired. Otto is not listening on the network." else "Paired phones", fontSize = 16.sp, color = Dim)
+            PhoneLink.phones.toList().forEach { p ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, fontSize = 18.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (p.id in PhoneLink.connected) "Connected" else "Not in reach", fontSize = 14.sp, color = if (p.id in PhoneLink.connected) Good else Dim)
+                    }
+                    OutlinedButton({ PhoneLink.remove(ctx, p.id) }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) { Text("Remove", fontSize = 16.sp) }
+                }
+            }
+        }
+    }
+}

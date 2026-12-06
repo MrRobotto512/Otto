@@ -50,6 +50,15 @@ you tap Play yourself.
 Install unknown apps (only if you use Settings, System, "Check for updates"): lets Otto hand a release it
 downloaded from this project's GitHub releases to Android. Android still asks before installing.
 
+## Otto Companion (phone app)
+
+`phone/` is a small Android phone app that sends destinations to the dashboard: share an address from Maps or any
+app and it shows on the tablet with a Go button. Pair it once by scanning the code under Settings, Phone. The two
+talk directly over the Wi-Fi or hotspot they share (port 47115), encrypted with a secret that only crosses in that
+code; there is no server and no account. Otto listens on the network only while a phone is paired or the pairing
+code is showing, and reads nothing from a caller that cannot prove it holds a pairing secret. `link/` holds the
+protocol both apps share, with its tests.
+
 ## Updating
 
 Settings, System, "Check for updates" looks at this project's GitHub releases, downloads a later one, checks the

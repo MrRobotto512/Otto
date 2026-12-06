@@ -212,7 +212,7 @@ private fun pairedDevices(ctx: Context): List<Triple<String, String, Boolean>> =
 
 private enum class SetTab(val label: String, val icon: ImageVector) {
     DISPLAY("Display", Icons.Filled.Dashboard), MAP("Map", Icons.Filled.Map), OTTO("Otto", Icons.Filled.Mic),
-    VEHICLE("Vehicle", Icons.Filled.DirectionsCar), ADAPTER("OBD adapter", Icons.Filled.Bluetooth), BUS("Bus recorder", Icons.Filled.Sensors), CALLS("Calls", Icons.Filled.VideoCall), KEYS("Keys", Icons.Filled.VpnKey), SYSTEM("System", Icons.Filled.Settings),
+    VEHICLE("Vehicle", Icons.Filled.DirectionsCar), ADAPTER("OBD adapter", Icons.Filled.Bluetooth), BUS("Bus recorder", Icons.Filled.Sensors), CALLS("Calls", Icons.Filled.VideoCall), PHONE("Phone", Icons.Filled.Smartphone), KEYS("Keys", Icons.Filled.VpnKey), SYSTEM("System", Icons.Filled.Settings),
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -239,7 +239,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                 }
             }
             // the adapter and bus pages lay themselves out to fill the height; the others scroll when they are longer than the screen
-            val fills = tab == SetTab.ADAPTER || tab == SetTab.BUS || tab == SetTab.CALLS || tab == SetTab.KEYS
+            val fills = tab == SetTab.ADAPTER || tab == SetTab.BUS || tab == SetTab.CALLS || tab == SetTab.KEYS || tab == SetTab.PHONE
             Column(Modifier.weight(1f).fillMaxHeight().then(if (fills) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp))) {
                 when (tab) {
                     SetTab.DISPLAY -> {
@@ -351,6 +351,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     SetTab.ADAPTER -> AdapterPage(ctx) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }
                     SetTab.BUS -> BusPage(ctx)
                     SetTab.CALLS -> CallsPage(ctx)
+                    SetTab.PHONE -> PhonePage(ctx)
                     SetTab.KEYS -> KeysPage(ctx)
                     SetTab.SYSTEM -> {
                         Spacer(Modifier.height(4.dp))

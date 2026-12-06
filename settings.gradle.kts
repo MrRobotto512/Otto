@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "CarDash"
-include(":app")
+include(":app", ":link", ":phone")

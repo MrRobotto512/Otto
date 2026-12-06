@@ -318,4 +318,29 @@ class PagesTest {
         assertTrue(UpdateRules.problem(100, 100, "cd".repeat(32), sha)!!.contains("does not match"))
         assertEquals("97 MB", UpdateRules.sizeText(101_658_038))
     }
+
+    @Test fun phoneLinkTrustsOnlyAPairedPhoneOrTheCodeOnScreen() {
+        val a = PhoneRules.Phone("00000000000000aa", "Pixel", ByteArray(32) { 1 }); val b = PhoneRules.Phone("00000000000000bb", "Galaxy", ByteArray(32) { 2 })
+        val code = ByteArray(32) { 9 }
+        assertEquals(0, PhoneRules.secretsFor("00000000000000cc", listOf(a, b), null).size) // a stranger with no pairing open: nothing to try
+        assertEquals(listOf(a.secret), PhoneRules.secretsFor(a.id, listOf(a, b), null))
+        assertEquals(listOf(code), PhoneRules.secretsFor("00000000000000cc", listOf(a, b), code))
+        assertEquals(listOf(a.secret, code), PhoneRules.secretsFor(a.id, listOf(a, b), code))
+        // pairing again replaces the old entry; the list never grows past the limit
+        val again = PhoneRules.added(listOf(a, b), PhoneRules.Phone(a.id, "Pixel 9", code))
+        assertEquals(listOf("Galaxy", "Pixel 9"), again.map { it.name })
+        var many = listOf<PhoneRules.Phone>(); repeat(8) { many = PhoneRules.added(many, PhoneRules.Phone("000000000000000$it", "p$it", code)) }
+        assertEquals(PhoneRules.MAX_PHONES, many.size); assertEquals("p7", many.last().name)
+        assertEquals("Phone", PhoneRules.cleanName(" " + 9.toChar() + "" + 10.toChar() + " ")); assertEquals("Sam'sS24", PhoneRules.cleanName("Sam's" + 9.toChar() + "S24"))
+    }
+
+    @Test fun pairedPhonesSurviveBeingStoredSealed() {
+        val list = listOf(PhoneRules.Phone("00000000000000aa", "Pixel" + 9.toChar() + "Pro", ByteArray(32) { 5 }))
+        val packed = PhoneRules.pack(list) { "sealed:" + it }
+        assertFalse(packed.contains(Base64Std.encode(list[0].secret) + 10.toChar())); assertTrue(packed.contains("sealed:"))
+        val back = PhoneRules.unpack(packed) { it.removePrefix("sealed:") }
+        assertEquals(1, back.size); assertEquals("00000000000000aa", back[0].id); assertEquals("PixelPro", back[0].name); assertTrue(back[0].secret.contentEquals(list[0].secret))
+        // a line that cannot be opened (a restored backup, another tablet's keystore) is dropped, not trusted
+        assertEquals(0, PhoneRules.unpack(packed) { null }.size); assertEquals(0, PhoneRules.unpack("") { it }.size); assertEquals(0, PhoneRules.unpack("junk" + 9.toChar() + "name" + 9.toChar() + "AAAA") { it }.size)
+    }
 }

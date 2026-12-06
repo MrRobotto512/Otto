@@ -57,5 +57,9 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     // QR scanner for entering a key: runs in Google Play services, so Otto needs no camera permission
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // the phone link: what the tablet and the Otto Companion phone app both speak
+    implementation(project(":link"))
+    // draws the pairing code for the phone to scan
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
 }

@@ -99,6 +99,7 @@ object Prefs {
         if (::sp.isInitialized) return
         sp = ctx.applicationContext.getSharedPreferences("cardash", Context.MODE_PRIVATE)
         Keys.init(ctx)
+        PhoneLink.init(ctx)
         obdMac = sp.getString("obdMac", null)
         obdName = sp.getString("obdName", null)
         obdBle = sp.getBoolean("obdBle", false)

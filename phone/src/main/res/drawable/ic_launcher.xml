@@ -1,0 +1,13 @@
+<!-- The Otto mark: the word OTTO as a truck's face. Two square lamps, the T's sharing a hood line as the grille, a bumper below. Master copy: docs/logo.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0F1A2E" android:pathData="M0,0h108v108h-108z" />
+    <path android:strokeColor="#F4F1E8" android:strokeWidth="3.9" android:fillColor="#00000000"
+        android:pathData="M27.2,41.6H34.4a5.2,5.2 0,0 1,5.2 5.2V53.4a5.2,5.2 0,0 1,-5.2 5.2H27.2a5.2,5.2 0,0 1,-5.2 -5.2V46.8a5.2,5.2 0,0 1,5.2 -5.2z" />
+    <path android:strokeColor="#F4F1E8" android:strokeWidth="3.9" android:fillColor="#00000000"
+        android:pathData="M73.6,41.6H80.8a5.2,5.2 0,0 1,5.2 5.2V53.4a5.2,5.2 0,0 1,-5.2 5.2H73.6a5.2,5.2 0,0 1,-5.2 -5.2V46.8a5.2,5.2 0,0 1,5.2 -5.2z" />
+    <path android:strokeColor="#F4F1E8" android:strokeWidth="3.9" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M44.2,41.6H63.8M50.1,41.6V58.6M57.9,41.6V58.6" />
+    <path android:strokeColor="#85B7EB" android:strokeWidth="3.3" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M27.9,67.1H80.1" />
+</vector>
