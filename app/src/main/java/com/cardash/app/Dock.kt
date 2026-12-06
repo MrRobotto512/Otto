@@ -466,6 +466,8 @@ private fun ColumnScope.BusPage(ctx: Context) {
     Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (recording) OutlinedButton({ Can.stop() }, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)) { Text("Stop", fontSize = 17.sp) }
         else Button({ Can.start(ctx) }, enabled = Obd.live, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 12.dp)) { Text("Start", fontSize = 17.sp) }
+        Spacer(Modifier.width(8.dp))
+        Button({ Teach.show() }, enabled = !capturing && !Climate.busy && !Tires.busy, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { Text("Teach step by step", fontSize = 17.sp, maxLines = 1) }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -506,6 +508,7 @@ private fun ColumnScope.BusPage(ctx: Context) {
         "Rear left door" to body?.learned?.get("Rear left door"), "Rear right door" to body?.learned?.get("Rear right door"), "Tailgate" to body?.learned?.get("Tailgate"),
         "Parking lights" to body?.learned?.get("Parking lights"), "Fog lights" to body?.learned?.get("Fog lights"), "Brake pedal" to body?.learned?.get("Brake pedal"), "Lock button" to body?.learned?.get("Lock button"), "Unlock button" to body?.learned?.get("Unlock button"),
     ) else emptyMap()
+    TeachDialog(ctx, builtIn.keys)
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // signals already working (read without a recording, or put on the dashboard) are left off the page
         val todo = Can.ALL.filter { BusRules.listed(it, Can.findings[it] != null, it in builtIn, it in Can.used, Can.current == it) }

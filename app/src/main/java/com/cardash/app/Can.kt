@@ -103,6 +103,25 @@ object Can {
     private var dir: File? = null
     private var loadedCar: String? = null
     private var frameCount = 0
+    /** The step-by-step teacher is taking a still reading: which sources were heard and which bits changed meanwhile. */
+    private var sampling = false
+    private val moved = HashMap<Int, BooleanArray>()
+    private val heard = HashSet<Int>()
+
+    fun sampleStart() = synchronized(this) { moved.clear(); heard.clear(); sampling = true }
+
+    /** Ends the still reading and returns it: only sources heard during it, so nothing stale is compared. */
+    fun sampleEnd(): TeachRules.Snap = synchronized(this) {
+        sampling = false
+        TeachRules.Snap(heard.mapNotNull { id -> last[id]?.let { id to it.clone() } }.toMap(), moved.mapValues { it.value.clone() })
+    }
+
+    /** Stores what the teacher found for [label], best first, in place of any earlier recording of it. Not in demo mode. */
+    fun keep(label: String, bits: List<Bit>) {
+        if (Obd.status == ObdStatus.DEMO) return
+        if (findings[label] != bits) { findings = findings + (label to bits); used = used - label }
+        save()
+    }
 
     /** Folder on the tablet where recordings and test logs are kept; null until the app has started its vehicle link. */
     val logDir: File? get() = dir
@@ -207,7 +226,7 @@ object Can {
         return found
     }
 
-    private fun mark(what: String, label: String) {
+    fun mark(what: String, label: String) {
         synchronized(this) { runCatching { log?.write("${SystemClock.elapsedRealtime() - t0},#$what,$label\n") } }
     }
 
@@ -275,6 +294,7 @@ object Can {
             runCatching {
                 log?.write("${SystemClock.elapsedRealtime() - t0},${Integer.toHexString(id).uppercase()},${data.joinToString("") { String.format("%02X", it) }}\n")
             }
+            if (sampling) heard += id
             val prev = last[id]
             if (prev != null && prev.size == data.size) {
                 val capturing = phase == Phase.CAPTURING
@@ -284,6 +304,7 @@ object Can {
                     if (diff == 0) continue
                     for (bit in 0..7) if (diff and (0x80 shr bit) != 0) {
                         val idx = b * 8 + bit
+                        if (sampling) moved.getOrPut(id) { BooleanArray(size) }.let { if (idx < it.size) it[idx] = true }
                         if (capturing) {
                             if (noisy[id]?.getOrNull(idx) != true) flips.getOrPut(id) { IntArray(size) }.let { if (idx < it.size) it[idx]++ }
                         } else noisy.getOrPut(id) { BooleanArray(size) }.let { if (idx < it.size) it[idx] = true }
@@ -298,13 +319,16 @@ object Can {
 
     // ---- demo mode: made-up data so the recorder can be tried without a car
     private var demoN = 0
+    /** Set by the teacher in demo mode: which thing the made-up data should follow, and whether it is open or on now. */
+    @Volatile var demoOn: Boolean? = null
+    @Volatile var demoFor: String? = null
 
     fun demoTick() {
         demoN++
         // a module block with a rolling counter and a changing sensor value (the noise the recorder
         // must learn to ignore) and one bit that follows whatever is being "done" right now
-        val idx = ACTIONS.indexOf(current)
-        val on = phase == Phase.CAPTURING && idx >= 0 && (demoN / 14) % 2 == 1
+        val idx = ACTIONS.indexOf(demoFor ?: current)
+        val on = idx >= 0 && (demoOn ?: (phase == Phase.CAPTURING && (demoN / 14) % 2 == 1))
         val body = ByteArray(76)
         body[0] = 0x61; body[1] = 0x32
         body[60] = (demoN and 0xFF).toByte(); body[61] = ((demoN * 7) and 0xFF).toByte()

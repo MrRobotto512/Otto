@@ -101,7 +101,10 @@ Default, Fancy, Aero, Tesla, Trio, Glass and Holo. Nothing scrolls while driving
 ### Bus recorder and vehicle packs
 
 Doors, lamps, climate and other body signals are different on every vehicle. The Bus recorder is a read-only
-tool for finding them: start it, operate a switch, and it lists what changed. What you confirm can be used on
+tool for finding them. **Teach step by step** talks you through it: Otto says when to open a door or switch a
+lamp and when to put it back, keeps only a signal that followed every step and sat still in between, then shows
+it live for you to check. Buttons, turn signals and climate are found with the free recorder: start it, work the
+switch, and it lists what changed. What you confirm can be used on
 your dashboard and shared so the next owner of the same vehicle gets it for free.
 See [Vehicles and vehicle packs](#vehicles-and-vehicle-packs).
 
@@ -162,7 +165,7 @@ No adapter yet? **Demo mode** in Settings shows the whole app with made-up data.
 | Control music | The now-playing card on the home screen, or **Audio** |
 | Open another app | **Apps**; long-press an app there to pin it to the dock or take it off |
 | Change the look | **Settings → Display** |
-| Find a signal on your vehicle | **Settings → Bus recorder** |
+| Teach Otto your doors and lamps | **Settings → Bus recorder → Teach step by step** |
 | Log a service | Otto Companion → Service → the job → **Mark done** |
 | Update Otto | **Settings → System → Check for updates** |
 
