@@ -120,7 +120,7 @@ private fun VehicleEditor(car: Car, onClose: () -> Unit) {
     val ok = cleanName.isNotEmpty() && !taken && tankGal != null && mpg != null && eng != null
 
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(620.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF14181E)).border(1.dp, Color(0xFF2A313B), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(800.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF14181E)).border(1.dp, Color(0xFF2A313B), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (new) "Add a vehicle" else "Vehicle details", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name, for example 2016 Ford F-150") }, isError = taken)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

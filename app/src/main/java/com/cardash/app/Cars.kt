@@ -41,7 +41,7 @@ class Car(
     /** Where bank 1 (the cylinder 1 side) and bank 2 sit in the engine bay, in words. */
     val bank1Side: String = "passenger side",
     val bank2Side: String = "driver side",
-    /** Which of the stored drawings stands for this vehicle: "armada", "qx56" or "sedan". */
+    /** Which of the stored drawings stands for this vehicle: "armada", "qx56", or a generic "sedan", "pickup", "hatch" or "van". */
     val shape: String = id,
     /** Has a rear climate zone of its own. */
     val rearClimate: Boolean = true,
@@ -74,7 +74,7 @@ object CarRules {
     const val MAX_CUSTOM = 6
     private val NL = 10.toChar()
     private val TAB = 9.toChar()
-    val SHAPES = listOf("qx56" to "SUV or truck", "sedan" to "Car")
+    val SHAPES = listOf("qx56" to "SUV", "pickup" to "Pickup", "sedan" to "Car", "hatch" to "Hatchback", "van" to "Van")
     val PAINTS = listOf("White" to 0xFFF4F5F7, "Silver" to 0xFFB9BEC6, "Grey" to 0xFF6E747D, "Black" to 0xFF2B2D33, "Blue" to 0xFF34416F, "Red" to 0xFF9B2B2B, "Green" to 0xFF2F5A43, "Tan" to 0xFFB9A27C)
 
     /** A file-safe id for a new vehicle that no other vehicle has. */

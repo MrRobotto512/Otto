@@ -100,6 +100,50 @@ private val QX56 = Art(
     topHood = floatArrayOf(0.047f, 0.20f, 0.233f, 0.80f), topRear = 0.955f, topLampFront = 0.060f, topLampRear = 0.955f,
 )
 
+// The generic drawings below are vector pictures made by tools/art.py, which also works out these positions.
+private val SEDAN = Art(
+    R.drawable.car_sedan_lines, R.drawable.car_sedan_fill, 1500f / 600f,
+    headlamp = Offset(0.067f, 0.613f), taillamp = Offset(0.945f, 0.550f),
+    frontDoor = floatArrayOf(0.304f, 0.300f, 0.534f, 0.827f), rearDoor = floatArrayOf(0.534f, 0.300f, 0.767f, 0.827f),
+    hood = Offset(0.049f, 0.573f) to Offset(0.288f, 0.487f), tailgate = Offset(0.817f, 0.467f) to Offset(0.939f, 0.483f),
+    topLines = R.drawable.car_sedan_top_lines, topFill = R.drawable.car_sedan_top_fill, topRatio = 1500f / 720f,
+    topDoors = floatArrayOf(0.304f, 0.534f, 0.767f), topSides = floatArrayOf(0.153f, 0.847f),
+    topHood = floatArrayOf(0.057f, 0.236f, 0.283f, 0.764f), topRear = 0.961f, topLampFront = 0.049f, topLampRear = 0.955f,
+)
+
+private val PICKUP = Art(
+    R.drawable.car_pickup_lines, R.drawable.car_pickup_fill, 1500f / 600f,
+    headlamp = Offset(0.052f, 0.537f), taillamp = Offset(0.963f, 0.550f),
+    frontDoor = floatArrayOf(0.271f, 0.250f, 0.474f, 0.790f), rearDoor = floatArrayOf(0.474f, 0.250f, 0.604f, 0.790f),
+    hood = Offset(0.036f, 0.483f) to Offset(0.268f, 0.453f), tailgate = Offset(0.971f, 0.487f) to Offset(0.975f, 0.700f),
+    topLines = R.drawable.car_pickup_top_lines, topFill = R.drawable.car_pickup_top_fill, topRatio = 1500f / 720f,
+    topDoors = floatArrayOf(0.271f, 0.474f, 0.604f), topSides = floatArrayOf(0.136f, 0.864f),
+    topHood = floatArrayOf(0.047f, 0.223f, 0.263f, 0.777f), topRear = 0.975f, topLampFront = 0.039f, topLampRear = 0.968f,
+)
+
+private val HATCH = Art(
+    R.drawable.car_hatch_lines, R.drawable.car_hatch_fill, 1500f / 600f,
+    headlamp = Offset(0.088f, 0.607f), taillamp = Offset(0.915f, 0.567f),
+    frontDoor = floatArrayOf(0.311f, 0.297f, 0.541f, 0.827f), rearDoor = floatArrayOf(0.541f, 0.297f, 0.681f, 0.827f),
+    hood = Offset(0.073f, 0.563f) to Offset(0.295f, 0.487f), tailgate = Offset(0.725f, 0.257f) to Offset(0.900f, 0.503f),
+    topLines = R.drawable.car_hatch_top_lines, topFill = R.drawable.car_hatch_top_fill, topRatio = 1500f / 720f,
+    topDoors = floatArrayOf(0.311f, 0.541f, 0.681f), topSides = floatArrayOf(0.164f, 0.836f),
+    topHood = floatArrayOf(0.079f, 0.245f, 0.289f, 0.755f), topRear = 0.931f, topLampFront = 0.071f, topLampRear = 0.924f,
+)
+
+private val VAN = Art(
+    R.drawable.car_van_lines, R.drawable.car_van_fill, 1500f / 600f,
+    headlamp = Offset(0.069f, 0.597f), taillamp = Offset(0.957f, 0.550f),
+    frontDoor = floatArrayOf(0.248f, 0.240f, 0.487f, 0.827f), rearDoor = floatArrayOf(0.487f, 0.240f, 0.681f, 0.827f),
+    hood = Offset(0.055f, 0.553f) to Offset(0.221f, 0.463f), tailgate = Offset(0.932f, 0.207f) to Offset(0.965f, 0.500f),
+    topLines = R.drawable.car_van_top_lines, topFill = R.drawable.car_van_top_fill, topRatio = 1500f / 720f,
+    topDoors = floatArrayOf(0.248f, 0.487f, 0.681f), topSides = floatArrayOf(0.142f, 0.858f),
+    topHood = floatArrayOf(0.053f, 0.228f, 0.216f, 0.772f), topRear = 0.968f, topLampFront = 0.045f, topLampRear = 0.961f,
+)
+
+/** The drawing that stands for a vehicle: its own where there is one, otherwise the generic one for its body style. */
+private fun artFor(shape: String) = when (shape) { "armada" -> ARMADA; "sedan" -> SEDAN; "pickup" -> PICKUP; "hatch" -> HATCH; "van" -> VAN; else -> QX56 }
+
 private val LINE = Color(0xFFA9B4C6)
 private val LAMP = Color(0xFFFFE9A8)
 private val TAIL = Color(0xFFE5484D)
@@ -114,7 +158,7 @@ private val AMBER = Color(0xFFFFA726)
  */
 @Composable
 fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
-    val art = if (car.shape == "armada") ARMADA else QX56
+    val art = artFor(car.shape)
     val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
     var auto by remember(car.id) { mutableStateOf(false) }
     var byHand by remember(car.id) { mutableStateOf<Boolean?>(null) }
@@ -140,7 +184,7 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
  */
 @Composable
 fun TruckFromAbove(car: Car, body: BodyData?, modifier: Modifier, psi: List<Float>? = null, line: Color = LINE, paint: Color = car.body.copy(alpha = 0.30f)) {
-    val art = if (car.shape == "armada") ARMADA else QX56
+    val art = artFor(car.shape)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val len = minOf(maxHeight, maxWidth * art.topRatio)
         Box(Modifier.size(len / art.topRatio, len), contentAlignment = Alignment.Center) {
