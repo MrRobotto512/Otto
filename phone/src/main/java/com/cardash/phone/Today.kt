@@ -141,8 +141,8 @@ internal fun TodayTab() {
                         Body(SnapRules.duration(d.runS.toLong()) + (if (d.idleS >= 60) " · ${SnapRules.duration(d.idleS.toLong())} standing" else ""), Dim, 14)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(SnapRules.dist(d.km, s.imperial), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink)
-                        Body(SnapRules.economy(d.km, d.fuelL, s.imperial) ?: "–", Dim, 14)
+                        Text(if (d.km < 0.1) "Not driven" else SnapRules.dist(d.km, s.imperial), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (d.km < 0.1) Dim else Ink)
+                        SnapRules.economy(d.km, d.fuelL, s.imperial)?.let { Body(it, Dim, 14) }
                     }
                 }
             }
@@ -167,7 +167,7 @@ internal fun TodayTab() {
     }
 
     Body(
-        "Otto has counted ${SnapRules.dist(s.km, s.imperial)} and ${s.engineH.toInt()} engine hours in this truck. Fuel use is estimated from air flow; fill-ups are read from the gauge.",
+        "Otto has counted ${SnapRules.dist(s.km, s.imperial)} and ${if (s.engineH < 10f) String.format(Locale.US, "%.1f", s.engineH) else s.engineH.toInt().toString()} engine hours in this truck. Fuel use is estimated from air flow; fill-ups are read from the gauge.",
         Faint, 14, Modifier.padding(horizontal = 4.dp),
     )
 }
