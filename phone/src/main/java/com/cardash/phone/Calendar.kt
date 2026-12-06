@@ -110,8 +110,9 @@ internal fun CalendarPanel(act: Actions) {
                 Icon(Icons.Filled.Event, null, Modifier.size(22.dp), tint = Accent)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(CalRules.whenText(e, now, ZoneId.systemDefault()) + " · " + e.title, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(e.where.trim().replace('\n', ' '), fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(e.title, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(CalRules.whenText(e, now, ZoneId.systemDefault()), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Accent, maxLines = 1)
+                    Text(e.where.trim().replace('\n', ' '), fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = 15.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.width(8.dp))
                 StepKey("+", true) {
