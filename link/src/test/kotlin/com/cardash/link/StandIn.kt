@@ -26,6 +26,7 @@ fun main(args: Array<String>) {
                 c.soTimeout = 60000
                 val a = LinkHandshake.tablet(c.getInputStream(), c.getOutputStream()) { listOf(secret) }
                 println("PHONE ${a.phoneId} connected")
+                if ("nosnap" !in args) a.channel.send(SnapMsg.write(sampleSnap(System.currentTimeMillis())))
                 while (true) {
                     val text = a.channel.receive() ?: break
                     val m = Msg.parse(text) ?: continue
@@ -45,4 +46,16 @@ fun main(args: Array<String>) {
             } finally { runCatching { c.close() } }
         }
     }
+}
+
+/** Made-up figures, for looking at the phone's screens only. */
+private fun sampleSnap(now: Long): Snap {
+    val day = 86_400_000L
+    return Snap(
+        "Stand-in truck", true, 62f, now - 14 * 3_600_000L, 385.0, 12.5f, now - 15 * 3_600_000L, 0, now - 14 * 3_600_000L, 15_530.0, 310f,
+        listOf(SnapNote(0, "Engine oil and filter is due soon", "Last done 1 Jun 2026 · 4,610 mi ago · 92% used, by distance"), SnapNote(0, "The battery is a little low before starting", "12.1 V with the engine off. Short trips can cause this; a battery test will tell.")),
+        listOf(SnapService("Engine oil and filter", 0.92f, "Last done 1 Jun 2026 · 4,610 mi ago · 92% used, by distance"), SnapService("Tire rotation", 0.41f, "Last done 20 Aug 2026 · 3,080 mi ago · 41% used, by distance"), SnapService("Engine air filter", null, "Not logged yet."), SnapService("Brake fluid", null, "Not logged yet.")),
+        List(9) { i -> SnapDrive(now - (9 - i) * day + i * 2_700_000L, 6.0 + i * 4.5, 0.9 + i * 0.62, 700 + i * 310, 90 + i * 35) },
+        listOf(SnapFill(now - 6 * day, 19.2f, 97f, 5.8f), SnapFill(now - 15 * day, 21.0f, 98f, 6.1f)),
+    )
 }

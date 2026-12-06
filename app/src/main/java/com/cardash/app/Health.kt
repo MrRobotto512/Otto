@@ -175,6 +175,7 @@ object Health {
             trips = list("trips") { TripRec.from(it) }; fills = list("fills") { Fill.from(it) }; log = list("log") { LogEntry.from(it) }; events = list("events") { Event.from(it) }; warned = list("warned") { Warned.from(it) }
             totalKm = o.optDouble("km", 0.0); engineS = o.optLong("engineS"); idleS = o.optLong("idleS")
             if (o.has("lastFuel")) lastFuel = o.optDouble("lastFuel").toFloat()
+            lastFuelAt = o.optLong("lastFuelAt")
         }
     }
 
@@ -189,6 +190,7 @@ object Health {
                 put("warned", JSONArray().apply { warned.forEach { put(it.json()) } })
                 put("km", totalKm); put("engineS", engineS); put("idleS", idleS)
                 lastFuel?.let { put("lastFuel", it.toDouble()) }
+                if (lastFuelAt > 0) put("lastFuelAt", lastFuelAt)
             }.toString())
         }
     }
@@ -293,6 +295,9 @@ object Health {
     var idleS = 0L
         private set
     private var lastFuel: Float? = null
+    private var lastFuelAt = 0L
+    /** The last steady fuel reading from the real truck and when it was taken; null until one has been timed. */
+    fun fuelKnown(): Pair<Float, Long>? = lastFuel?.let { f -> if (lastFuelAt > 0) f to lastFuelAt else null }
     private var fuelChecked = false
     private var lastCodes = 0
 
@@ -324,9 +329,9 @@ object Health {
                 fills = (fills + fill).takeLast(200)
                 Moments.note = Moment("Fuel added", String.format(Locale.US, "About %.0f gal · tank at %.0f%%", fill.gal, f), Good, flourish = true)
             }
-            lastFuel = f
+            lastFuel = f; lastFuelAt = Clock.wall()
             save()
-        } else lastFuel = (lastFuel ?: f) * 0.9f + f * 0.1f
+        } else { lastFuel = (lastFuel ?: f) * 0.9f + f * 0.1f; lastFuelAt = Clock.wall() }
     }
 
     fun shownFills(): List<Fill> = if (Prefs.demo) demoFills else fills.filter { it.car == Cars.current.id }
@@ -482,7 +487,7 @@ object Health {
     fun wipe() {
         check(file == null) { "wipe() is for replays only; this tablet has stored data" }
         trips = emptyList(); fills = emptyList(); log = emptyList(); events = emptyList(); warned = emptyList()
-        acc = null; restV = null; totalKm = 0.0; engineS = 0; idleS = 0; lastFuel = null; lastCodes = 0; last = null
+        acc = null; restV = null; totalKm = 0.0; engineS = 0; idleS = 0; lastFuel = null; lastFuelAt = 0; lastCodes = 0; last = null
         linkUp()
     }
 

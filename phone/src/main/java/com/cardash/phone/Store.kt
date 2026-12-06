@@ -15,6 +15,8 @@ import com.cardash.link.LinkRules
 import com.cardash.link.Msg
 import com.cardash.link.Pairing
 import com.cardash.link.Pos
+import com.cardash.link.Snap
+import com.cardash.link.SnapMsg
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -51,11 +53,24 @@ object Store {
     /** Whether the link is kept up in the background, with a notification. */
     var keep by mutableStateOf(false); private set
 
+    /** The last vehicle summary the tablet gave, and when this phone received it. Kept on this phone only. */
+    var snap by mutableStateOf<Snap?>(null); private set
+    var snapAt by mutableStateOf(0L); private set
+
+    fun saveSnap(text: String, now: Long) {
+        val s = Msg.parse(text)?.let { SnapMsg.read(it) } ?: return
+        snap = s; snapAt = now
+        prefs.edit().putString("snap", text).putLong("snapAt", now).apply()
+    }
+
+    fun clearSnap() { snap = null; snapAt = 0; prefs.edit().remove("snap").remove("snapAt").apply() }
+
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phone", Context.MODE_PRIVATE)
         phoneId = prefs.getString("phoneId", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("phoneId", it).apply() }
         val s = prefs.getString("secret", null)?.let { runCatching { Base64.decode(open(it), Base64.NO_WRAP) }.getOrNull() }
         if (s != null && s.size == LinkRules.SECRET_BYTES) { secret = s; tabletId = prefs.getString("tabletId", null); tabletName = prefs.getString("tabletName", null) ?: "Otto" }
+        prefs.getString("snap", null)?.let { t -> Msg.parse(t)?.let { SnapMsg.read(it) } }?.let { snap = it; snapAt = prefs.getLong("snapAt", 0) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
         runCatching { JSONArray(prefs.getString("recent", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { recent.add(it) } }
@@ -68,8 +83,8 @@ object Store {
     }
 
     fun unpair() {
-        secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null
-        prefs.edit().remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
+        secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; snap = null; snapAt = 0
+        prefs.edit().remove("snap").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         savePark(null); saveKeep(false)
     }
 

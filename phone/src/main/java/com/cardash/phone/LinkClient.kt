@@ -190,8 +190,10 @@ object LinkClient {
             val pinger = scope.launch { while (isActive) { delay(15000); runCatching { ch.send(Msg.ping()) }.onFailure { runCatching { s.close() } } } }
             try {
                 while (true) {
-                    val m = Msg.parse(ch.receive() ?: break) ?: continue
+                    val text = ch.receive() ?: break
+                    val m = Msg.parse(text) ?: continue
                     when (m.optString("t")) {
+                        "snap" -> Store.saveSnap(text, System.currentTimeMillis())
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
                         "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }

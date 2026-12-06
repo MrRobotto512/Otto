@@ -55,6 +55,12 @@ import com.cardash.link.LinkHandshake
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
 import com.cardash.link.PosMsg
+import com.cardash.link.Snap
+import com.cardash.link.SnapDrive
+import com.cardash.link.SnapFill
+import com.cardash.link.SnapMsg
+import com.cardash.link.SnapNote
+import com.cardash.link.SnapService
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -199,7 +205,10 @@ object PhoneLink {
             // Where the tablet is, for "where I parked" on the phone: only a real GPS fix with a speed, never an old or made-up one.
             thread(name = "phone-pos", isDaemon = true) {
                 try {
+                    var tick = 0
                     while (!c.isClosed) {
+                        // what Otto knows about the truck, on linking and about once a minute after
+                        if (tick++ % 8 == 0) PhoneSnap.build()?.let { a.channel.send(it) }
                         Gps.loc?.let { l ->
                             val age = (android.os.SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
                             if (age in 0..20_000 && l.hasAccuracy() && l.hasSpeed()) a.channel.send(PosMsg.pos(l.latitude, l.longitude, l.accuracy, l.speed, age))
@@ -339,4 +348,40 @@ fun ColumnScope.PhonePage(ctx: Context) {
             }
         }
     }
+}
+
+/**
+ * The vehicle summary sent to a linked phone: the last timed fuel reading, the battery before a recent start, the
+ * codes on the last recorded drive, what the health check has to say, the service log and the recorded drives.
+ * Only what Otto has read from the real truck: nothing in demo mode, and a figure it does not have is left out.
+ */
+object PhoneSnap {
+    private const val DAYS = 35
+    /** A drive file's totals, kept until the file grows: path to (length, totals). */
+    private val sums = HashMap<String, Pair<Long, DriveSum?>>()
+
+    @Synchronized
+    fun build(now: Long = System.currentTimeMillis()): String? = runCatching {
+        if (Prefs.demo) return null
+        val car = Cars.current
+        val trips = Health.trips.filter { it.car == car.id }
+        val drives = DriveLog.files(car.id, now - DAYS * 86_400_000L).mapNotNull { f ->
+            val len = f.length()
+            val hit = sums[f.path]
+            if (hit != null && hit.first == len) hit.second else runCatching { f.useLines { Week.drive(it) } }.getOrNull().also { sums[f.path] = len to it }
+        }.filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt())) }
+        val fuel = Health.fuelKnown()
+        val rest = trips.takeLast(3).lastOrNull { it.restV != null }
+        val last = trips.lastOrNull()
+        SnapMsg.write(Snap(
+            car.name, Prefs.imperial,
+            fuel?.first, fuel?.second ?: 0, fuel?.let { it.first / 100.0 * car.tankGal * car.mpg * 1.609344 },
+            rest?.restV, rest?.start ?: 0,
+            last?.codes, last?.let { it.start + it.runS * 1000L } ?: 0,
+            Health.km(), Health.hours(),
+            Health.findings(trips).map { SnapNote(it.level, it.title, it.detail) },
+            Health.SERVICE.map { item -> Health.serviceState(item).let { SnapService(item.name, it.used, it.text) } },
+            drives, Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
+        ))
+    }.getOrNull()
 }

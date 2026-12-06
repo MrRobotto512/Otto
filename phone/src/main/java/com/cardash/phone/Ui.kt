@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -85,23 +86,23 @@ import androidx.compose.ui.unit.sp
 import com.cardash.link.ParkRules
 
 // Otto's own palette and typefaces, so the phone app reads as part of the dashboard.
-private val Bg = Color(0xFF07090D)
-private val PanelTop = Color(0xFF161B23)
-private val PanelBot = Color(0xFF0E1218)
-private val Line = Color(0xFF252D39)
-private val Accent = Color(0xFF3D8BFF)
-private val Cyan = Color(0xFF5CD6FF)
-private val Good = Color(0xFF58E08C)
-private val Warn = Color(0xFFFFB02E)
-private val Ink = Color(0xFFEEF2F7)
-private val Dim = Color(0xFF8A94A3)
-private val Faint = Color(0xFF5A6473)
-private val Orbitron = FontFamily(Font(R.font.orbitron))
-private val Raj = FontFamily(Font(R.font.rajdhani_medium, FontWeight.Medium), Font(R.font.rajdhani_bold, FontWeight.Bold))
+internal val Bg = Color(0xFF07090D)
+internal val PanelTop = Color(0xFF161B23)
+internal val PanelBot = Color(0xFF0E1218)
+internal val Line = Color(0xFF252D39)
+internal val Accent = Color(0xFF3D8BFF)
+internal val Cyan = Color(0xFF5CD6FF)
+internal val Good = Color(0xFF58E08C)
+internal val Warn = Color(0xFFFFB02E)
+internal val Ink = Color(0xFFEEF2F7)
+internal val Dim = Color(0xFF8A94A3)
+internal val Faint = Color(0xFF5A6473)
+internal val Orbitron = FontFamily(Font(R.font.orbitron))
+internal val Raj = FontFamily(Font(R.font.rajdhani_medium, FontWeight.Medium), Font(R.font.rajdhani_bold, FontWeight.Bold))
 
-enum class Tab(val label: String, val icon: ImageVector) { SEND("Send", Icons.Filled.NearMe), PARKED("Parked", Icons.Filled.LocalParking), LINK("Link", Icons.Filled.Link) }
+enum class Tab(val label: String, val icon: ImageVector) { TODAY("Today", Icons.Filled.Speed), SEND("Send", Icons.Filled.NearMe), PARKED("Parked", Icons.Filled.LocalParking), LINK("Link", Icons.Filled.Link) }
 
-object Nav { var tab by mutableStateOf(Tab.SEND) }
+object Nav { var tab by mutableStateOf(Tab.TODAY) }
 
 class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit)
 
@@ -117,6 +118,7 @@ fun App(act: Actions) {
             if (!Store.paired) Welcome(act) else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (Nav.tab) {
+                        Tab.TODAY -> TodayTab()
                         Tab.SEND -> SendTab()
                         Tab.PARKED -> ParkedTab(act)
                         Tab.LINK -> LinkTab(act)
@@ -132,14 +134,14 @@ fun App(act: Actions) {
 // ---- pieces ----
 
 @Composable
-private fun Label(text: String) = Text(text.uppercase(), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 3.sp, color = Dim)
+internal fun Label(text: String) = Text(text.uppercase(), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 13.sp, letterSpacing = 3.sp, color = Dim)
 
 @Composable
-private fun Body(text: String, color: Color = Ink, size: Int = 18, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
+internal fun Body(text: String, color: Color = Ink, size: Int = 18, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
     Text(text, modifier, fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = size.sp, lineHeight = (size + 5).sp, color = color, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 @Composable
-private fun Panel(modifier: Modifier = Modifier, glow: Color? = null, pad: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun Panel(modifier: Modifier = Modifier, glow: Color? = null, pad: Dp = 18.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(Brush.verticalGradient(listOf(PanelTop, PanelBot)))
@@ -149,7 +151,7 @@ private fun Panel(modifier: Modifier = Modifier, glow: Color? = null, pad: Dp = 
 }
 
 @Composable
-private fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth().height(56.dp).clip(shape)
@@ -164,7 +166,7 @@ private fun PrimaryButton(text: String, icon: ImageVector, enabled: Boolean = tr
 }
 
 @Composable
-private fun Header() {
+internal fun Header() {
     val state = LinkClient.state
     val (word, tint) = when (state) {
         LinkClient.State.CONNECTED -> "LINKED" to Good
@@ -190,7 +192,7 @@ private fun Header() {
 
 /** The phone, the tablet, and the line between them: lit and flowing when linked, a slow pulse while looking. */
 @Composable
-private fun LinkDiagram(state: LinkClient.State, name: String) {
+internal fun LinkDiagram(state: LinkClient.State, name: String) {
     val t by rememberInfiniteTransition(label = "flow").animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "flow")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         DeviceTile(Icons.Filled.Smartphone, "This phone", lit = true)
@@ -211,7 +213,7 @@ private fun LinkDiagram(state: LinkClient.State, name: String) {
 }
 
 @Composable
-private fun DeviceTile(icon: ImageVector, label: String, lit: Boolean) {
+internal fun DeviceTile(icon: ImageVector, label: String, lit: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val shape = RoundedCornerShape(18.dp)
         Box(Modifier.size(64.dp).clip(shape).background(Brush.verticalGradient(listOf(Color(0xFF1B222C), PanelBot))).border(1.dp, if (lit) Accent.copy(alpha = 0.6f) else Line, shape), contentAlignment = Alignment.Center) {
@@ -222,7 +224,7 @@ private fun DeviceTile(icon: ImageVector, label: String, lit: Boolean) {
 }
 
 @Composable
-private fun NoteBanner() {
+internal fun NoteBanner() {
     val note = LinkClient.note ?: return
     val tint = if (LinkClient.noteGood) Good else Warn
     Row(
@@ -236,7 +238,7 @@ private fun NoteBanner() {
 }
 
 @Composable
-private fun PlaceRow(icon: ImageVector, tint: Color, text: String, onClick: (() -> Unit)?, onRemove: () -> Unit) {
+internal fun PlaceRow(icon: ImageVector, tint: Color, text: String, onClick: (() -> Unit)?, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(22.dp), tint = tint)
         Spacer(Modifier.width(14.dp))
@@ -246,7 +248,7 @@ private fun PlaceRow(icon: ImageVector, tint: Color, text: String, onClick: (() 
 }
 
 @Composable
-private fun BottomBar() {
+internal fun BottomBar() {
     Column {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
         Row(Modifier.fillMaxWidth().background(Color(0xFF0A0D12)).height(70.dp)) {
@@ -267,7 +269,7 @@ private fun BottomBar() {
 // ---- screens ----
 
 @Composable
-private fun ColumnScope.Welcome(act: Actions) {
+internal fun ColumnScope.Welcome(act: Actions) {
     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Panel(pad = 22.dp) {
             LinkDiagram(LinkClient.State.NOT_PAIRED, "Otto")
@@ -290,7 +292,7 @@ private fun ColumnScope.Welcome(act: Actions) {
 }
 
 @Composable
-private fun Step(n: Int, text: String) {
+internal fun Step(n: Int, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(Accent.copy(alpha = 0.14f)).border(1.dp, Accent.copy(alpha = 0.5f), RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
             Text("$n", fontFamily = Orbitron, fontSize = 14.sp, color = Accent)
@@ -301,7 +303,7 @@ private fun Step(n: Int, text: String) {
 }
 
 @Composable
-private fun SendTab() {
+internal fun SendTab() {
     var typed by remember { mutableStateOf("") }
     fun go() { if (typed.isNotBlank()) { MainActivity.send(typed); typed = "" } }
     Label("Send a place to Otto")
@@ -343,7 +345,7 @@ private fun SendTab() {
 }
 
 @Composable
-private fun ParkedTab(act: Actions) {
+internal fun ParkedTab(act: Actions) {
     val spot = Store.parked
     val live = LinkClient.live
     val linked = LinkClient.state == LinkClient.State.CONNECTED
@@ -386,7 +388,7 @@ private fun ParkedTab(act: Actions) {
 }
 
 @Composable
-private fun Tag(text: String, tint: Color) {
+internal fun Tag(text: String, tint: Color) {
     Text(
         text.uppercase(), Modifier.clip(RoundedCornerShape(8.dp)).background(tint.copy(alpha = 0.12f)).border(1.dp, tint.copy(alpha = 0.4f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
         fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 2.sp, color = tint,
@@ -394,7 +396,7 @@ private fun Tag(text: String, tint: Color) {
 }
 
 @Composable
-private fun LinkTab(act: Actions) {
+internal fun LinkTab(act: Actions) {
     var ask by remember { mutableStateOf(false) }
     val state = LinkClient.state
     Label("Link")
@@ -423,7 +425,7 @@ private fun LinkTab(act: Actions) {
 }
 
 @Composable
-private fun Fact(icon: ImageVector, text: String) {
+internal fun Fact(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, Modifier.size(20.dp), tint = Accent)
         Spacer(Modifier.width(14.dp))

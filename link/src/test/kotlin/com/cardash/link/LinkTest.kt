@@ -153,4 +153,50 @@ class LinkTest {
             "{\"t\":\"pos\",\"lat\":30,\"lon\":-97,\"acc\":5,\"speed\":0,\"age\":-5}", "{\"t\":\"pos\",\"lat\":30,\"lon\":-97,\"acc\":5,\"speed\":900,\"age\":1}", "{\"t\":\"dest\"}"))
             assertNull(bad, PosMsg.read(JSONObject(bad), now))
     }
+
+    private fun sample(now: Long) = Snap(
+        "Armada", true, 62f, now - 3_600_000, 380.0, 12.5f, now - 7_200_000, 0, now - 3_600_000, 15_530.0, 310f,
+        listOf(SnapNote(0, "Engine oil and filter is due soon", "92% used, by distance"), SnapNote(1, "Charging is weak", "Usually 13.1 V")),
+        listOf(SnapService("Engine oil and filter", 0.92f, "Last done 1 Jun"), SnapService("Brake fluid", null, "Not logged yet.")),
+        listOf(SnapDrive(now - 2 * 86_400_000L, 20.0, 3.0, 1500, 300), SnapDrive(now - 9 * 86_400_000L, 100.0, 12.0, 4000, 200)),
+        listOf(SnapFill(now - 5 * 86_400_000L, 18.5f, 96f, 5.9f)),
+    )
+
+    @Test fun `a summary survives the trip and impossible figures are dropped one by one`() {
+        val now = 1_800_000_000_000L
+        val s = SnapMsg.read(JSONObject(SnapMsg.write(sample(now))))!!
+        assertEquals("Armada", s.car); assertEquals(62f, s.fuelPct!!, 1e-4f); assertEquals(now - 3_600_000, s.fuelAt); assertEquals(380.0, s.rangeKm!!, 1e-9)
+        assertEquals(12.5f, s.restV!!, 1e-4f); assertEquals(0, s.codes); assertEquals(2, s.notes.size); assertEquals(2, s.service.size); assertNull(s.service[1].used)
+        assertEquals(2, s.drives.size); assertTrue(s.drives[0].start < s.drives[1].start); assertEquals(5.9f, s.fills[0].kmPerL!!, 1e-4f)
+        // a fuel level with no time, a voltage no battery has, a drive that idled longer than it ran: each is dropped alone
+        val o = JSONObject(SnapMsg.write(sample(now)))
+        o.remove("fuelAt"); o.put("restV", 40.0); o.getJSONArray("drives").getJSONObject(0).put("idleS", 999_999); o.getJSONArray("notes").getJSONObject(0).put("title", "")
+        val b = SnapMsg.read(o)!!
+        assertNull(b.fuelPct); assertNull(b.rangeKm); assertNull(b.restV); assertEquals(1, b.drives.size); assertEquals(1, b.notes.size); assertEquals(0, b.codes)
+        // nothing known is nothing shown
+        val bare = SnapMsg.read(JSONObject("{\"t\":\"snap\",\"car\":\"Armada\"}"))!!
+        assertNull(bare.fuelPct); assertNull(bare.codes); assertTrue(bare.drives.isEmpty())
+        assertNull(SnapMsg.read(JSONObject("{\"t\":\"snap\"}"))); assertNull(SnapMsg.read(JSONObject("{\"t\":\"pos\",\"car\":\"x\"}")))
+    }
+
+    @Test fun `the summary is worded from what is known and nothing else`() {
+        val now = 1_800_000_000_000L
+        val s = sample(now)
+        assertEquals("Have it checked this week", SnapRules.headline(s))
+        fun with(notes: List<SnapNote>, codes: Int?, drives: List<SnapDrive> = s.drives) = Snap(s.car, true, null, 0, null, null, 0, codes, if (codes == null) 0 else now, 0.0, 0f, notes, emptyList(), drives, emptyList())
+        assertEquals("Nothing to report", SnapRules.headline(with(emptyList(), 0)))
+        assertEquals("2 fault codes stored", SnapRules.headline(with(emptyList(), 2)))
+        assertEquals("One thing to keep an eye on", SnapRules.headline(with(listOf(SnapNote(0, "a", "")), 0)))
+        assertEquals("Deal with this before driving far", SnapRules.headline(with(listOf(SnapNote(0, "a", ""), SnapNote(2, "b", "")), 0)))
+        // never "nothing to report" about a truck Otto has not read
+        assertEquals("Otto has not read the truck yet", SnapRules.headline(with(emptyList(), null, emptyList())))
+        val w = SnapRules.total(s.drives, now - SnapRules.WEEK_MS, now)
+        assertEquals(1, w.drives); assertEquals(20.0, w.km, 1e-9); assertEquals(1500L, w.runS)
+        assertEquals(15.7, SnapRules.mpg(20.0, 3.0)!!, 0.05); assertNull(SnapRules.mpg(2.0, 3.0)); assertNull(SnapRules.mpg(20.0, 0.1))
+        assertEquals("15.7 mpg", SnapRules.economy(20.0, 3.0, true)); assertEquals("15.0 L/100 km", SnapRules.economy(20.0, 3.0, false))
+        assertEquals("12.4 mi", SnapRules.dist(20.0, true)); assertEquals("20.0 km", SnapRules.dist(20.0, false)); assertEquals("9,650 mi", SnapRules.dist(15_530.0, true))
+        assertEquals("25 min", SnapRules.duration(1500)); assertEquals("1 h 7 min", SnapRules.duration(4000))
+        assertEquals("just now", SnapRules.age(now - 30_000, now)); assertEquals("45 min ago", SnapRules.age(now - 45 * 60_000, now)); assertEquals("3 h ago", SnapRules.age(now - 3 * 3_600_000L, now)); assertEquals("2 days ago", SnapRules.age(now - 2 * 86_400_000L - 5, now))
+        assertEquals(listOf("Engine oil and filter"), SnapRules.tracked(s).map { it.name })
+    }
 }

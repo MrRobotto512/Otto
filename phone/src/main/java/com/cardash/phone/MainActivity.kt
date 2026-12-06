@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.TEST_HOOKS) {
             i.getStringExtra("host")?.let { LinkClient.manualHost = it.takeIf { h -> h.isNotBlank() } }
             i.getStringExtra("pair")?.let { pairWith(it) }
+            // a made-up summary to look at the Today screen with ("clear" removes it)
+            i.getStringExtra("snap64")?.let { t -> if (t == "clear") Store.clearSnap() else runCatching { String(android.util.Base64.decode(t, android.util.Base64.URL_SAFE)) }.getOrNull()?.let { Store.saveSnap(it, System.currentTimeMillis()) } }
             i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }
         }
         val shared = when (i.action) {
