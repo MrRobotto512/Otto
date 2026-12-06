@@ -278,7 +278,7 @@ fun TeachDialog(ctx: Context, known: Set<String>) {
                                 Text("$b" + if (Teach.hits.size > 1) "   ·   ${Teach.at + 1} of ${Teach.hits.size}" else "", fontSize = 14.sp, color = Dim)
                             }
                         }
-                        Text("${it.on} and ${it.off.lowercase()} once more. Does the light follow it, and only it?", fontSize = 18.sp, color = Dim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("Do it once more, there and back. Does the light follow the ${it.label.lowercase()}, and nothing else?", fontSize = 18.sp, color = Dim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     }
                     Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (b != null) Button({ Teach.yes() }, contentPadding = PaddingValues(horizontal = 26.dp, vertical = 14.dp)) { Text("Yes, that's it", fontSize = 18.sp) }
