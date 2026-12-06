@@ -8,7 +8,7 @@ Live-traffic navigation, real vehicle data and diagnostics, music, a voice assis
 </p>
 
 <p align="center">
-<a href="../../releases/latest">Download</a> ·
+<a href="../../releases">Download</a> ·
 <a href="#features">Features</a> ·
 <a href="#getting-started">Getting started</a> ·
 <a href="#using-otto">Using Otto</a> ·
@@ -139,7 +139,7 @@ the pairing code is showing, and reads nothing from a caller that cannot prove i
 
 **Install**
 
-1. Download the latest APK from [Releases](../../releases/latest) on the tablet and open it.
+1. Download the latest `Otto-x.y.apk` from [Releases](../../releases) on the tablet and open it.
    Android will ask you to allow installing from that source.
 2. Open Otto and allow the permissions it asks for (listed under [Permissions](#permissions-the-app-asks-for)).
 3. Plug the adapter into the OBD-II port under the dash, switch the ignition on, and choose it under
@@ -147,8 +147,8 @@ the pairing code is showing, and reads nothing from a caller that cannot prove i
 4. Under **Settings → Vehicle**, pick or add your vehicle. If the adapter reports a VIN, Otto names the vehicle for
    you and asks for the tank size, usual economy and engine size.
 5. Under **Settings → Keys**, enter the keys you have, or send them from the phone app.
-6. Optional: build Otto Companion from `phone/` (it is not in the releases yet), install it on your phone and pair
-   it by scanning the code under **Settings → Phone**.
+6. Optional: download the Otto Companion APK from the same [Releases](../../releases) page on your phone, install
+   it, and pair it by scanning the code under **Settings → Phone**.
 
 No adapter yet? **Demo mode** in Settings shows the whole app with made-up data.
 

@@ -304,6 +304,10 @@ class PagesTest {
         // drafts, odd tags, releases with no APK and files hosted elsewhere are passed over
         assertEquals("0.3", UpdateRules.latest(listOf(rel("v0.9", draft = true), rel("nightly"), rel("v0.8", name = "Otto.zip"), rel("v0.7", url = "https://example.com/Otto.apk"), rel("v0.3")))?.version)
         assertEquals(null, UpdateRules.latest(emptyList()))
+        // the phone app shares the release: the tablet never takes it, even when it is listed first or alone
+        val both = UpdateRelease("v0.5", false, listOf(UpdateFile("OttoCompanion-0.5.apk", "https://github.com/MrRobotto512/Otto/releases/download/v0.5/OttoCompanion-0.5.apk", 50, null), UpdateFile("Otto-0.5.apk", "https://github.com/MrRobotto512/Otto/releases/download/v0.5/Otto-0.5.apk", 100, null)))
+        assertEquals("Otto-0.5.apk", UpdateRules.latest(listOf(both))?.file?.name)
+        assertEquals(null, UpdateRules.latest(listOf(UpdateRelease("v0.6", false, both.files.take(1)))))
         assertFalse(UpdateRules.trusted("https://github.com/someone-else/Otto/releases/download/v9/Otto.apk"))
         assertFalse(UpdateRules.trusted(base + "../../../other/x.apk")); assertFalse(UpdateRules.trusted("http://github.com/MrRobotto512/Otto/releases/download/v1/Otto.apk"))
         val pick = UpdateRules.latest(listOf(rel("v0.3")))!!

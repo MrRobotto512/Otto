@@ -77,11 +77,11 @@ object UpdateRules {
 
     fun trusted(url: String) = url.startsWith(FILES) && !url.contains("..")
 
-    /** The latest release that has an APK from this project. Drafts, odd tags and other files are passed over. */
+    /** The latest release that has an APK from this project. Drafts, odd tags and other files are passed over, and so is the phone app's APK. */
     fun latest(list: List<UpdateRelease>): UpdatePick? = list.mapNotNull { r ->
         val v = version(r.tag) ?: return@mapNotNull null
         if (r.draft) return@mapNotNull null
-        val f = r.files.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && trusted(it.url) && it.size > 0 } ?: return@mapNotNull null
+        val f = r.files.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && !it.name.contains("companion", ignoreCase = true) && trusted(it.url) && it.size > 0 } ?: return@mapNotNull null
         v to UpdatePick(r.tag.trim().removePrefix("v").removePrefix("V"), f)
     }.sortedWith { x, y -> compare(y.first, x.first) }.firstOrNull()?.second
 

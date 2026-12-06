@@ -89,11 +89,14 @@ fun MomentLayer(modifier: Modifier) {
     // key off after a drive: what the trip came to
     LaunchedEffect(Unit) {
         val k = KeyOff()
+        var demoDrive = false // the made-up drive keeps its name on the card even when demo is switched off to end it
         while (true) {
             delay(1000)
-            val t = k.step(Obd.live && (Obd.data.rpm ?: 0f) > 400f, Obd.tripKm, Obd.tripFuelL) ?: continue
+            val running = Obd.live && (Obd.data.rpm ?: 0f) > 400f
+            if (running) demoDrive = Prefs.demo
+            val t = k.step(running, Obd.tripKm, Obd.tripFuelL) ?: continue
             val cost = if (Fuel.price() > 0f) " · about ${Fuel.money(t.fuelL / 3.78541 * Fuel.price())} of gas" else if (t.fuelL > 0.05) String.format(java.util.Locale.US, " · about %.1f gal", t.fuelL / 3.78541) else ""
-            Moments.note = Moment(if (Prefs.demo) "Demo trip complete" else "Trip complete", "${Fmt.tripDist(t.km)} · ${Fmt.duration(t.seconds.toDouble())}$cost", Good, holdMs = 12000)
+            Moments.note = Moment(if (demoDrive || Prefs.demo) "Demo trip complete" else "Trip complete", "${Fmt.tripDist(t.km)} · ${Fmt.duration(t.seconds.toDouble())}$cost", Good, holdMs = 12000)
         }
     }
     LaunchedEffect(Unit) { Fuel.watch() }
