@@ -111,7 +111,7 @@ object Nav {
     var codes by mutableStateOf(false)
 }
 
-class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit, val walkBack: () -> Unit = {}, val askNotify: () -> Unit = {})
+class Actions(val scan: () -> Unit, val keep: (Boolean) -> Unit, val showParked: () -> Unit, val unpair: () -> Unit, val walkBack: () -> Unit = {}, val askNotify: () -> Unit = {}, val askCalendar: () -> Unit = {})
 
 @Composable
 fun App(act: Actions) {
@@ -131,7 +131,7 @@ fun App(act: Actions) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(if (logOpen) log else main).padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when (Nav.tab) {
                         Tab.TODAY -> if (logOpen && Nav.codes) CodesScreen() else if (logOpen) TripLog() else TodayTab()
-                        Tab.SEND -> SendTab()
+                        Tab.SEND -> SendTab(act)
                         Tab.PARKED -> ParkedTab(act)
                         Tab.SERVICE -> ServiceTab()
                         Tab.LINK -> LinkTab(act)
@@ -316,7 +316,7 @@ internal fun Step(n: Int, text: String) {
 }
 
 @Composable
-internal fun SendTab() {
+internal fun SendTab(act: Actions) {
     var typed by remember { mutableStateOf("") }
     fun go() { if (typed.isNotBlank()) { MainActivity.send(typed); typed = "" } }
     /** Puts what is typed on the trip being planned, in place of sending it now. */
@@ -359,6 +359,7 @@ internal fun SendTab() {
         Spacer(Modifier.width(8.dp))
         Body("Or tap Share in Maps and choose Otto Companion. The + adds it as a stop on a trip.", Faint, 15)
     }
+    CalendarPanel(act)
     TripPlan()
     NoteBanner()
     if (Store.queue.isNotEmpty() || Store.tripOut != null) {

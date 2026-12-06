@@ -13,15 +13,16 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 class MainActivity : ComponentActivity() {
     private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val askCal = registerForActivityResult(ActivityResultContracts.RequestPermission()) { Cal.check(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         take(intent)
-        setContent { App(Actions(::scan, ::keep, ::showParked, ::unpair, ::walkBack, ::askToNotify)) }
+        setContent { App(Actions(::scan, ::keep, ::showParked, ::unpair, ::walkBack, ::askToNotify, { askCal.launch(android.Manifest.permission.READ_CALENDAR) })) }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
-    override fun onStart() { super.onStart(); Meter.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
+    override fun onStart() { super.onStart(); Cal.check(this); Meter.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
     override fun onStop() { super.onStop(); LinkClient.release("screen") }
 
     /** What arrived with the launch: something shared from another app, or (test copies only) a pairing or an address to try. */
@@ -30,6 +31,11 @@ class MainActivity : ComponentActivity() {
         if (BuildConfig.TEST_HOOKS) {
             i.getStringExtra("host")?.let { LinkClient.manualHost = it.takeIf { h -> h.isNotBlank() } }
             i.getStringExtra("pair")?.let { pairWith(it) }
+            // made-up calendar entries to look at the Send screen with; gone when the app is closed, and nothing is read from the real calendar
+            if (i.hasExtra("cal")) Cal.demo = System.currentTimeMillis().let { n -> val h = 3600_000L; listOf(
+                com.cardash.link.CalEvent("Dentist", "400 Oak Ave", n + h, n + 2 * h, false),
+                com.cardash.link.CalEvent("Dinner with the long-named party of eight", "Blue Door Cafe, 12 Main St", n + 26 * h, n + 28 * h, false),
+                com.cardash.link.CalEvent("Standup", "Zoom", n + 2 * h, n + 3 * h, false)) }
             // a made-up summary to look at the Today screen with ("clear" removes it)
             i.getStringExtra("snap64")?.let { t -> if (t == "clear") Store.clearSnap() else runCatching { String(android.util.Base64.decode(t, android.util.Base64.URL_SAFE)) }.getOrNull()?.let { Store.saveSnap(it, record = false, now = System.currentTimeMillis()) } }
             // writes the health report into this app's own folder, to look at how it is drawn

@@ -38,11 +38,11 @@ internal fun TripPlan() {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${i + 1}", Modifier.width(26.dp), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Accent)
                 Text(d.label, Modifier.weight(1f), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Step("\u2191", i > 0) { Store.planMove(i, -1) }
+                StepKey("\u2191", i > 0) { Store.planMove(i, -1) }
                 Spacer(Modifier.width(6.dp))
-                Step("\u2193", i < stops.size - 1) { Store.planMove(i, 1) }
+                StepKey("\u2193", i < stops.size - 1) { Store.planMove(i, 1) }
                 Spacer(Modifier.width(6.dp))
-                Step("\u00d7", true) { Store.planRemove(i) }
+                StepKey("\u00d7", true) { Store.planRemove(i) }
             }
         }
         if (stops.size < TripRules.MIN) Body("Add at least one more stop to make a trip.", Dim, 15)
@@ -56,7 +56,7 @@ internal fun TripPlan() {
 }
 
 @Composable
-private fun Step(mark: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepKey(mark: String, enabled: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Box(Modifier.size(38.dp).clip(shape).background(PanelBot).border(1.dp, Line, shape).clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Text(mark, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (enabled) Ink else Faint)

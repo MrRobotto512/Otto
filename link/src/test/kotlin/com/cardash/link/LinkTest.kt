@@ -433,3 +433,47 @@ class TripTest {
         org.junit.Assert.assertSame(l, TripRules.moved(l, 0, -1)); org.junit.Assert.assertSame(l, TripRules.moved(l, 2, 1)); org.junit.Assert.assertSame(l, TripRules.moved(l, 5, 1))
     }
 }
+
+class CalendarTest {
+    private val zone = java.time.ZoneId.of("America/Chicago")
+    private fun at(day: Int, h: Int, m: Int = 0) = java.time.ZonedDateTime.of(2026, 12, day, h, m, 0, 0, zone).toInstant().toEpochMilli()
+    private fun utc(day: Int) = java.time.ZonedDateTime.of(2026, 12, day, 0, 0, 0, 0, java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+    private val now = at(5, 14)
+
+    @Test fun `only entries with somewhere to drive are offered, soonest first`() {
+        val all = listOf(
+            CalEvent("Dinner", "Blue Door Cafe, 12 Main St", at(6, 18), at(6, 20), false),
+            CalEvent("Dentist", "400 Oak Ave", at(5, 15, 30), at(5, 16, 30), false),
+            CalEvent("Dentist", "400 Oak Ave", at(5, 15, 30), at(5, 16, 30), false), // the same one from a second calendar
+            CalEvent("Standup", "Zoom", at(5, 16), at(5, 17), false),
+            CalEvent("Sync", "https://meet.example.com/abc", at(5, 16), at(5, 17), false),
+            CalEvent("Lunch", "", at(5, 15), at(5, 16), false),
+            CalEvent("Breakfast", "Pancake house", at(5, 8), at(5, 9), false), // over
+            CalEvent("Far off", "Lake cabin", at(20, 9), at(20, 10), false), // more than a week out
+            CalEvent("In progress", "City library", at(5, 13), at(5, 15), false),
+        )
+        assertEquals(listOf("In progress", "Dentist", "Dinner"), CalRules.upcoming(all, now, zone).map { it.title })
+        assertNull(CalRules.dest(CalEvent("x", "Microsoft Teams Meeting", 0, 1, false)))
+        // a real address that happens to hold such a word still counts
+        assertNotNull(CalRules.dest(CalEvent("x", "Zoom Car Wash, 9 Elm St", 0, 1, false)))
+        val d = CalRules.dest(all[1])!!
+        assertEquals("400 Oak Ave", d.label); assertFalse(d.exact)
+    }
+
+    @Test fun `when an entry is, in a few words`() {
+        assertEquals("Now", CalRules.whenText(CalEvent("a", "p", at(5, 13), at(5, 15), false), now, zone))
+        assertEquals("Today 3:30 PM", CalRules.whenText(CalEvent("a", "p", at(5, 15, 30), at(5, 16), false), now, zone))
+        assertEquals("Tomorrow 9:00 AM", CalRules.whenText(CalEvent("a", "p", at(6, 9), at(6, 10), false), now, zone))
+        assertEquals("Tue 9:00 AM", CalRules.whenText(CalEvent("a", "p", at(8, 9), at(8, 10), false), now, zone))
+    }
+
+    @Test fun `an all-day entry goes by its own date, not the phone's clock`() {
+        val today = CalEvent("Fair", "County fairgrounds", utc(5), utc(6), true)
+        val tomorrow = CalEvent("Camp", "State park", utc(6), utc(8), true)
+        val yesterday = CalEvent("Show", "Expo hall", utc(4), utc(5), true)
+        assertEquals("Today", CalRules.whenText(today, now, zone)); assertEquals("Tomorrow", CalRules.whenText(tomorrow, now, zone))
+        // late evening here is already tomorrow in UTC: today's all-day entry still shows, yesterday's does not
+        val late = at(5, 22)
+        assertEquals(listOf("Fair", "Camp"), CalRules.upcoming(listOf(tomorrow, yesterday, today), late, zone).map { it.title })
+    }
+}
