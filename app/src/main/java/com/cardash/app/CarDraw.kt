@@ -100,45 +100,45 @@ private val QX56 = Art(
     topHood = floatArrayOf(0.047f, 0.20f, 0.233f, 0.80f), topRear = 0.955f, topLampFront = 0.060f, topLampRear = 0.955f,
 )
 
-// The generic drawings below are vector pictures made by tools/art.py, which also works out these positions.
+// Generic drawings for vehicles without a picture of their own: no make, no badges. Made with tools/lineart.ps1.
 private val SEDAN = Art(
-    R.drawable.car_sedan_lines, R.drawable.car_sedan_fill, 1500f / 600f,
-    headlamp = Offset(0.067f, 0.613f), taillamp = Offset(0.945f, 0.550f),
-    frontDoor = floatArrayOf(0.304f, 0.300f, 0.534f, 0.827f), rearDoor = floatArrayOf(0.534f, 0.300f, 0.767f, 0.827f),
-    hood = Offset(0.049f, 0.573f) to Offset(0.288f, 0.487f), tailgate = Offset(0.817f, 0.467f) to Offset(0.939f, 0.483f),
-    topLines = R.drawable.car_sedan_top_lines, topFill = R.drawable.car_sedan_top_fill, topRatio = 1500f / 720f,
-    topDoors = floatArrayOf(0.304f, 0.534f, 0.767f), topSides = floatArrayOf(0.153f, 0.847f),
-    topHood = floatArrayOf(0.057f, 0.236f, 0.283f, 0.764f), topRear = 0.961f, topLampFront = 0.049f, topLampRear = 0.955f,
+    R.drawable.car_sedan_lines, R.drawable.car_sedan_fill, 1500f / 527f,
+    headlamp = Offset(0.075f, 0.500f), taillamp = Offset(0.940f, 0.370f),
+    frontDoor = floatArrayOf(0.305f, 0.070f, 0.550f, 0.790f), rearDoor = floatArrayOf(0.550f, 0.070f, 0.740f, 0.780f),
+    hood = Offset(0.030f, 0.470f) to Offset(0.270f, 0.320f), tailgate = Offset(0.890f, 0.245f) to Offset(0.975f, 0.280f),
+    topLines = R.drawable.car_sedan_top_lines, topFill = R.drawable.car_sedan_top_fill, topRatio = 1500f / 642f,
+    topDoors = floatArrayOf(0.310f, 0.560f, 0.750f), topSides = floatArrayOf(0.055f, 0.945f),
+    topHood = floatArrayOf(0.030f, 0.140f, 0.260f, 0.860f), topRear = 0.985f, topLampFront = 0.030f, topLampRear = 0.975f,
 )
 
 private val PICKUP = Art(
-    R.drawable.car_pickup_lines, R.drawable.car_pickup_fill, 1500f / 600f,
-    headlamp = Offset(0.052f, 0.537f), taillamp = Offset(0.963f, 0.550f),
-    frontDoor = floatArrayOf(0.271f, 0.250f, 0.474f, 0.790f), rearDoor = floatArrayOf(0.474f, 0.250f, 0.604f, 0.790f),
-    hood = Offset(0.036f, 0.483f) to Offset(0.268f, 0.453f), tailgate = Offset(0.971f, 0.487f) to Offset(0.975f, 0.700f),
-    topLines = R.drawable.car_pickup_top_lines, topFill = R.drawable.car_pickup_top_fill, topRatio = 1500f / 720f,
-    topDoors = floatArrayOf(0.271f, 0.474f, 0.604f), topSides = floatArrayOf(0.136f, 0.864f),
-    topHood = floatArrayOf(0.047f, 0.223f, 0.263f, 0.777f), topRear = 0.975f, topLampFront = 0.039f, topLampRear = 0.968f,
+    R.drawable.car_pickup_lines, R.drawable.car_pickup_fill, 1500f / 558f,
+    headlamp = Offset(0.055f, 0.460f), taillamp = Offset(0.965f, 0.440f),
+    frontDoor = floatArrayOf(0.275f, 0.050f, 0.475f, 0.740f), rearDoor = floatArrayOf(0.475f, 0.050f, 0.648f, 0.740f),
+    hood = Offset(0.030f, 0.370f) to Offset(0.235f, 0.270f), tailgate = Offset(0.975f, 0.290f) to Offset(0.985f, 0.600f),
+    topLines = R.drawable.car_pickup_top_lines, topFill = R.drawable.car_pickup_top_fill, topRatio = 1500f / 640f,
+    topDoors = floatArrayOf(0.285f, 0.480f, 0.655f), topSides = floatArrayOf(0.105f, 0.915f),
+    topHood = floatArrayOf(0.030f, 0.170f, 0.240f, 0.850f), topRear = 0.985f, topLampFront = 0.030f, topLampRear = 0.975f,
 )
 
 private val HATCH = Art(
-    R.drawable.car_hatch_lines, R.drawable.car_hatch_fill, 1500f / 600f,
-    headlamp = Offset(0.088f, 0.607f), taillamp = Offset(0.915f, 0.567f),
-    frontDoor = floatArrayOf(0.311f, 0.297f, 0.541f, 0.827f), rearDoor = floatArrayOf(0.541f, 0.297f, 0.681f, 0.827f),
-    hood = Offset(0.073f, 0.563f) to Offset(0.295f, 0.487f), tailgate = Offset(0.725f, 0.257f) to Offset(0.900f, 0.503f),
-    topLines = R.drawable.car_hatch_top_lines, topFill = R.drawable.car_hatch_top_fill, topRatio = 1500f / 720f,
-    topDoors = floatArrayOf(0.311f, 0.541f, 0.681f), topSides = floatArrayOf(0.164f, 0.836f),
-    topHood = floatArrayOf(0.079f, 0.245f, 0.289f, 0.755f), topRear = 0.931f, topLampFront = 0.071f, topLampRear = 0.924f,
+    R.drawable.car_hatch_lines, R.drawable.car_hatch_fill, 1500f / 595f,
+    headlamp = Offset(0.070f, 0.520f), taillamp = Offset(0.930f, 0.380f),
+    frontDoor = floatArrayOf(0.320f, 0.070f, 0.570f, 0.800f), rearDoor = floatArrayOf(0.570f, 0.070f, 0.790f, 0.790f),
+    hood = Offset(0.040f, 0.470f) to Offset(0.260f, 0.310f), tailgate = Offset(0.855f, 0.100f) to Offset(0.965f, 0.310f),
+    topLines = R.drawable.car_hatch_top_lines, topFill = R.drawable.car_hatch_top_fill, topRatio = 1500f / 636f,
+    topDoors = floatArrayOf(0.300f, 0.575f, 0.770f), topSides = floatArrayOf(0.045f, 0.955f),
+    topHood = floatArrayOf(0.030f, 0.120f, 0.250f, 0.880f), topRear = 0.985f, topLampFront = 0.035f, topLampRear = 0.965f,
 )
 
 private val VAN = Art(
-    R.drawable.car_van_lines, R.drawable.car_van_fill, 1500f / 600f,
-    headlamp = Offset(0.069f, 0.597f), taillamp = Offset(0.957f, 0.550f),
-    frontDoor = floatArrayOf(0.248f, 0.240f, 0.487f, 0.827f), rearDoor = floatArrayOf(0.487f, 0.240f, 0.681f, 0.827f),
-    hood = Offset(0.055f, 0.553f) to Offset(0.221f, 0.463f), tailgate = Offset(0.932f, 0.207f) to Offset(0.965f, 0.500f),
-    topLines = R.drawable.car_van_top_lines, topFill = R.drawable.car_van_top_fill, topRatio = 1500f / 720f,
-    topDoors = floatArrayOf(0.248f, 0.487f, 0.681f), topSides = floatArrayOf(0.142f, 0.858f),
-    topHood = floatArrayOf(0.053f, 0.228f, 0.216f, 0.772f), topRear = 0.968f, topLampFront = 0.045f, topLampRear = 0.961f,
+    R.drawable.car_van_lines, R.drawable.car_van_fill, 1500f / 616f,
+    headlamp = Offset(0.075f, 0.520f), taillamp = Offset(0.965f, 0.450f),
+    frontDoor = floatArrayOf(0.300f, 0.080f, 0.510f, 0.800f), rearDoor = floatArrayOf(0.510f, 0.060f, 0.740f, 0.800f),
+    hood = Offset(0.030f, 0.500f) to Offset(0.200f, 0.340f), tailgate = Offset(0.935f, 0.050f) to Offset(0.985f, 0.500f),
+    topLines = R.drawable.car_van_top_lines, topFill = R.drawable.car_van_top_fill, topRatio = 1500f / 643f,
+    topDoors = floatArrayOf(0.300f, 0.508f, 0.730f), topSides = floatArrayOf(0.085f, 0.935f),
+    topHood = floatArrayOf(0.030f, 0.140f, 0.200f, 0.860f), topRear = 0.985f, topLampFront = 0.035f, topLampRear = 0.975f,
 )
 
 /** The drawing that stands for a vehicle: its own where there is one, otherwise the generic one for its body style. */
