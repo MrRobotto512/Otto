@@ -79,6 +79,16 @@ Two rules are enforced by the app, not left to the pack:
 - A pack can only **read**. A pack containing any request other than a read (service 21 or 22) is refused whole.
 - A signal is used only when it is marked `confirmed`, meaning it was checked against the real vehicle. A pack applies only to the model years it names.
 
+### Sharing what you find
+
+The aim is that one owner's work serves everyone with the same vehicle.
+
+- **Sending.** In Settings → Bus recorder, mark a found signal as right ("It follows the switch" or "Use on dashboard"), then press **Share**. Otto builds a ready-filled report for this repository's Issues page, to open on the tablet or scan with a phone. You read it and press Submit yourself (a free GitHub account is needed, and the report is public). It holds the year, make and model and where each signal sits. No VIN, location, times or recordings.
+- **Receiving.** On the Vehicle settings page, a vehicle without a pack shows **Look for a pack**. Otto downloads the list in [`packs/`](packs/) and, if there is a pack for exactly that year, make and model, shows what it is and how many owners have checked it. It is used only if you say so, and **Remove pack** takes it off again. The request carries nothing about the tablet or the vehicle.
+- **The library.** [`packs/`](packs/) holds one file per vehicle and `index.json`, which lists them with a fingerprint of each file. A downloaded pack must match its fingerprint and then passes the same rules as any other pack. Maintainers add a report with `python tools/packs.py add "<share code>"`; a report that disagrees with the library is not merged.
+
+Signals that were only overheard on the network (not asked from a module) can be shared and kept in a pack, but Otto does not show them on the dashboard yet.
+
 ## License
 
 MIT; see `LICENSE`.

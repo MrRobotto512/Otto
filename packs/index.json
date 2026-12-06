@@ -1,0 +1,20 @@
+{
+ "index": 1,
+ "packs": [
+  {
+   "id": "nissan-armada-2009",
+   "name": "Nissan Armada, body computer",
+   "match": [
+    {
+     "make": "Nissan",
+     "model": "Armada",
+     "from": 2009,
+     "to": 2009
+    }
+   ],
+   "signals": 17,
+   "confirmedBy": 1,
+   "sha256": "6b62b33c7462ab10c623de9e98e0d0f384768d4f555145cda1bd4e368480ba58"
+  }
+ ]
+}

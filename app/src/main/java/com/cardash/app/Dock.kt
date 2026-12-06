@@ -558,8 +558,14 @@ private fun ColumnScope.BusPage(ctx: Context) {
             Text(when (on) { true -> "ON now"; false -> "off now"; null -> "" }, fontSize = 14.sp, color = if (on == true) Good else Dim, modifier = Modifier.padding(horizontal = 8.dp))
             androidx.compose.material3.TextButton({ Can.capture(s) }, enabled = Can.phase == Can.Phase.READY) { Text("Record again", fontSize = 14.sp) }
             if (found.size > 1) androidx.compose.material3.TextButton({ Can.next(s) }, enabled = !capturing) { Text("Next of ${found.size}", fontSize = 14.sp) }
+            // a signal Otto can already ask the body computer for goes on the dashboard; one that was only overheard is marked right so it can be shared
             if (b.id == Body.REQUEST_ID.toInt(16) && Body.supported(Cars.current)) androidx.compose.material3.TextButton({ Can.toggleUse(s) }) { Text(if (s in Can.used) "Stop using" else "Use on dashboard", fontSize = 14.sp) }
+            else if (s in Can.ACTIONS) androidx.compose.material3.TextButton({ Can.toggleUse(s) }) { Text(if (s in Can.used) "Not right after all" else "It follows the switch", fontSize = 14.sp) }
         }
+        val mine = remember(Can.used, Can.findings, Prefs.car) { PackShare.mine() }
+        var sharing by remember { mutableStateOf(false) }
+        if (mine != null) OutlinedButton({ sharing = true }, enabled = !capturing, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.padding(start = 8.dp)) { Text("Share ${PackLibrary.count(mine)} found", fontSize = 14.sp, maxLines = 1) }
+        if (sharing && mine != null) ShareFoundDialog(mine) { sharing = false }
     }
 }
 

@@ -450,3 +450,118 @@ class PagesTest {
         assertEquals(false, armada.fan); assertEquals(false, armada.ac); assertTrue(armada.signalsKnown); assertTrue(armada.frontDoorsKnown)
     }
 }
+
+/** Passing packs on: what an owner found becomes a small pack, a share code and a report link; the library is checked like any other pack. */
+class PackShareTest {
+    private val armada get() = Packs.byId("nissan-armada-2009")!!
+    private fun why(block: () -> Any?) = try { block(); "accepted" } catch (e: PackException) { e.message!! }
+
+    @Test fun whatAnOwnerFoundBecomesAPack() {
+        // a brand-new vehicle: everything was overheard, nothing can be asked
+        val p = PackRules.fromFindings("2016 Ford F-150", listOf(Heard("Driver door", 0x3B3, 0, 5, 1), Heard("Hood", 0x3B3, 1, 0, 0), Heard("Headlights", 0x1F9, 7, 7, 1)), null)!!
+        assertEquals("ford-f-150-2016", p.id); assertEquals("2016 Ford F-150", p.name)
+        assertTrue(PackRules.matches(p, "2016 Ford F-150")); assertFalse(PackRules.matches(p, "2017 Ford F-150"))
+        assertTrue(p.modules.isEmpty()); assertEquals(listOf(0x1F9, 0x3B3), p.frames.map { it.id })
+        val door = p.frames[1].signals[0]
+        assertEquals("door.driver", door.key); assertEquals(0x20, door.mask); assertFalse(door.onWhenClear); assertTrue(door.confirmed)
+        val hood = p.frames[1].signals[1]
+        assertEquals("", hood.key); assertEquals(0x01, hood.mask); assertTrue(hood.onWhenClear)
+        // it survives being written and read back, and the share code, unchanged
+        for (back in listOf(PackRules.parse(PackRules.write(p)), PackRules.fromCode("some words\n" + PackRules.code(p) + "\nmore"))) {
+            assertEquals(PackRules.write(p), PackRules.write(back))
+        }
+        // nothing to say which vehicle: no pack
+        assertNull(PackRules.fromFindings("Old truck", listOf(Heard("Hood", 0x3B3, 1, 0, 1)), null))
+        assertNull(PackRules.fromFindings("2016 Ford", listOf(Heard("Hood", 0x3B3, 1, 0, 1)), null))
+        assertNull(PackRules.fromFindings("2016 Ford F-150", emptyList(), null))
+        // impossible places are dropped, not guessed at
+        assertNull(PackRules.fromFindings("2016 Ford F-150", listOf(Heard("Hood", 0x3B3, 9, 0, 1), Heard("Tailgate", 0x7E8, 1, 0, 1), Heard("Fog lights", 0x100, 1, 8, 1)), null))
+    }
+
+    @Test fun onAVehicleWithAPackOnlyWhatIsNewIsShared() {
+        val body = armada.module("Body")!!
+        val id = body.request.toInt(16)
+        // the tailgate is already in the pack at byte 4 mask 02; the hood is new
+        val p = PackRules.fromFindings("2009 Nissan Armada", listOf(Heard("Tailgate", id, 4, 1, 1), Heard("Hood", id, 6, 3, 1)), armada)!!
+        assertEquals(1, PackLibrary.count(p))
+        assertEquals("Body", p.modules[0].name); assertEquals(body.request, p.modules[0].request); assertEquals(body.pages[0].read, p.modules[0].pages[0].read)
+        assertEquals("Hood", p.modules[0].pages[0].signals[0].label); assertEquals(0x08, p.modules[0].pages[0].signals[0].mask)
+        assertNull(PackRules.fromFindings("2009 Nissan Armada", listOf(Heard("Tailgate", id, 4, 1, 1)), armada))
+        // beyond the end of the answer the pack reads: left out
+        assertNull(PackRules.fromFindings("2009 Nissan Armada", listOf(Heard("Hood", id, 60, 3, 1)), armada))
+        // whole packs go through the code too
+        assertEquals(PackRules.write(armada), PackRules.write(PackRules.fromCode(PackRules.code(armada))))
+    }
+
+    @Test fun aShareCodeIsHeldToEveryRule() {
+        fun codeOf(json: String): String {
+            val d = java.util.zip.Deflater(); d.setInput(json.toByteArray()); d.finish()
+            val buf = ByteArray(100_000); val n = d.deflate(buf)
+            return PackRules.CODE + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(buf.copyOf(n))
+        }
+        val head = """{"pack":1,"id":"x-y-2016","name":"x","match":[{"make":"Ford","model":"F-150","from":2016,"to":2016}]"""
+        assertEquals("no share code in it", why { PackRules.fromCode("hello") })
+        assertEquals("share code is damaged", why { PackRules.fromCode(PackRules.CODE + "AAAA") })
+        assertEquals("share code is cut short", why { PackRules.fromCode(PackRules.code(armada).dropLast(40)) })
+        assertEquals("Body: \"2E0101\" is not a read request", why { PackRules.fromCode(codeOf("""$head,"modules":[{"name":"Body","request":"745","reply":"765","pages":[{"read":"2E0101","signals":[]}]}]}""")) })
+        assertEquals("a message it listens for is in the range kept for modules", why { PackRules.fromCode(codeOf("""$head,"frames":[{"id":"7DF","signals":[{"label":"Hood","byte":1,"mask":"01"}]}]}""")) })
+        assertEquals("message 3B3: Hood is not at a possible place", why { PackRules.fromCode(codeOf("""$head,"frames":[{"id":"3B3","signals":[{"label":"Hood","byte":8,"mask":"01"}]}]}""")) })
+        assertEquals("a message is listed twice", why { PackRules.fromCode(codeOf("""$head,"frames":[{"id":"3B3","signals":[{"label":"Hood","byte":1,"mask":"01"}]},{"id":"3b3","signals":[{"label":"Hood","byte":1,"mask":"01"}]}]}""")) })
+        assertEquals("nothing in it", why { PackRules.fromCode(codeOf("$head}")) })
+        // something huge squeezed small is stopped while it is being unpacked
+        assertEquals("too large to be a pack", why { PackRules.fromCode(codeOf(" ".repeat(3_000_000))) })
+    }
+
+    @Test fun theReportLinkCarriesOnlyThePack() {
+        val p = PackRules.fromFindings("2016 Ford F-150", listOf(Heard("Driver door", 0x3B3, 0, 5, 1), Heard("Hood", 0x3B3, 1, 0, 0)), null)!!
+        val url = PackLibrary.issueUrl(p)
+        assertTrue(url.startsWith("https://github.com/MrRobotto512/Otto/issues/new?title=Vehicle+pack%3A+2016+Ford+F-150&body="))
+        val body = java.net.URLDecoder.decode(url.substringAfter("&body="), "UTF-8")
+        assertEquals(PackRules.write(p), PackRules.write(PackRules.fromCode(body)))
+        // the whole of the Armada's 17 signals still fits a link and a code to scan
+        assertTrue(PackLibrary.issueUrl(armada).length < 2500)
+        // left in the build folder so the maintainer's tool can be tried against codes the app really makes
+        java.io.File("build").mkdirs()
+        java.io.File("build/share-codes.txt").writeText(PackRules.code(p) + 10.toChar() + PackRules.code(PackRules.fromFindings("2009 Nissan Armada", listOf(Heard("Hood", 0x745, 6, 3, 1), Heard("Reverse gear", 0x1F9, 2, 4, 1)), armada)!!) + 10.toChar() + PackRules.code(PackRules.fromFindings("2009 Nissan Armada", listOf(Heard("Hood", 0x745, 7, 3, 1)), armada)!!))
+    }
+
+    @Test fun theLibraryInTheRepositoryPassesEveryRule() {
+        val dir = generateSequence(java.io.File("").absoluteFile) { it.parentFile }.map { java.io.File(it, "packs") }.first { java.io.File(it, "index.json").isFile }
+        val list = PackLibrary.entries(java.io.File(dir, "index.json").readText())
+        val files = dir.listFiles { f -> f.name.endsWith(".json") && f.name != "index.json" }!!
+        assertEquals(files.map { it.name.removeSuffix(".json") }.sorted(), list.map { it.id }.sorted())
+        for (e in list) {
+            val text = java.io.File(dir, e.id + ".json").readText()
+            val name = e.match[0].let { "${it.from} ${it.make} ${it.model}" }
+            val p = PackLibrary.check(text, e, name)
+            // a different computer's line endings do not change the fingerprint
+            assertEquals(e.sha256, PackLibrary.fingerprint(text.replace("\n", "\r\n") + "\r\n"))
+            assertTrue(e.id, PackLibrary.count(p) > 0)
+        }
+        // the pack that comes with the app and its copy in the library say the same thing
+        assertEquals(PackRules.write(armada), PackRules.write(PackRules.parse(java.io.File(dir, "nissan-armada-2009.json").readText())))
+    }
+
+    @Test fun aLibraryPackIsOnlyUsedWhenItIsTheOneListedAndForThisVehicle() {
+        val p = PackRules.fromFindings("2016 Ford F-150", listOf(Heard("Hood", 0x3B3, 1, 0, 1)), null)!!
+        val text = PackRules.write(p)
+        val index = """{"index":1,"packs":[
+            {"id":"ford-f-150-2016","name":"2016 Ford F-150","match":[{"make":"Ford","model":"F-150","from":2016,"to":2016}],"confirmedBy":3,"sha256":"${PackLibrary.fingerprint(text)}"},
+            {"id":"Bad Id","match":[{"make":"A","model":"B","from":2016,"to":2016}],"sha256":"${PackLibrary.fingerprint(text)}"},
+            {"id":"no-proof","match":[{"make":"A","model":"B","from":2016,"to":2016}],"sha256":"abc"},
+            {"id":"nobody","match":[],"sha256":"${PackLibrary.fingerprint(text)}"}]}"""
+        val list = PackLibrary.entries(index)
+        assertEquals(listOf("ford-f-150-2016"), list.map { it.id }); assertEquals(3, list[0].confirmedBy)
+        assertEquals("https://raw.githubusercontent.com/MrRobotto512/Otto/main/packs/ford-f-150-2016.json", list[0].url)
+        val e = PackLibrary.find(list, "2016 ford f-150", emptySet())!!
+        assertNull(PackLibrary.find(list, "2017 Ford F-150", emptySet())); assertNull(PackLibrary.find(list, "2016 Ford F-150", setOf("ford-f-150-2016"))); assertNull(PackLibrary.find(list, "Old truck", emptySet()))
+        assertEquals("ford-f-150-2016", PackLibrary.check(text, e, "2016 Ford F-150").id)
+        assertEquals("is not the file the library lists", why { PackLibrary.check(text.replace("\"01\"", "\"02\""), e, "2016 Ford F-150") })
+        assertEquals("is for a different vehicle", why { PackLibrary.check(text, e, "2016 Ford Ranger") })
+        // listed under one name, holding another
+        val other = PackLibrary.Entry("ford-ranger-2016", "x", e.sha256, 1, e.match)
+        assertEquals("is not the pack the library lists", why { PackLibrary.check(text, other, "2016 Ford F-150") })
+        assertEquals("the library's list could not be read", why { PackLibrary.entries("<html>") })
+        assertEquals("the library is for a different version of Otto", why { PackLibrary.entries("""{"index":2}""") })
+    }
+}

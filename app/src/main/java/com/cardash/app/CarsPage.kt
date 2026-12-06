@@ -52,6 +52,14 @@ fun VehiclePicker() {
             when { bad != null -> "Pack refused: $bad"; pack != null -> "Vehicle pack in use: ${pack.name}"; else -> "No vehicle pack for the ${Cars.current.name}: standard OBD readings only." },
             fontSize = 15.sp, color = if (bad != null) Warn else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
+        // a vehicle with no pack can look in the shared library; a pack that was added to this tablet can be taken off again
+        var finding by remember { mutableStateOf(false) }
+        var removing by remember { mutableStateOf<Pack?>(null) }
+        val addedPack = pack?.takeIf { p -> Packs.added.any { it.id == p.id } }
+        if (pack == null && PackShare.exact(Cars.current.packName)) OutlinedButton({ finding = true }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Look for a pack", fontSize = 15.sp, maxLines = 1) }
+        if (addedPack != null) OutlinedButton({ removing = addedPack }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Remove pack", fontSize = 15.sp, maxLines = 1) }
+        if (finding) FindPackDialog { finding = false }
+        removing?.let { RemovePackDialog(it) { removing = null } }
         if (pages > 1) PagerBar(page, pages, modifier = Modifier.padding(bottom = 6.dp)) { page = it }
         Row(
             Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (room) Accent.copy(alpha = 0.6f) else Color(0xFF2A313B), RoundedCornerShape(14.dp))

@@ -2,7 +2,12 @@ package com.cardash.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.Base64
+import java.util.zip.Deflater
+import java.util.zip.Inflater
 
 /*
  * Vehicle packs: everything Otto knows about one vehicle family beyond standard OBD, kept as a data file and not
@@ -17,6 +22,9 @@ import org.json.JSONObject
  */
 
 class PackException(message: String) : Exception(message)
+
+/** One on/off signal the recorder found and the owner checked: where it is, and the value it has when the thing is on or open. [bit] 0 is the lowest. */
+class Heard(val label: String, val id: Int, val byte: Int, val bit: Int, val active: Int)
 
 /** One signal in a page: a single bit ([mask], on when set unless [onWhenClear]) or one byte times [scale]. */
 class PackSignal(val key: String, val label: String, val byte: Int, val mask: Int, val onWhenClear: Boolean, val scale: Float?, val unit: String, val confirmed: Boolean) {
@@ -33,7 +41,10 @@ class PackModule(val name: String, val request: String, val reply: String, val s
 
 class PackMatch(val make: String, val model: String, val from: Int, val to: Int)
 
-class Pack(val id: String, val name: String, val match: List<PackMatch>, val modules: List<PackModule>) {
+/** Signals in a message the vehicle sends by itself on its network: nothing is asked, it is only overheard. [id] is the message's 11-bit number. */
+class PackFrame(val id: Int, val signals: List<PackSignal>)
+
+class Pack(val id: String, val name: String, val match: List<PackMatch>, val modules: List<PackModule>, val frames: List<PackFrame> = emptyList()) {
     fun module(name: String) = modules.firstOrNull { it.name == name }
 }
 
@@ -44,6 +55,7 @@ object PackRules {
     private val ADDRESS = Regex("7[0-9A-F]{2}")
     /** The one way of opening a module that has been used on a real vehicle. It changes nothing in the vehicle. */
     private val SESSIONS = setOf("10C0")
+    private val FRAME = Regex("[0-7][0-9A-F]{2}")
 
     /**
      * True for a request that only reads: service 21 (read a numbered page) with a one-byte number, or service 22
@@ -75,14 +87,7 @@ object PackRules {
                 if (!readOnly(read)) throw PackException("$mName: \"$read\" is not a read request")
                 val min = p.optInt("minBytes", 0)
                 if (min !in 0..4095) throw PackException("$mName: impossible answer length")
-                val signals = arr(p, "signals").map { s ->
-                    val label = clean(s.optString("label"), 40).ifEmpty { throw PackException("$mName: a signal has no label") }
-                    val byte = s.optInt("byte", -1)
-                    if (byte !in 2..4094) throw PackException("$mName: $label is not at a possible place")
-                    val scale = if (s.has("scale")) s.optDouble("scale").takeIf { !it.isNaN() && it != 0.0 }?.toFloat() ?: throw PackException("$mName: $label has no usable scale") else null
-                    val mask = if (scale == null) s.optString("mask").toIntOrNull(16)?.takeIf { it in 1..255 && it and (it - 1) == 0 } ?: throw PackException("$mName: $label is not one bit") else 0xFF
-                    PackSignal(clean(s.optString("key"), 30), label, byte, mask, s.optBoolean("onWhenClear"), scale, clean(s.optString("unit"), 8), s.optBoolean("confirmed"))
-                }
+                val signals = arr(p, "signals").map { signal(it, mName, 2..4094) }
                 // a confirmed signal past the end of the shortest whole answer would be read from bytes that are not there
                 if (min > 0) signals.firstOrNull { it.confirmed && it.byte >= min }?.let { throw PackException("$mName: ${it.label} lies beyond the answer") }
                 PackPage(read, min, signals)
@@ -91,7 +96,112 @@ object PackRules {
             PackModule(mName, req, rep, session, pages)
         }
         if (modules.map { it.name }.toSet().size != modules.size) throw PackException("two modules share a name")
-        return Pack(id, name, match, modules)
+        val frames = arr(o, "frames").map { f ->
+            val fid = f.optString("id").uppercase().takeIf { FRAME.matches(it) }?.toInt(16) ?: throw PackException("a message it listens for has no usable number")
+            // the diagnostic range is where modules are asked and answer; an overheard message is never there
+            if (fid >= 0x700) throw PackException("a message it listens for is in the range kept for modules")
+            val signals = arr(f, "signals").map { signal(it, "message " + f.optString("id").uppercase(), 0..7) }
+            if (signals.isEmpty()) throw PackException("a message it listens for has nothing in it")
+            PackFrame(fid, signals)
+        }
+        if (frames.map { it.id }.toSet().size != frames.size) throw PackException("a message is listed twice")
+        if (modules.isEmpty() && frames.isEmpty()) throw PackException("nothing in it")
+        return Pack(id, name, match, modules, frames)
+    }
+
+    private fun signal(s: JSONObject, where: String, bytes: IntRange): PackSignal {
+        val label = clean(s.optString("label"), 40).ifEmpty { throw PackException("$where: a signal has no label") }
+        val byte = s.optInt("byte", -1)
+        if (byte !in bytes) throw PackException("$where: $label is not at a possible place")
+        val scale = if (s.has("scale")) s.optDouble("scale").takeIf { !it.isNaN() && it != 0.0 }?.toFloat() ?: throw PackException("$where: $label has no usable scale") else null
+        val mask = if (scale == null) s.optString("mask").toIntOrNull(16)?.takeIf { it in 1..255 && it and (it - 1) == 0 } ?: throw PackException("$where: $label is not one bit") else 0xFF
+        return PackSignal(clean(s.optString("key"), 30), label, byte, mask, s.optBoolean("onWhenClear"), scale, clean(s.optString("unit"), 8), s.optBoolean("confirmed"))
+    }
+
+    /** A pack as text, the same form [parse] reads. Carries only what a pack holds: no VIN, place, time or recording. */
+    fun write(pack: Pack): String {
+        fun sig(s: PackSignal) = JSONObject().apply {
+            if (s.key.isNotEmpty()) put("key", s.key)
+            put("label", s.label); put("byte", s.byte)
+            if (s.scale == null) put("mask", String.format("%02X", s.mask)) else { put("scale", s.scale.toDouble()); if (s.unit.isNotEmpty()) put("unit", s.unit) }
+            if (s.onWhenClear) put("onWhenClear", true)
+            if (s.confirmed) put("confirmed", true)
+        }
+        val o = JSONObject()
+        o.put("pack", VERSION); o.put("id", pack.id); o.put("name", pack.name)
+        o.put("match", JSONArray(pack.match.map { JSONObject().put("make", it.make).put("model", it.model).put("from", it.from).put("to", it.to) }))
+        if (pack.modules.isNotEmpty()) o.put("modules", JSONArray(pack.modules.map { m ->
+            JSONObject().apply {
+                put("name", m.name); put("request", m.request); put("reply", m.reply); m.session?.let { put("session", it) }
+                put("pages", JSONArray(m.pages.map { p -> JSONObject().put("read", p.read).put("minBytes", p.minBytes).put("signals", JSONArray(p.signals.map(::sig))) }))
+            }
+        }))
+        if (pack.frames.isNotEmpty()) o.put("frames", JSONArray(pack.frames.map { f -> JSONObject().put("id", String.format("%03X", f.id)).put("signals", JSONArray(f.signals.map(::sig))) }))
+        return o.toString()
+    }
+
+    /** The names the dashboard knows a few signals by; anything else is shown under its label. */
+    private val KEYS = mapOf("Driver door" to "door.driver", "Passenger door" to "door.passenger", "Headlights" to "lamp.head", "High beams" to "lamp.high", "Left signal" to "turn.left", "Right signal" to "turn.right")
+
+    /**
+     * What one owner found with the recorder and checked, as a small pack ready to pass on. [vehicleName] is the way a
+     * VIN decodes ("2016 Ford F-150"); null when it does not give a year, make and model, because a pack that does not
+     * say exactly which vehicle it is for would be used on the wrong one. A signal inside a page [known] already
+     * reads goes with that module; anything else is a message that was overheard. Signals [known] already has in the
+     * same place are left out: there is nothing new in them.
+     */
+    fun fromFindings(vehicleName: String, heard: List<Heard>, known: Pack?): Pack? {
+        val words = clean(vehicleName, 80).split(' ').filter { it.isNotEmpty() }
+        val year = words.firstOrNull()?.toIntOrNull()?.takeIf { it in 1996..2100 } ?: return null
+        if (words.size < 3) return null
+        val make = words[1]; val model = words.drop(2).joinToString(" ")
+        val id = (listOf(make, model).joinToString("-") + "-" + year).lowercase().map { if (it in 'a'..'z' || it in '0'..'9') it else '-' }.joinToString("").replace(Regex("-+"), "-").trim('-').take(60)
+        if (id.length < 3) return null
+        fun sig(h: Heard) = PackSignal(KEYS[h.label] ?: "", clean(h.label, 40), h.byte, 1 shl h.bit, h.active == 0, null, "", true)
+        val modules = ArrayList<PackModule>(); val frames = ArrayList<PackFrame>()
+        for ((src, list) in heard.filter { it.bit in 0..7 && it.label.isNotBlank() }.distinctBy { it.label }.groupBy { it.id }.toSortedMap()) {
+            val m = known?.modules?.firstOrNull { it.request.toInt(16) == src }
+            val page = m?.pages?.firstOrNull()
+            if (m != null && page != null) {
+                val fresh = list.filter { h -> h.byte in 2..4094 && (page.minBytes == 0 || h.byte < page.minBytes) && page.signals.none { it.isBit && it.byte == h.byte && it.mask == 1 shl h.bit } }
+                if (fresh.isNotEmpty()) modules += PackModule(m.name, m.request, m.reply, m.session, listOf(PackPage(page.read, page.minBytes, fresh.map(::sig))))
+            } else if (src in 0 until 0x700) {
+                val fresh = list.filter { it.byte in 0..7 }
+                if (fresh.isNotEmpty()) frames += PackFrame(src, fresh.map(::sig))
+            }
+        }
+        if (modules.isEmpty() && frames.isEmpty()) return null
+        return Pack(id, "$year $make $model", listOf(PackMatch(make, model, year, year)), modules, frames)
+    }
+
+    const val CODE = "OTTO-PACK:"
+
+    /** A pack squeezed into one line of letters and digits, short enough for a link or a code to scan. */
+    fun code(pack: Pack): String {
+        val raw = write(pack).toByteArray(Charsets.UTF_8)
+        val d = Deflater(Deflater.BEST_COMPRESSION); d.setInput(raw); d.finish()
+        val out = ByteArrayOutputStream(); val buf = ByteArray(1024)
+        while (!d.finished()) out.write(buf, 0, d.deflate(buf))
+        d.end()
+        return CODE + Base64.getUrlEncoder().withoutPadding().encodeToString(out.toByteArray())
+    }
+
+    /** The pack in a share code, checked by every rule a pack file is. Anything that is not one is refused with the reason. */
+    fun fromCode(text: String): Pack {
+        val at = text.indexOf(CODE); if (at < 0) throw PackException("no share code in it")
+        val body = text.substring(at + CODE.length).takeWhile { it.isLetterOrDigit() || it == '-' || it == '_' }
+        val out = ByteArrayOutputStream()
+        try {
+            val inf = Inflater(); inf.setInput(Base64.getUrlDecoder().decode(body)); val buf = ByteArray(1024)
+            while (!inf.finished()) {
+                val n = inf.inflate(buf)
+                if (n == 0 && (inf.needsInput() || inf.needsDictionary())) throw PackException("share code is cut short")
+                out.write(buf, 0, n)
+                if (out.size() > Packs.MAX_BYTES) throw PackException("too large to be a pack")
+            }
+            inf.end()
+        } catch (e: PackException) { throw e } catch (e: Exception) { throw PackException("share code is damaged") }
+        return parse(String(out.toByteArray(), Charsets.UTF_8))
     }
 
     private fun clean(s: String, max: Int) = s.filter { it >= ' ' }.trim().take(max)
@@ -166,4 +276,72 @@ object Packs {
 
     /** The pack for a vehicle, from the name its VIN gave or its profile carries. Null when Otto has none: only standard OBD is used. */
     fun forCar(car: Car): Pack? = (builtIn + added).firstOrNull { PackRules.matches(it, car.packName) }
+}
+
+/**
+ * The shared library: packs other owners have sent in, kept as plain files in Otto's public repository. Looking is
+ * one download of a list; nothing about this tablet or vehicle is sent. A pack from the library is checked exactly
+ * like one put on the tablet by hand, and is never used without the owner saying so.
+ */
+object PackLibrary {
+    const val BASE = "https://raw.githubusercontent.com/MrRobotto512/Otto/main/packs/"
+    const val ISSUES = "https://github.com/MrRobotto512/Otto/issues/new"
+    /** From this many owners on, a pack is described as checked by several; below it the owner is told it is one person's work. */
+    const val SEVERAL = 2
+
+    class Entry(val id: String, val name: String, val sha256: String, val confirmedBy: Int, val match: List<PackMatch>) {
+        val url get() = "$BASE$id.json"
+    }
+
+    /** The library's list. A line that is not spelled out properly is left out; a list that is not a list is refused. */
+    fun entries(text: String): List<Entry> {
+        val o = try { JSONObject(text) } catch (e: Exception) { throw PackException("the library's list could not be read") }
+        if (o.optInt("index") != 1) throw PackException("the library is for a different version of Otto")
+        val a = o.optJSONArray("packs") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.mapNotNull { e ->
+            val id = e.optString("id").takeIf { it.length in 3..60 && it.all { c -> c in 'a'..'z' || c in '0'..'9' || c == '-' } } ?: return@mapNotNull null
+            val sha = e.optString("sha256").lowercase().takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } } ?: return@mapNotNull null
+            val m = e.optJSONArray("match") ?: return@mapNotNull null
+            val match = (0 until m.length()).mapNotNull { m.optJSONObject(it) }.mapNotNull { x ->
+                val from = x.optInt("from"); val to = x.optInt("to")
+                if (x.optString("make").isBlank() || x.optString("model").isBlank() || from !in 1996..2100 || to !in from..2100) null else PackMatch(x.optString("make").trim(), x.optString("model").trim(), from, to)
+            }
+            if (match.isEmpty()) null else Entry(id, e.optString("name").filter { it >= ' ' }.trim().take(80), sha, e.optInt("confirmedBy", 1).coerceIn(1, 9999), match)
+        }
+    }
+
+    /** The library's pack for a vehicle named the way a VIN decodes, leaving out any Otto already has ([have]). */
+    fun find(list: List<Entry>, vehicleName: String, have: Set<String>): Entry? =
+        list.firstOrNull { it.id !in have && PackRules.matches(Pack(it.id, it.name, it.match, emptyList()), vehicleName) }
+
+    /** Line endings and the blank end of a file differ between computers; the fingerprint is taken without them. */
+    fun fingerprint(text: String): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.replace("\r", "").trim().toByteArray(Charsets.UTF_8)).joinToString("") { String.format("%02x", it) }
+
+    /**
+     * A downloaded pack, or the reason it is not used: it must be the very file the list describes, pass every rule a
+     * pack must, carry the id it was listed under and be for this vehicle.
+     */
+    fun check(text: String, entry: Entry, vehicleName: String): Pack {
+        if (text.length > Packs.MAX_BYTES) throw PackException("too large to be a pack")
+        if (fingerprint(text) != entry.sha256) throw PackException("is not the file the library lists")
+        val p = PackRules.parse(text)
+        if (p.id != entry.id) throw PackException("is not the pack the library lists")
+        if (!PackRules.matches(p, vehicleName)) throw PackException("is for a different vehicle")
+        return p
+    }
+
+    /** How many signals a pack holds, for telling the owner what they are about to send or use. */
+    fun count(p: Pack) = p.modules.sumOf { m -> m.pages.sumOf { it.signals.size } } + p.frames.sumOf { it.signals.size }
+
+    /**
+     * The address that opens a ready-filled report on Otto's public page, for the owner to read and send themselves.
+     * It holds the vehicle's year, make and model and the signal places, and nothing else.
+     */
+    fun issueUrl(pack: Pack): String {
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+        val body = "Signals found with Otto's recorder on a ${pack.name} and checked against the vehicle (${count(pack)} of them).\n\n" +
+            "This holds the year, make and model and where each signal is. No VIN, location, times or recordings.\n\n```\n${PackRules.code(pack)}\n```\n"
+        return "$ISSUES?title=${enc("Vehicle pack: ${pack.name}")}&body=${enc(body)}"
+    }
 }

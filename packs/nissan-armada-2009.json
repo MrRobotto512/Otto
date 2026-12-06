@@ -1,0 +1,40 @@
+{
+  "pack": 1,
+  "id": "nissan-armada-2009",
+  "name": "Nissan Armada, body computer",
+  "notes": "Matched against scan-tool and bus-recorder logs made on a 2009 Armada 2WD 5.6 L, December 2026. Byte numbers count from the reply's service byte (0x61 = byte 0).",
+  "match": [
+    { "make": "Nissan", "model": "Armada", "from": 2009, "to": 2009 }
+  ],
+  "modules": [
+    {
+      "name": "Body", "request": "745", "reply": "765", "session": "10C0",
+      "pages": [
+        {
+          "read": "2132", "minBytes": 45,
+          "signals": [
+            { "key": "turn.left",      "label": "Left signal",     "byte": 2,  "mask": "10", "confirmed": true },
+            { "key": "turn.right",     "label": "Right signal",    "byte": 2,  "mask": "20", "confirmed": true },
+            { "label": "Brake pedal",                               "byte": 2,  "mask": "08", "confirmed": true },
+            { "key": "door.driver",    "label": "Driver door",     "byte": 4,  "mask": "20", "confirmed": true },
+            { "key": "door.passenger", "label": "Passenger door",  "byte": 4,  "mask": "10", "confirmed": true },
+            { "label": "Rear right door",                           "byte": 4,  "mask": "08", "confirmed": true },
+            { "label": "Rear left door",                            "byte": 4,  "mask": "04", "confirmed": true },
+            { "label": "Tailgate",                                  "byte": 4,  "mask": "02", "confirmed": true },
+            { "label": "Lock button",                               "byte": 5,  "mask": "40", "confirmed": true },
+            { "label": "Unlock button",                             "byte": 5,  "mask": "20", "confirmed": true },
+            { "key": "light.sensor",   "label": "Light sensor",    "byte": 35, "scale": 0.0196078431, "unit": "V", "confirmed": true },
+            { "key": "lamp.head",      "label": "Headlights",      "byte": 38, "mask": "01", "confirmed": true },
+            { "key": "lamp.high",      "label": "High beams",      "byte": 38, "mask": "02", "confirmed": true },
+            { "label": "Parking lights",                            "byte": 38, "mask": "04", "confirmed": true },
+            { "label": "Fog lights",                                "byte": 39, "mask": "80", "confirmed": true },
+            { "key": "fan",            "label": "Blower fan",      "byte": 44, "mask": "40", "confirmed": true },
+            { "key": "ac",             "label": "A/C request",     "byte": 44, "mask": "20", "confirmed": true }
+          ]
+        }
+      ]
+    },
+    { "name": "IPDM",    "request": "74D", "reply": "76D", "session": "10C0", "pages": [ { "read": "2110", "minBytes": 0, "signals": [] } ] },
+    { "name": "Climate", "request": "744", "reply": "764", "session": "10C0", "pages": [ { "read": "2102", "minBytes": 0, "signals": [] } ] }
+  ]
+}
