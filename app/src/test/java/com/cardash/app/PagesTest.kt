@@ -368,4 +368,58 @@ class PagesTest {
         // the built-in profiles are unchanged and none of them is the stand-in
         assertEquals(listOf("qx56", "armada", "maxima", "qx80"), Cars.presets.map { it.id }); assertFalse(Cars.GENERIC.confirmed)
     }
+
+    /** The Armada's body computer exactly as it was written in code before packs, kept here to prove the pack says the same. */
+    private fun bodyAsItWas(b: IntArray): Map<String, Any> = mapOf(
+        "driver" to (b[4] and 0x20 != 0), "passenger" to (b[4] and 0x10 != 0), "head" to (b[38] and 0x01 != 0), "high" to (b[38] and 0x02 != 0),
+        "left" to (b[2] and 0x10 != 0), "right" to (b[2] and 0x20 != 0), "fan" to (b[44] and 0x40 != 0), "ac" to (b[44] and 0x20 != 0), "lightV" to b[35] * 5f / 255f,
+        "Rear left door" to (b[4] and 0x04 != 0), "Rear right door" to (b[4] and 0x08 != 0), "Tailgate" to (b[4] and 0x02 != 0), "Brake pedal" to (b[2] and 0x08 != 0),
+        "Lock button" to (b[5] and 0x40 != 0), "Unlock button" to (b[5] and 0x20 != 0), "Parking lights" to (b[38] and 0x04 != 0), "Fog lights" to (b[39] and 0x80 != 0),
+    )
+
+    @Test fun `the Armada pack reads the body computer exactly as the code it replaced`() {
+        assertEquals(emptyList<String>(), Packs.refused)
+        val pack = Packs.byId("nissan-armada-2009")!!
+        val rnd = java.util.Random(7)
+        repeat(2000) {
+            val b = IntArray(45 + rnd.nextInt(8)) { rnd.nextInt(256) }
+            val was = bodyAsItWas(b); val d = Body.decode(b, pack)!!
+            assertEquals(was["driver"], d.driverDoorOpen); assertEquals(was["passenger"], d.passengerDoorOpen); assertEquals(was["head"], d.headlightsOn); assertEquals(was["high"], d.highBeamsOn)
+            assertEquals(was["left"], d.leftTurn); assertEquals(was["right"], d.rightTurn); assertEquals(was["fan"], d.fanOn); assertEquals(was["ac"], d.acOn)
+            assertEquals(was["lightV"] as Float, d.lightV, 1e-4f)
+            for (k in listOf("Rear left door", "Rear right door", "Tailgate", "Brake pedal", "Lock button", "Unlock button", "Parking lights", "Fog lights")) assertEquals(k, was[k], d.learned[k])
+            assertEquals(8, d.learned.size)
+        }
+        // an answer cut short is not read at all, and a vehicle with no pack has no body computer to ask
+        assertNull(Body.decode(IntArray(44), pack)); assertNull(Body.decode(IntArray(45), null))
+        val body = pack.module("Body")!!
+        assertEquals("745", body.request); assertEquals("765", body.reply); assertEquals("10C0", body.session); assertEquals("2132", body.pages[0].read); assertEquals("6132", body.pages[0].answer)
+        assertEquals(listOf("Body", "IPDM", "Climate"), pack.modules.map { it.name }); assertEquals(listOf("2132", "2110", "2102"), pack.modules.map { it.pages[0].read })
+        assertEquals(45, Body.payload("0: 61 32 00 00 20 00\r1: " + "00 ".repeat(39), "6132")!!.size)
+        // it is for the vehicle it was proven on and no other
+        assertTrue(PackRules.matches(pack, "2009 Nissan Armada")); assertTrue(PackRules.matches(pack, "2009 NISSAN Armada"))
+        assertFalse(PackRules.matches(pack, "2012 Nissan Armada")); assertFalse(PackRules.matches(pack, "2009 Nissan Armada SE")); assertFalse(PackRules.matches(pack, "2009 Nissan Titan")); assertFalse(PackRules.matches(pack, "Nissan Armada"))
+        assertTrue(Body.supported(Cars.presets.first { it.id == "armada" })); assertFalse(Body.supported(Cars.presets.first { it.id == "qx56" })); assertFalse(Body.supported(Cars.GENERIC))
+    }
+
+    @Test fun `a pack can only read, and one bad line refuses the whole pack`() {
+        for (ok in listOf("2132", "2101", "22F190", "22f190".uppercase())) assertTrue(ok, PackRules.readOnly(ok))
+        // writing, moving things, clearing codes, resets, security access, sessions, and anything misshapen
+        for (bad in listOf("2E1234AA", "3B32", "2F123403", "30320100", "3101FF00", "14FFFF", "04", "1101", "2701", "10C0", "1003", "3E00", "21", "213", "2132FF", "22F1", "22F19000", "21 32", "ZZ32", ""))
+            assertFalse(bad, PackRules.readOnly(bad))
+        fun pack(read: String = "2132", session: String = "10C0", req: String = "745", byte: Int = 4, mask: String = "20", min: Int = 45, version: Int = 1, match: String = "{\"make\":\"Nissan\",\"model\":\"Armada\",\"from\":2009,\"to\":2009}") =
+            "{\"pack\":$version,\"id\":\"test-pack\",\"name\":\"Test\",\"match\":[$match],\"modules\":[{\"name\":\"Body\",\"request\":\"$req\",\"reply\":\"765\",\"session\":\"$session\"," +
+                "\"pages\":[{\"read\":\"$read\",\"minBytes\":$min,\"signals\":[{\"label\":\"Driver door\",\"byte\":$byte,\"mask\":\"$mask\",\"confirmed\":true},{\"label\":\"Guess\",\"byte\":6,\"mask\":\"01\"}]}]}]}"
+        fun why(text: String) = try { PackRules.parse(text); "accepted" } catch (e: PackException) { e.message!! }
+        assertEquals("accepted", why(pack()))
+        assertTrue(why(pack(read = "2E3201")).contains("not a read request")); assertTrue(why(pack(read = "3101FF00")).contains("not a read request")); assertTrue(why(pack(read = "14FFFF")).contains("not a read request"))
+        assertTrue(why(pack(session = "1002")).contains("does not allow")); assertTrue(why(pack(req = "123")).contains("not a module address"))
+        assertTrue(why(pack(mask = "30")).contains("not one bit")); assertTrue(why(pack(mask = "00")).contains("not one bit")); assertTrue(why(pack(byte = 0)).contains("not at a possible place"))
+        assertTrue(why(pack(byte = 60)).contains("beyond the answer")); assertTrue(why(pack(version = 2)).contains("different version")); assertTrue(why(pack(match = "")).contains("which vehicle"))
+        assertEquals("not a pack file", why("hello"))
+        // a signal nobody has confirmed on the vehicle is in the file but is never read
+        val p = PackRules.parse(pack()).modules[0].pages[0]
+        assertEquals(mapOf("Driver door" to true), PackRules.bits(p, IntArray(45).also { it[4] = 0x20; it[6] = 0x01 }))
+        assertNull(PackRules.bits(p, IntArray(10)))
+    }
 }

@@ -66,6 +66,17 @@ file against the size and SHA-256 GitHub lists, and hands it to Android to insta
 sends nothing about the tablet. A copy you built yourself is signed with your own key, so a release cannot
 install over it; Otto says so rather than failing silently.
 
+## Vehicles and vehicle packs
+
+Otto works with any car that has a standard OBD-II port (1996 on): gauges, trouble codes, the health checks, trips and the service log need nothing else. Add your vehicle under Settings, Vehicle; when the adapter reports a VIN Otto has no profile for, the vehicle is added under the name the VIN gives and marked as needing its tank size, usual economy and engine size.
+
+Readings beyond standard OBD (doors, lamps, and more to come) are different on every vehicle. Otto keeps them out of the code, in a **vehicle pack**: a small JSON file in `app/src/main/resources/packs/` that names the modules to ask, the page of live data to read, and which bit or byte is which signal. `nissan-armada-2009.json` is the first.
+
+Two rules are enforced by the app, not left to the pack:
+
+- A pack can only **read**. A pack containing any request other than a read (service 21 or 22) is refused whole.
+- A signal is used only when it is marked `confirmed`, meaning it was checked against the real vehicle. A pack applies only to the model years it names.
+
 ## License
 
 MIT; see `LICENSE`.

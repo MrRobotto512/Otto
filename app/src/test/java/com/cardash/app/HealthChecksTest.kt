@@ -111,16 +111,16 @@ class HealthChecksTest {
     }
 
     @Test fun `the body computer's door byte is read one switch per bit`() {
-        fun open(door: Int) = Body.decode(IntArray(45).also { it[4] = door })!!.open
+        fun open(door: Int) = Body.decode(IntArray(45).also { it[4] = door }, Packs.byId("nissan-armada-2009"))!!.open
         assertEquals(listOf("Driver door"), open(0x20))
         assertEquals(listOf("Passenger door"), open(0x10))
         assertEquals(listOf("Rear right door"), open(0x08))
         assertEquals(listOf("Rear left door"), open(0x04))
         assertEquals(listOf("Tailgate"), open(0x02))
         assertEquals(emptyList<String>(), open(0x00))
-        val b = Body.decode(IntArray(45).also { it[2] = 0x08; it[5] = 0x40 })!!
-        assertEquals(listOf("Parking lights"), Body.decode(IntArray(45).also { it[38] = 0x04 })!!.lit)
-        assertEquals(listOf("Headlights", "Fog lights"), Body.decode(IntArray(45).also { it[38] = 0x01; it[39] = 0x80 })!!.lit)
+        val b = Body.decode(IntArray(45).also { it[2] = 0x08; it[5] = 0x40 }, Packs.byId("nissan-armada-2009"))!!
+        assertEquals(listOf("Parking lights"), Body.decode(IntArray(45).also { it[38] = 0x04 }, Packs.byId("nissan-armada-2009"))!!.lit)
+        assertEquals(listOf("Headlights", "Fog lights"), Body.decode(IntArray(45).also { it[38] = 0x01; it[39] = 0x80 }, Packs.byId("nissan-armada-2009"))!!.lit)
         assertEquals(true, b.learned["Brake pedal"]); assertEquals(true, b.learned["Lock button"]); assertEquals(false, b.learned["Unlock button"])
     }
 

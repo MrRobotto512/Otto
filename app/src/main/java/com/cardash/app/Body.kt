@@ -25,55 +25,54 @@ data class BodyData(
 }
 
 /**
- * Body control module of the 2009 Armada, read through the OBD port. The module is asked for its
- * live-data block (request 21 32 to id 745, reply on 765); nothing is ever written to it.
- * Bit positions were matched against a scan-tool recording made on the truck.
+ * The body computer, read through the OBD port where the vehicle's pack (Pack.kt) says how: which module, which
+ * page of live data, and which bit is which door or lamp. The module is only ever asked to read.
  */
 object Body {
-    /** null = not read (other vehicle, adapter off, or the module did not answer). */
+    /** null = not read (no pack for this vehicle, adapter off, or the module did not answer). */
     var data by mutableStateOf<BodyData?>(null)
 
-    const val REQUEST_ID = "745"
-    const val REPLY_ID = "765"
-    const val SESSION = "10C0"
-    const val LIVE = "2132"
+    private fun module(car: Car = Cars.current) = Packs.forCar(car)?.module("Body")
+    val REQUEST_ID: String get() = module()?.request ?: "000"
+    val REPLY_ID: String get() = module()?.reply ?: "000"
+    val SESSION: String get() = module()?.session ?: ""
+    val LIVE: String get() = module()?.pages?.firstOrNull()?.read ?: ""
 
-    fun supported(car: Car) = car.id == "armada"
+    fun supported(car: Car) = module(car)?.pages?.isNotEmpty() == true
 
-    /** Pulls the reply bytes, starting at the 0x61 service byte, out of an ELM327 answer (single or multi-line). */
-    fun payload(resp: String): IntArray? {
+    /** Pulls the reply bytes, starting at the service byte of a good answer, out of an ELM327 answer (single or multi-line). */
+    fun payload(resp: String, answer: String = module()?.pages?.firstOrNull()?.answer ?: ""): IntArray? {
+        if (answer.isEmpty()) return null
         val lines = resp.split('\r', '\n').map { it.replace(" ", "") }.filter { it.isNotEmpty() }
         val multi = lines.filter { it.length > 2 && it[1] == ':' }
         val hex = if (multi.isNotEmpty()) multi.joinToString("") { it.substring(2) } else lines.joinToString("")
-        val at = hex.indexOf("6132")
+        val at = hex.indexOf(answer)
         if (at < 0) return null
         val body = hex.substring(at)
         val n = body.length / 2
         return try { IntArray(n) { body.substring(it * 2, it * 2 + 2).toInt(16) } } catch (e: NumberFormatException) { null }
     }
 
-    fun decode(b: IntArray): BodyData? {
-        if (b.size < 45) return null
+    /** Signals with a place of their own in [BodyData]; every other confirmed signal is reported under its label. */
+    private val KEYS = setOf("door.driver", "door.passenger", "lamp.head", "lamp.high", "turn.left", "turn.right", "fan", "ac", "light.sensor")
+
+    fun decode(b: IntArray, pack: Pack? = Packs.forCar(Cars.current)): BodyData? {
+        val mod = pack?.module("Body") ?: return null
+        val page = mod.pages.firstOrNull() ?: return null
+        val on = PackRules.bits(page, b) ?: return null
+        val num = PackRules.numbers(page, b) ?: return null
         return BodyData(
-            driverDoorOpen = b[4] and 0x20 != 0,
-            // from bus-recorder logs made on the truck, 2026-12-03
-            passengerDoorOpen = b[4] and 0x10 != 0,
-            headlightsOn = b[38] and 0x01 != 0,
-            highBeamsOn = b[38] and 0x02 != 0,
-            leftTurn = b[2] and 0x10 != 0,
-            rightTurn = b[2] and 0x20 != 0,
-            fanOn = b[44] and 0x40 != 0,
-            acOn = b[44] and 0x20 != 0,
-            lightV = b[35] * 5f / 255f,
-            // from bus-recorder logs made on the truck, 2026-12-04: each worked several times inside its own marked window.
-            // The door switches sit side by side in one byte: 0x20 driver, 0x10 passenger, 0x08 rear right, 0x04 rear left, 0x02 tailgate.
-            learned = Can.learned(REQUEST_ID.toInt(16), b) + mapOf(
-                "Rear left door" to (b[4] and 0x04 != 0), "Rear right door" to (b[4] and 0x08 != 0), "Tailgate" to (b[4] and 0x02 != 0),
-                "Brake pedal" to (b[2] and 0x08 != 0), "Lock button" to (b[5] and 0x40 != 0), "Unlock button" to (b[5] and 0x20 != 0),
-                // recorded again on 2026-12-04 with the switch held at each position: the parking-light bit is set with the
-                // switch at parking lights and clear again once the headlights are on; the fog bit sits beside the lamp outputs
-                "Parking lights" to (b[38] and 0x04 != 0), "Fog lights" to (b[39] and 0x80 != 0),
-            ),
+            driverDoorOpen = on["door.driver"] == true,
+            passengerDoorOpen = on["door.passenger"] == true,
+            headlightsOn = on["lamp.head"] == true,
+            highBeamsOn = on["lamp.high"] == true,
+            leftTurn = on["turn.left"] == true,
+            rightTurn = on["turn.right"] == true,
+            fanOn = on["fan"] == true,
+            acOn = on["ac"] == true,
+            lightV = num["light.sensor"] ?: 0f,
+            // signals the owner found with the bus recorder, then the pack's own, which win where both name the same thing
+            learned = Can.learned(mod.request.toInt(16), b) + on.filterKeys { it !in KEYS },
         )
     }
 }

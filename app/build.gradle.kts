@@ -62,4 +62,6 @@ dependencies {
     // draws the pairing code for the phone to scan
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
+    // the real JSON reader, so vehicle packs are parsed in tests exactly as on the tablet
+    testImplementation("org.json:json:20240303")
 }

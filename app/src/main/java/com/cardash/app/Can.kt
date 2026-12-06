@@ -64,10 +64,8 @@ object Can {
     /** The owner's choice to only listen even where the modules could be asked. */
     var listenOnly by mutableStateOf(false)
 
-    fun sources(car: Car): List<Source> = when (car.id) {
-        "armada" -> listOf(Source("Body", Body.REQUEST_ID, Body.REPLY_ID, Body.LIVE), Source("IPDM", "74D", "76D", "2110"), Source("Climate", "744", "764", "2102"))
-        else -> emptyList()
-    }
+    /** The modules this vehicle's pack says can be asked for a page of live data. None without a pack. */
+    fun sources(car: Car): List<Source> = Packs.forCar(car)?.modules?.mapNotNull { m -> m.pages.firstOrNull()?.let { Source(m.name, m.request, m.reply, it.read) } } ?: emptyList()
     /** True when recording means asking modules rather than listening. */
     val asking get() = !listenOnly && sources(Cars.current).isNotEmpty()
     private fun sourceName(id: Int) = Cars.list.flatMap { sources(it) }.firstOrNull { it.id == id }?.name
