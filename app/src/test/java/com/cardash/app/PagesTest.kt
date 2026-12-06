@@ -753,6 +753,16 @@ class CodeWordsTest {
         assertEquals("—", PerfRules.time(null)); assertEquals("9.4 s ±0.5", PerfRules.time(SprintResult(9.42f, 0.5f)))
     }
 
+    @Test fun `graph keeps each step's highest torque and joins only neighbours`() {
+        var c = emptyMap<Int, Pair<Float, Float>>()
+        c = PerfRules.curve(c, 50f, 400f); assertTrue(c.isEmpty())           // under 500 rpm
+        c = PerfRules.curve(c, 300f, 2100f); c = PerfRules.curve(c, 280f, 2200f); c = PerfRules.curve(c, 320f, 2240f)
+        assertEquals(mapOf(8 to (2240f to 320f)), c)                           // one step, the highest reading with its own rpm
+        c = PerfRules.curve(c, 350f, 2300f); c = PerfRules.curve(c, 400f, 4000f)
+        assertEquals(listOf(listOf(2240f to 320f, 2300f to 350f), listOf(4000f to 400f)), PerfRules.runs(c))
+        assertEquals(100f, PerfRules.top(0f), 0f); assertEquals(400f, PerfRules.top(301f), 0f); assertEquals(400f, PerfRules.top(400f), 0f)
+    }
+
     @Test fun `timed runs give the middle of what the readings allow`() {
         // 10 km/h gained each second, read twice a second, moving off at t = 2.2 s: 60 mph (96.56) comes 9.656 s later
         fun run(s: Sprint, lift: Double? = null, gap: Double? = null): SprintResult? {

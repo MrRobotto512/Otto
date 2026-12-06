@@ -1,6 +1,14 @@
 package com.cardash.app
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,6 +83,30 @@ object PerfRules {
         return page.signals.firstOrNull(::isTorque)?.number(b)?.takeIf { it in 0f..800f }
     }
 
+    /** Width of one step of the graph, rpm. */
+    const val STEP = 250
+
+    /**
+     * The graph's points after one more reading: for each [STEP] of engine speed, the one reading with the highest
+     * torque, kept with its own engine speed. Readings under 500 rpm are left out.
+     */
+    fun curve(old: Map<Int, Pair<Float, Float>>, nm: Float, rpm: Float): Map<Int, Pair<Float, Float>> {
+        if (rpm < 500f) return old
+        val step = (rpm / STEP).toInt()
+        return if (nm > (old[step]?.second ?: -1f)) old + (step to (rpm to nm)) else old
+    }
+
+    /** The points in order of engine speed, split into runs of neighbouring steps: only those are joined by a line. */
+    fun runs(curve: Map<Int, Pair<Float, Float>>): List<List<Pair<Float, Float>>> {
+        val out = ArrayList<MutableList<Pair<Float, Float>>>()
+        var last = Int.MIN_VALUE
+        for (k in curve.keys.sorted()) { if (k != last + 1) out += ArrayList<Pair<Float, Float>>(); out.last() += curve.getValue(k); last = k }
+        return out
+    }
+
+    /** The top of the graph's scale: the next round hundred above [most], and never under 100. */
+    fun top(most: Float) = (kotlin.math.ceil(maxOf(most, 1f) / 100f) * 100f)
+
     fun kw(nm: Float, rpm: Float) = nm * rpm / 9549.3f
     fun hp(kw: Float) = kw * 1.34102f
     fun lbft(nm: Float) = nm * 0.737562f
@@ -94,6 +126,10 @@ object PerfRules {
 object Perf {
     /** True while the view is on screen: the adapter loop reads torque and timing advance each round. */
     @Volatile var watching = false
+    private var viewers = 0
+    /** Each engine-speed step's highest-torque reading (rpm, Nm) this drive, for the graph. */
+    var curve by mutableStateOf<Map<Int, Pair<Float, Float>>>(emptyMap())
+    var rpm by mutableStateOf<Float?>(null)
     var nm by mutableStateOf<Float?>(null)
     var kw by mutableStateOf<Float?>(null)
     /** Highest torque and power seen, each with the engine speed it was seen at. */
@@ -119,26 +155,32 @@ object Perf {
     /** Seconds since the engine was started: a fall means a new drive, and the times and peaks start again. */
     fun drive(runtimeS: Float?) {
         val r = runtimeS ?: return
-        if (r < runtime - 5f) { times = emptyMap(); peakNm = null; peakKw = null }
+        if (r < runtime - 5f) { times = emptyMap(); peakNm = null; peakKw = null; curve = emptyMap() }
         runtime = r
     }
 
     /** One torque reading with the engine speed read in the same round; either may be missing. */
     fun torque(t: Float?, rpm: Float?) {
-        nm = t
+        nm = t; this.rpm = rpm
+        if (t != null && rpm != null) curve = PerfRules.curve(curve, t, rpm)
         val p = if (t != null && rpm != null) PerfRules.kw(t, rpm) else null
         kw = p
         if (t != null && rpm != null && t > (peakNm?.first ?: 0f)) peakNm = t to rpm
         if (p != null && rpm != null && p > (peakKw?.first ?: 0f)) peakKw = p to rpm
     }
 
-    fun closed() { nm = null; kw = null; timing = null; note = null }
+    /** A view came on screen or left it. Two can overlap for a moment while one fades into the other. */
+    fun viewer(on: Boolean) {
+        viewers = maxOf(0, viewers + if (on) 1 else -1)
+        watching = viewers > 0
+        if (viewers == 0) { nm = null; kw = null; rpm = null; timing = null; note = null }
+    }
 }
 
 /** Power and torque now and at their peak, four engine readings, and the timed runs. */
 @Composable
 fun PerfView(modifier: Modifier) {
-    DisposableEffect(Unit) { Perf.watching = true; onDispose { Perf.watching = false; Perf.closed() } }
+    DisposableEffect(Unit) { Perf.viewer(true); onDispose { Perf.viewer(false) } }
     val d = Obd.data
     val imp = Prefs.imperial
     fun at(rpm: Float) = String.format(Locale.US, "%,d rpm", (rpm / 10).roundToInt() * 10)
@@ -199,5 +241,86 @@ private fun Small(title: String, value: String?, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF12161D)).padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text(title, fontSize = 12.sp, color = Dim, maxLines = 1)
         Text(value ?: "—", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else Color.White, maxLines = 1)
+    }
+}
+
+/**
+ * Torque and power against engine speed, from the highest-torque reading kept for each step of engine speed
+ * (docs/CHECKS.md 5g). Both share one scale, as on a dyno sheet. Only neighbouring steps are joined.
+ */
+@Composable
+fun DynoView(modifier: Modifier) {
+    DisposableEffect(Unit) { Perf.viewer(true); onDispose { Perf.viewer(false) } }
+    val imp = Prefs.imperial
+    val curve = Perf.curve
+    fun tq(nm: Float) = if (imp) PerfRules.lbft(nm) else nm
+    fun pw(rpm: Float, nm: Float) = PerfRules.kw(nm, rpm).let { if (imp) PerfRules.hp(it) else it }
+    val tqTone = Accent; val pwTone = Warn
+    Column(modifier.padding(horizontal = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Key(pwTone, "Power", Perf.kw?.let { (if (imp) PerfRules.hp(it) else it).roundToInt().toString() }, if (imp) "hp" else "kW")
+            Spacer(Modifier.width(22.dp))
+            Key(tqTone, "Torque", Perf.nm?.let { tq(it).roundToInt().toString() }, if (imp) "lb-ft" else "Nm")
+            Spacer(Modifier.weight(1f))
+            Text(Perf.rpm?.let { String.format(Locale.US, "%,d rpm", it.roundToInt()) } ?: "", fontSize = 15.sp, color = Dim)
+        }
+        Canvas(Modifier.weight(1f).fillMaxWidth()) {
+            val left = 38.dp.toPx(); val bottom = 22.dp.toPx(); val topPad = 6.dp.toPx(); val right = 8.dp.toPx()
+            val w = size.width - left - right; val h = size.height - bottom - topPad
+            val maxRpm = 7000f
+            val pts = curve.values
+            val top = PerfRules.top(pts.maxOfOrNull { maxOf(tq(it.second), pw(it.first, it.second)) } ?: 0f).coerceAtLeast(if (imp) 400f else 300f)
+            fun x(rpm: Float) = left + w * (rpm / maxRpm).coerceIn(0f, 1f)
+            fun y(v: Float) = topPad + h * (1f - (v / top).coerceIn(0f, 1f))
+            val grid = Color(0xFF2A303A)
+            val ink = android.graphics.Paint().apply { color = Dim.toArgb(); textSize = 11.sp.toPx(); isAntiAlias = true }
+            for (i in 0..4) {
+                val v = top * i / 4
+                drawLine(grid, Offset(left, y(v)), Offset(left + w, y(v)), 1.dp.toPx())
+                ink.textAlign = android.graphics.Paint.Align.RIGHT
+                drawContext.canvas.nativeCanvas.drawText(v.roundToInt().toString(), left - 6.dp.toPx(), y(v) + 4.dp.toPx(), ink)
+            }
+            for (k in 0..7) {
+                val r = k * 1000f
+                drawLine(grid, Offset(x(r), topPad), Offset(x(r), topPad + h), 1.dp.toPx())
+                ink.textAlign = android.graphics.Paint.Align.CENTER
+                if (k > 0) drawContext.canvas.nativeCanvas.drawText(k.toString(), x(r), topPad + h + 16.dp.toPx(), ink)
+            }
+            for (run in PerfRules.runs(curve)) for ((tone, f) in listOf<Pair<Color, (Pair<Float, Float>) -> Float>>(tqTone to { p -> tq(p.second) }, pwTone to { p -> pw(p.first, p.second) })) {
+                for (i in run.indices) {
+                    val p = Offset(x(run[i].first), y(f(run[i])))
+                    if (i > 0) drawLine(tone, Offset(x(run[i - 1].first), y(f(run[i - 1]))), p, 2.5.dp.toPx())
+                    drawCircle(tone, 3.dp.toPx(), p)
+                }
+            }
+            // where the engine is right now
+            val nm = Perf.nm; val rpm = Perf.rpm
+            if (nm != null && rpm != null) {
+                drawCircle(tqTone, 6.dp.toPx(), Offset(x(rpm), y(tq(nm))), style = Stroke(2.dp.toPx()))
+                drawCircle(pwTone, 6.dp.toPx(), Offset(x(rpm), y(pw(rpm, nm))), style = Stroke(2.dp.toPx()))
+            }
+        }
+        Text(
+            when {
+                !Obd.live && curve.isEmpty() -> "Connect the adapter, then accelerate hard through one gear to draw the curve"
+                Perf.note != null -> Perf.note!!
+                curve.isEmpty() -> "Accelerate hard through one gear to draw the curve  ·  engine speed in thousands"
+                else -> "Highest torque the transmission computer reported at each engine speed, this drive"
+            },
+            fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun Key(tone: Color, title: String, value: String?, unit: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(tone))
+        Spacer(Modifier.width(7.dp))
+        Text(title, fontSize = 14.sp, color = Dim)
+        Spacer(Modifier.width(7.dp))
+        Text(value ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White)
+        Spacer(Modifier.width(4.dp))
+        Text(unit, fontSize = 13.sp, color = Dim)
     }
 }

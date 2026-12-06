@@ -443,6 +443,15 @@ warning and judges nothing; every figure is a reading or plain arithmetic on rea
   beside it; nothing is interpolated. A run is dropped if the speed falls 3 km/h below its highest, if two readings
   are more than 2 s apart, or after 90 s. "Best" is the shortest this drive (since the engine was started).
 
+- **Graph** (the view after the figures): torque and power against engine speed, like a dyno sheet. For each 250 rpm
+  step it keeps the single reading with the highest torque seen this drive while either view was open, and plots
+  that reading at its own engine speed, with power worked out from it. Points are joined only between neighbouring
+  steps that both have a reading; a gap is left as a gap, and no curve is smoothed or filled in. Readings below
+  500 rpm are left out. Because torque is read about twice a second, one pull through a gear gives a handful of
+  points; more pulls fill the curve in. It shows what the engine did, which is its full-throttle curve only where
+  it was actually driven at full throttle. The same caution applies as for the torque figure: the computer's
+  estimate, not a dyno.
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |

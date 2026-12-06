@@ -166,7 +166,8 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     var byHand by remember(car.id) { mutableStateOf<Int?>(null) }
     val engine = EngineRules.art(car)
     // the views in order: side, above, then the engine and the performance figures where the vehicle has them
-    val kinds = listOfNotNull("side", "above", if (engine != null) "engine" else null, if (PerfRules.torqueJob(Packs.forCar(car)) != null) "perf" else null)
+    val hasTorque = PerfRules.torqueJob(Packs.forCar(car)) != null
+    val kinds = listOfNotNull("side", "above", if (engine != null) "engine" else null, if (hasTorque) "perf" else null, if (hasTorque) "dyno" else null)
     val views = kinds.size
     LaunchedEffect(needsTop) {
         if (needsTop) { byHand = null; auto = true } else { delay(3000); auto = false }
@@ -177,6 +178,7 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
             val kind = kinds.getOrElse(shown) { "side" }
             if (kind == "engine" && engine != null) EngineView(car, engine, Modifier.fillMaxSize().padding(top = 6.dp))
             else if (kind == "perf") PerfView(Modifier.fillMaxSize().padding(top = 6.dp))
+            else if (kind == "dyno") DynoView(Modifier.fillMaxSize().padding(top = 6.dp))
             else if (kind == "above") TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
             else { val marks = marks(body); Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, marks) } } }
         }
