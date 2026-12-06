@@ -17,7 +17,7 @@ class SnapNote(val level: Int, val title: String, val detail: String)
 class SnapService(val key: String, val name: String, val used: Float?, val text: String)
 
 /** A job or repair the owner logged as done. */
-class SnapLog(val key: String, val name: String, val at: Long)
+class SnapLog(val key: String, val name: String, val at: Long, /** What it cost, in dollars; 0 when the owner did not say. */ val cost: Float = 0f, val note: String = "")
 
 /** A likely cause of a trouble code and the check that confirms or rules it out. */
 class SnapCause(val what: String, val check: String)
@@ -66,7 +66,7 @@ class Snap(
 class Garage(val cars: List<Snap>, val current: String)
 
 /** A job the owner marks as done from the phone, for the tablet to put in that vehicle's service log. */
-class SvcDone(val id: String, val car: String, val key: String, val name: String, val at: Long)
+class SvcDone(val id: String, val car: String, val key: String, val name: String, val at: Long, /** What it cost, in dollars; 0 = not given. */ val cost: Float = 0f, /** Where it was done, a part number, anything worth keeping. */ val note: String = "")
 
 object SnapMsg {
     const val MAX_NOTES = 20
@@ -90,14 +90,14 @@ object SnapMsg {
         return Garage(cars, o.optString("current").takeIf { c -> cars.any { it.id == c } } ?: "")
     }
 
-    fun done(d: SvcDone): String = JSONObject().put("t", "svc").put("id", d.id).put("car", d.car).put("key", d.key).put("name", d.name).put("at", d.at).toString()
+    fun done(d: SvcDone): String = JSONObject().put("t", "svc").put("id", d.id).put("car", d.car).put("key", d.key).put("name", d.name).put("at", d.at).apply { if (d.cost > 0f) put("cost", d.cost.toDouble()); if (d.note.isNotBlank()) put("note", d.note) }.toString()
 
     /** Null unless it names a vehicle, a job and a moment that is not in the future ([now] is the reader's clock; a day of slack for clocks that disagree). */
     fun readDone(o: JSONObject, now: Long): SvcDone? {
         if (o.optString("t") != "svc") return null
         val id = o.optString("id"); val car = o.optString("car"); val key = o.optString("key"); val at = o.optLong("at", -1)
         if (!LinkRules.validId(id) || !okId(car) || !okId(key) || at <= 0 || at > now + 86_400_000L || at < now - 20 * 365 * 86_400_000L) return null
-        return SvcDone(id, car, key, clean(o.optString("name"), 60), at)
+        return SvcDone(id, car, key, clean(o.optString("name"), 60), at, SvcRules.okCost(o.optDouble("cost", 0.0)), clean(o.optString("note"), SvcRules.MAX_NOTE))
     }
 
     fun write(s: Snap): String = JSONObject().apply {
@@ -112,7 +112,7 @@ object SnapMsg {
         put("fills", JSONArray().apply { s.fills.takeLast(MAX_FILLS).forEach { put(fillJson(it)) } })
         if (s.price != null) put("price", s.price.toDouble())
         if (s.faultsAt > 0) { put("faultsAt", s.faultsAt); put("milOn", s.milOn); put("faults", codesJson(s.faults)) }
-        put("log", JSONArray().apply { s.log.takeLast(MAX_LOG).forEach { put(JSONObject().put("key", it.key).put("name", it.name).put("at", it.at)) } })
+        put("log", JSONArray().apply { s.log.takeLast(MAX_LOG).forEach { put(JSONObject().put("key", it.key).put("name", it.name).put("at", it.at).apply { if (it.cost > 0f) put("cost", it.cost.toDouble()); if (it.note.isNotBlank()) put("note", it.note) }) } })
     }.toString()
 
     const val MAX_FAULTS = 30
@@ -186,7 +186,7 @@ object SnapMsg {
             list("service", MAX_SERVICE) { j -> clean(j.optString("name"), 60).takeIf { it.isNotEmpty() }?.let { n -> j.optString("key").takeIf { k -> okId(k) }?.let { k -> SnapService(k, n, num(j, "used", 0.0..100.0)?.toFloat(), clean(j.optString("text"), 300)) } } },
             list("drives", MAX_DRIVES, ::drive).sortedBy { it.start },
             list("fills", MAX_FILLS, ::fill).sortedBy { it.at },
-            list("log", MAX_LOG) { j -> val at = time(j, "at"); val n = clean(j.optString("name"), 60); val k = j.optString("key"); if (at == null || n.isEmpty() || !okId(k)) null else SnapLog(k, n, at) }.sortedBy { it.at },
+            list("log", MAX_LOG) { j -> val at = time(j, "at"); val n = clean(j.optString("name"), 60); val k = j.optString("key"); if (at == null || n.isEmpty() || !okId(k)) null else SnapLog(k, n, at, SvcRules.okCost(j.optDouble("cost", 0.0)), clean(j.optString("note"), SvcRules.MAX_NOTE)) }.sortedBy { it.at },
             num(o, "price", 0.5..15.0)?.toFloat(),
             if (time(o, "faultsAt") != null) readCodes(o.optJSONArray("faults")) else emptyList(), time(o, "faultsAt") ?: 0, time(o, "faultsAt") != null && o.optBoolean("milOn"),
         )

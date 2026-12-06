@@ -135,9 +135,12 @@ class LogEntry(
     val at: Long, val car: String, val key: String, val km: Double, val engineS: Long,
     /** Entered for an earlier date without saying how far the truck has gone since: distance only counts from the day it was entered. */
     val partial: Boolean = false,
+    /** What the job cost, in dollars, when the owner said; 0 otherwise. Kept for the owner's records only. */
+    val cost: Float = 0f,
+    val note: String = "",
 ) {
-    fun json() = JSONObject().apply { put("at", at); put("car", car); put("key", key); put("km", km); put("engineS", engineS); if (partial) put("partial", true) }
-    companion object { fun from(o: JSONObject) = LogEntry(o.optLong("at"), o.optString("car"), o.optString("key"), o.optDouble("km"), o.optLong("engineS"), o.optBoolean("partial")) }
+    fun json() = JSONObject().apply { put("at", at); put("car", car); put("key", key); put("km", km); put("engineS", engineS); if (partial) put("partial", true); if (cost > 0f) put("cost", cost.toDouble()); if (note.isNotBlank()) put("note", note) }
+    companion object { fun from(o: JSONObject) = LogEntry(o.optLong("at"), o.optString("car"), o.optString("key"), o.optDouble("km"), o.optLong("engineS"), o.optBoolean("partial"), com.cardash.link.SvcRules.okCost(o.optDouble("cost", 0.0)), o.optString("note").take(com.cardash.link.SvcRules.MAX_NOTE)) }
 }
 
 /** A routine job and how long it is good for: miles, months and (where idling matters) engine hours, whichever runs out first. */
@@ -406,9 +409,9 @@ object Health {
     fun carsSeen(): Set<String> = (trips.map { it.car } + fills.map { it.car } + log.map { it.car } + counts.keys).toSet()
 
     /** A job logged from the phone for [car]. [kmSince] and the engine time since are what that vehicle has done since [at]. Returns false when it is already there. */
-    fun logFor(car: String, key: String, at: Long, kmSince: Double, ranSince: Long): Boolean {
+    fun logFor(car: String, key: String, at: Long, kmSince: Double, ranSince: Long, cost: Float = 0f, note: String = ""): Boolean {
         if (log.any { it.car == car && it.key == key && abs(it.at - at) < 60_000 }) return false
-        log = (log + LogEntry(at, car, key, (kmOf(car) - kmSince).coerceAtLeast(0.0), ((counts[car]?.engineS ?: 0L) - ranSince).coerceAtLeast(0))).sortedBy { it.at }
+        log = (log + LogEntry(at, car, key, (kmOf(car) - kmSince).coerceAtLeast(0.0), ((counts[car]?.engineS ?: 0L) - ranSince).coerceAtLeast(0), cost = cost, note = note)).sortedBy { it.at }
         save()
         return true
     }

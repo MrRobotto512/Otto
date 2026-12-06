@@ -80,6 +80,8 @@ internal fun ServiceTab() {
     }
     var asking by remember { mutableStateOf<SnapService?>(null) }
     var whenDone by remember { mutableStateOf<Long?>(null) }
+    var costText by remember { mutableStateOf("") }
+    var noteText by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<com.cardash.link.SnapLog?>(null) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val zone = remember { java.time.ZoneId.systemDefault() }
@@ -106,7 +108,7 @@ internal fun ServiceTab() {
                     val shape = RoundedCornerShape(12.dp)
                     if (queued) Icon(Icons.Filled.Schedule, "Waiting for Otto", Modifier.size(22.dp), tint = Warn)
                     else Text(
-                        "MARK DONE", Modifier.clip(shape).background(Accent.copy(alpha = 0.12f)).border(1.dp, Accent.copy(alpha = 0.5f), shape).clickable { whenDone = null; asking = j }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        "MARK DONE", Modifier.clip(shape).background(Accent.copy(alpha = 0.12f)).border(1.dp, Accent.copy(alpha = 0.5f), shape).clickable { whenDone = null; costText = ""; noteText = ""; asking = j }.padding(horizontal = 12.dp, vertical = 8.dp),
                         fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp, color = Accent,
                     )
                 }
@@ -117,6 +119,7 @@ internal fun ServiceTab() {
 
     Label("History")
     Panel(pad = 16.dp) {
+        com.cardash.link.SvcRules.spentLine(s.log, System.currentTimeMillis())?.let { Body(it, Accent, 16); Rule() }
         if (s.log.isEmpty()) Body("Nothing has been logged for this vehicle. Mark a job done and Otto counts its interval from that day.", Dim, 16)
         else {
             val day = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
@@ -124,6 +127,7 @@ internal fun ServiceTab() {
                 if (i > 0) Rule()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.name, Modifier.weight(1f), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (e.cost > 0f) Body(com.cardash.link.SvcRules.money(e.cost) + "  ", Accent, 15)
                     Body(day.format(Date(e.at)), Dim, 15)
                     Icon(Icons.Filled.Close, "Remove this entry", Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).clickable { removing = e }.padding(5.dp), tint = Faint)
                 }
@@ -165,12 +169,27 @@ internal fun ServiceTab() {
                                 .apply { datePicker.maxDate = now; datePicker.minDate = now - com.cardash.link.SvcRules.MAX_DAYS * 86_400_000L }.show()
                         }
                     }
+                    @Composable fun box(value: String, hint: String, number: Boolean, set: (String) -> Unit) {
+                        val sh = RoundedCornerShape(12.dp)
+                        Box(Modifier.fillMaxWidth().clip(sh).border(1.dp, Line, sh).padding(horizontal = 12.dp, vertical = 12.dp)) {
+                            if (value.isEmpty()) Body(hint, Faint, 16)
+                            androidx.compose.foundation.text.BasicTextField(
+                                value, set, Modifier.fillMaxWidth(), singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = 17.sp, color = Ink), cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text),
+                            )
+                        }
+                    }
+                    box(costText, "Cost in dollars (optional)", true) { costText = it.take(10) }
+                    if (com.cardash.link.SvcRules.cost(costText) == null) Body("That is not an amount. Use digits, like 45 or 45.50.", Warn, 14)
+                    box(noteText, "Note: shop, part, receipt number (optional)", false) { noteText = it.take(com.cardash.link.SvcRules.MAX_NOTE) }
                     Body("Otto logs it for the ${s.car} as done ${com.cardash.link.SvcRules.label(at, now, zone)} and counts the next interval from then, using the drives it recorded since." + (if (LinkClient.state != LinkClient.State.CONNECTED) " Otto is not in reach, so it is sent the next time the two link." else ""), Dim, 17)
                 }
             },
             confirmButton = {
                 TextButton({
-                    Store.markDone(s.id, j.key, j.name, whenDone ?: System.currentTimeMillis()); asking = null
+                    val cost = com.cardash.link.SvcRules.cost(costText) ?: return@TextButton
+                    Store.markDone(s.id, j.key, j.name, whenDone ?: System.currentTimeMillis(), cost, noteText.trim()); asking = null
                     if (LinkClient.state == LinkClient.State.CONNECTED) LinkClient.say("Sending to Otto…") else LinkClient.say("${j.name} is saved. It goes to Otto as soon as the two are in reach.")
                     LinkClient.flush()
                 }) { Text("Log it", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent) }

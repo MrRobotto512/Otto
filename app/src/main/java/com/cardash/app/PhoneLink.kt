@@ -609,7 +609,7 @@ object PhoneSnap {
             Health.SERVICE.map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
             drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt()), PhoneLink.aboard(it.startMs, it.startMs + (it.runS * 1000).toLong()), it.style) },
             Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
-            Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
+            Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at, e.cost, e.note) } },
             // the price of the grade this vehicle runs on, when one is set
             (if (Fuel.premiumFor(car.premium, car.id in Prefs.otherGrade)) Prefs.gasPremium else Prefs.gasPrice).takeIf { it > 0f },
             Diag.kept[car.id]?.codes ?: emptyList(), Diag.kept[car.id]?.at ?: 0, Diag.kept[car.id]?.milOn == true,
@@ -642,7 +642,7 @@ object PhoneSnap {
         val name = jobName(d.key) ?: return "Otto does not know that job."
         if (Prefs.demo) return "Otto is in demo mode, so nothing was logged."
         val since = if (System.currentTimeMillis() - d.at > 600_000) drives(car.id, d.at).filter { it.startMs >= d.at } else emptyList()
-        val added = Health.logFor(car.id, d.key, d.at, since.sumOf { it.km }, since.sumOf { it.runS }.toLong())
+        val added = Health.logFor(car.id, d.key, d.at, since.sumOf { it.km }, since.sumOf { it.runS }.toLong(), d.cost, d.note)
         return if (added) "Logged: $name, ${car.name}." else "$name was already logged for then."
     }
 }

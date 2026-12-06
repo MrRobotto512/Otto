@@ -845,3 +845,31 @@ class SvcRulesTest {
         assertFalse(GuestRules.may("svcundo", guest = true))
     }
 }
+
+class SvcCostTest {
+    private val now = 1_800_000_000_000L
+    private val day = 86_400_000L
+
+    @Test fun `a typed cost is an amount, empty, or refused`() {
+        assertEquals(45f, SvcRules.cost("45")); assertEquals(45.5f, SvcRules.cost(" $45.50 ")); assertEquals(1250f, SvcRules.cost("$1,250"))
+        assertEquals(0f, SvcRules.cost("  "))
+        assertNull(SvcRules.cost("about 40")); assertNull(SvcRules.cost("45.505")); assertNull(SvcRules.cost("-5")); assertNull(SvcRules.cost("0")); assertNull(SvcRules.cost("999999"))
+        assertEquals("$45", SvcRules.money(45f)); assertEquals("$45.50", SvcRules.money(45.5f)); assertEquals("$1,250", SvcRules.money(1250f))
+    }
+
+    @Test fun `cost and note travel with the job and come back in the log`() {
+        val d = SnapMsg.readDone(JSONObject(SnapMsg.done(SvcDone("0123456789abcdef", "armada", "oil", "Engine oil and filter", now - day, 62.4f, "Shop on Main\nreceipt 1182"))), now)!!
+        assertEquals(62.4f, d.cost); assertEquals("Shop on Mainreceipt 1182", d.note)
+        // without them nothing extra is sent, and nonsense is dropped
+        assertFalse(SnapMsg.done(SvcDone("0123456789abcdef", "armada", "oil", "x", now)).contains("cost"))
+        val odd = SnapMsg.readDone(JSONObject("""{"t":"svc","id":"0123456789abcdef","car":"armada","key":"oil","name":"x","at":$now,"cost":-4,"note":"${"n".repeat(200)}"}"""), now)!!
+        assertEquals(0f, odd.cost); assertEquals(SvcRules.MAX_NOTE, odd.note.length)
+    }
+
+    @Test fun `what was spent counts only entries with a cost in the last year`() {
+        val log = listOf(SnapLog("oil", "Oil", now - 10 * day, 60f), SnapLog("rotate", "Rotate", now - 40 * day), SnapLog("brake", "Brakes", now - 100 * day, 240.5f), SnapLog("oil", "Oil", now - 500 * day, 55f))
+        assertEquals(300.5f to 2, SvcRules.spent(log, now))
+        assertEquals("$300.50 over 2 jobs in the last 12 months", SvcRules.spentLine(log, now))
+        assertNull(SvcRules.spentLine(log.filter { it.cost == 0f }, now))
+    }
+}

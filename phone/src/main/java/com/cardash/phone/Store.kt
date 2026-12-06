@@ -162,8 +162,8 @@ object Store {
     fun clearSnap() { cars = emptyList(); currentCar = ""; snapAt = 0; svcQueue.clear(); prefs.edit().remove("garage").remove("snapAt").remove("svc").apply(); loadHistory() }
     fun pick(id: String) { picked = id; prefs.edit().putString("picked", id).apply() }
 
-    fun markDone(car: String, key: String, name: String, now: Long) {
-        svcQueue.add(SvcDone(LinkRules.newId(), car, key, name, now)); while (svcQueue.size > 20) svcQueue.removeAt(0); saveSvc()
+    fun markDone(car: String, key: String, name: String, now: Long, cost: Float = 0f, note: String = "") {
+        svcQueue.add(SvcDone(LinkRules.newId(), car, key, name, now, cost, note)); while (svcQueue.size > 20) svcQueue.removeAt(0); saveSvc()
     }
     private fun saveSvc() = prefs.edit().putString("svc", JSONArray().apply { svcQueue.forEach { put(JSONObject(SnapMsg.done(it))) } }.toString()).apply()
 
