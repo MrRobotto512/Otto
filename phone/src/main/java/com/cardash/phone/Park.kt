@@ -123,8 +123,11 @@ class MeterReceiver : BroadcastReceiver() {
 }
 
 /** The photo, turned the way it was taken and small enough to show. Null when there is none or it cannot be read. */
-private fun loadPhoto(maxSide: Int): Bitmap? = runCatching {
-    val f = Store.photoFile?.takeIf { it.isFile } ?: return null
+private fun loadPhoto(maxSide: Int): Bitmap? = loadPhotoFile(Store.photoFile, maxSide)
+
+/** Any photo this app keeps, turned the way it was taken and small enough to show. */
+internal fun loadPhotoFile(file: java.io.File?, maxSide: Int): Bitmap? = runCatching {
+    val f = file?.takeIf { it.isFile } ?: return null
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(f.path, it) }
     var sample = 1
     while (maxOf(size.outWidth, size.outHeight) / sample > maxSide * 2) sample *= 2

@@ -19,6 +19,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -83,6 +86,21 @@ internal fun ServiceTab() {
     var whenDone by remember { mutableStateOf<Long?>(null) }
     var costText by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
+    // the receipt being photographed, by file name: it has to outlast the camera app taking the screen
+    var shooting by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var viewing by remember { mutableStateOf<com.cardash.link.SnapLog?>(null) }
+    var photoSaid by remember { mutableStateOf<String?>(null) }
+    val receiptsAt = Store.receiptsAt
+    val camCtx = androidx.compose.ui.platform.LocalContext.current
+    val camera = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.TakePicture()) { ok ->
+        photoSaid = if (ok && Store.receiptTaken(shooting, System.currentTimeMillis())) null else if (ok) "The photo could not be kept." else null
+        shooting = ""
+    }
+    fun shoot(e: com.cardash.link.SnapLog) {
+        val f = Store.receiptNew ?: return
+        shooting = com.cardash.link.SvcRules.receiptName(s.id, e.key, e.at) ?: return
+        runCatching { f.delete(); camera.launch(androidx.core.content.FileProvider.getUriForFile(camCtx, "com.cardash.phone.files", f)) }.onFailure { photoSaid = "No camera app opened." }
+    }
     var dropJob by remember { mutableStateOf<SnapService?>(null) }
     var noteText by remember { mutableStateOf("") }
     var removing by remember { mutableStateOf<com.cardash.link.SnapLog?>(null) }
@@ -139,12 +157,15 @@ internal fun ServiceTab() {
                     Text(e.name, Modifier.weight(1f), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (e.cost > 0f) Body(com.cardash.link.SvcRules.money(e.cost) + "  ", Accent, 15)
                     Body(day.format(Date(e.at)), Dim, 15)
+                    val has = remember(receiptsAt, e.key, e.at, s.id) { Store.receipt(s.id, e.key, e.at)?.isFile == true }
+                    Icon(if (has) Icons.Filled.ReceiptLong else Icons.Filled.PhotoCamera, if (has) "Show the receipt" else "Photograph the receipt", Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).clickable { if (has) viewing = e else shoot(e) }.padding(5.dp), tint = if (has) Accent else Faint)
                     Icon(Icons.Filled.Close, "Remove this entry", Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).clickable { removing = e }.padding(5.dp), tint = Faint)
                 }
             }
         }
     }
-    Body("Intervals are counted from the distance and engine hours Otto records in this vehicle. Tap the cross beside an entry made by mistake to take it out again.", Faint, 14, Modifier.padding(horizontal = 4.dp))
+    photoSaid?.let { Body(it, Warn, 15) }
+    Body("Intervals are counted from the distance and engine hours Otto records in this vehicle. Tap the cross beside an entry made by mistake to take it out again. The camera beside an entry keeps a photo of its receipt, on this phone only.", Faint, 14, Modifier.padding(horizontal = 4.dp))
 
     if (adding) {
         var name by remember { mutableStateOf("") }
@@ -196,13 +217,26 @@ internal fun ServiceTab() {
             dismissButton = { TextButton({ dropJob = null }) { Text(if (linked) "Cancel" else "OK", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink) } },
         )
     }
+    viewing?.let { e ->
+        val pic = remember(receiptsAt, e.key, e.at) { loadPhotoFile(Store.receipt(s.id, e.key, e.at), 1600) }
+        if (pic == null) viewing = null
+        else androidx.compose.ui.window.Dialog({ viewing = null }) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.foundation.Image(pic.asImageBitmap(), "Receipt for ${e.name}", Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { viewing = null }, contentScale = androidx.compose.ui.layout.ContentScale.FillWidth)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("Take it again") { viewing = null; shoot(e) }
+                    Chip("Remove") { Store.removeReceipt(s.id, e.key, e.at); viewing = null }
+                }
+            }
+        }
+    }
     removing?.let { e ->
         val linked = LinkClient.state == LinkClient.State.CONNECTED
         AlertDialog(
             onDismissRequest = { removing = null }, containerColor = PanelTop,
             title = { Text("Remove this entry?", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
             text = { Body("${e.name}, ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(e.at))}. " + if (linked) "Otto takes it out of the ${s.car}'s log and counts that job from the entry before it." else "Otto is not in reach. Link the two, then remove it.", Dim, 17) },
-            confirmButton = { if (linked) TextButton({ LinkClient.undoService(s.id, e.key, e.at); removing = null }) { Text("Remove", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Warn) } },
+            confirmButton = { if (linked) TextButton({ LinkClient.undoService(s.id, e.key, e.at); Store.removeReceipt(s.id, e.key, e.at); removing = null }) { Text("Remove", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Warn) } },
             dismissButton = { TextButton({ removing = null }) { Text(if (linked) "Cancel" else "OK", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink) } },
         )
     }

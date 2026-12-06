@@ -914,3 +914,16 @@ class JobRulesTest {
         assertFalse(GuestRules.may("job", guest = true)); assertFalse(GuestRules.may("jobdel", guest = true))
     }
 }
+
+class ReceiptTest {
+    @Test fun `a receipt is filed under its vehicle, job and moment`() {
+        assertEquals("armada_x-cabin-filter_1800000000000.jpg", SvcRules.receiptName("armada", "x-cabin-filter", 1_800_000_000_000))
+        assertNull(SvcRules.receiptName("../etc", "oil", 5)); assertNull(SvcRules.receiptName("armada", "oil", 0))
+    }
+
+    @Test fun `only the newest receipts are kept`() {
+        val names = (1..SvcRules.MAX_RECEIPTS + 2).map { "armada_oil_${1000 + it}.jpg" }.shuffled() + "notes.txt"
+        assertEquals(listOf("armada_oil_1001.jpg", "armada_oil_1002.jpg"), SvcRules.receiptsOver(names))
+        assertEquals(emptyList<String>(), SvcRules.receiptsOver(names.take(10)))
+    }
+}

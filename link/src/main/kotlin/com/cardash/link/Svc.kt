@@ -59,6 +59,14 @@ object SvcRules {
     }
     fun spentLine(log: List<SnapLog>, now: Long): String? = spent(log, now)?.let { (sum, n) -> "${money(sum)} over $n job${if (n == 1) "" else "s"} in the last 12 months" }
 
+    /** How many receipt photos a phone keeps; the oldest go first. */
+    const val MAX_RECEIPTS = 60
+    /** The file a receipt photo for one log entry is kept in, or null when the entry is not a sensible one. */
+    fun receiptName(car: String, key: String, at: Long): String? = if (okId(car) && okId(key) && at > 0) "${car}_${key}_$at.jpg" else null
+    /** The receipt files to delete so that no more than [MAX_RECEIPTS] are kept: the ones for the oldest entries. */
+    fun receiptsOver(names: List<String>): List<String> =
+        names.filter { it.endsWith(".jpg") }.sortedBy { it.removeSuffix(".jpg").substringAfterLast('_').toLongOrNull() ?: 0L }.let { it.take((it.size - MAX_RECEIPTS).coerceAtLeast(0)) }
+
     private fun okId(s: String) = s.length in 1..40 && s.all { it in 'a'..'z' || it in '0'..'9' || it == '-' }
 
     fun undo(u: SvcUndo): String = JSONObject().put("t", "svcundo").put("id", u.id).put("car", u.car).put("key", u.key).put("at", u.at).toString()

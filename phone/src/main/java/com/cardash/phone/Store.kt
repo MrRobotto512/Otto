@@ -71,6 +71,21 @@ object Store {
         f.delete(); if (!n.renameTo(f)) return false
         photoAt = now; touched(now).putLong("photoAt", now).apply(); return true
     }
+    /** Receipt photos for service-log entries: kept on this phone only, one per entry. [receiptsAt] changes whenever one is added or removed. */
+    var receiptsAt by mutableStateOf(0L); private set
+    private val receiptDir: java.io.File? get() = dir?.let { java.io.File(it, "receipts").apply { mkdirs() } }
+    fun receipt(car: String, key: String, at: Long): java.io.File? = com.cardash.link.SvcRules.receiptName(car, key, at)?.let { n -> receiptDir?.let { java.io.File(it, n) } }
+    val receiptNew: java.io.File? get() = receiptDir?.let { java.io.File(it, "new.jpg") }
+    /** The camera wrote a new photo: it becomes the receipt named [name], replacing one already there. */
+    fun receiptTaken(name: String, now: Long): Boolean {
+        val n = receiptNew ?: return false; val d = receiptDir ?: return false
+        if (!n.isFile || n.length() == 0L || !Regex("[a-z0-9_-]{3,100}\\.jpg").matches(name)) return false
+        val f = java.io.File(d, name); f.delete(); if (!n.renameTo(f)) return false
+        com.cardash.link.SvcRules.receiptsOver(d.list()?.filter { it != "new.jpg" }.orEmpty()).forEach { java.io.File(d, it).delete() }
+        receiptsAt = now; return true
+    }
+    fun removeReceipt(car: String, key: String, at: Long) { receipt(car, key, at)?.delete(); receiptsAt = System.currentTimeMillis() }
+    private fun clearReceipts() { receiptDir?.listFiles()?.forEach { it.delete() }; receiptsAt = System.currentTimeMillis() }
     fun removePhoto() { photoFile?.delete(); photoNew?.delete(); photoAt = 0; prefs.edit().remove("photoAt").apply() }
     fun clearExtras() { removePhoto(); note = ""; meterUntil = 0; extrasAt = 0; prefs.edit().remove("note").remove("meterUntil").remove("extrasAt").apply() }
 
@@ -198,7 +213,7 @@ object Store {
         secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
         prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         dir?.listFiles { f -> f.name.startsWith("history-") }?.forEach { it.delete() }; history = emptyMap()
-        savePark(null); saveKeep(false); clearExtras(); plan.clear(); savePlan(); dropTrip(); setRole(0)
+        savePark(null); saveKeep(false); clearExtras(); clearReceipts(); plan.clear(); savePlan(); dropTrip(); setRole(0)
     }
 
     fun savePark(p: Pos?) {

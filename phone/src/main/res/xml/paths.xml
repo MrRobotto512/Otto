@@ -2,4 +2,6 @@
 <!-- The one folder the camera app is handed a file in, for the photo of where the truck is parked. -->
 <paths>
     <files-path name="park" path="park/" />
+    <!-- and for a photo of a service receipt -->
+    <files-path name="receipts" path="receipts/" />
 </paths>
