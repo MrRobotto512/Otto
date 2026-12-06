@@ -339,3 +339,48 @@ class CodesTest {
         org.junit.Assert.assertTrue(SnapRules.codesChanged(snap(3, 200, listOf(lean, net), 100))!!.contains("reported 3"))
     }
 }
+
+class ReportTest {
+    private val utc = java.util.TimeZone.getTimeZone("UTC")
+    private val now = 1_780_000_000_000L
+    private val day = 86_400_000L
+    private fun texts(b: List<ReportBlock>) = b.joinToString("\n") { it.text + (if (it.value.isEmpty()) "" else " = " + it.value) }
+
+    @Test fun `a vehicle Otto knows nothing about is reported as not read, never as fine`() {
+        val s = Snap("truck", "Old Truck", true, null, 0, null, null, 0, null, 0, 0.0, 0f, emptyList(), emptyList(), emptyList(), emptyList())
+        val t = texts(Report.build(s, History(emptyList(), emptyList()), now, now, utc))
+        org.junit.Assert.assertTrue(t.contains("Fuel level = not read")); org.junit.Assert.assertTrue(t.contains("Battery, engine off = not read")); org.junit.Assert.assertTrue(t.contains("Codes on the last drive = not read"))
+        org.junit.Assert.assertTrue(t.contains("Otto has not yet driven with this vehicle")); org.junit.Assert.assertTrue(t.contains("No full scan has been run"))
+        org.junit.Assert.assertTrue(t.contains("No drives recorded in the last 30 days."))
+        org.junit.Assert.assertFalse(t.contains("Nothing flagged")); org.junit.Assert.assertFalse(t.contains("Recent fill-ups")); org.junit.Assert.assertFalse(t.contains("Work logged"))
+        org.junit.Assert.assertEquals("otto-health-old-truck-2026-05-28.pdf", Report.fileName(s, now, utc))
+        org.junit.Assert.assertEquals("otto-health-2009-nissan-armada-2026-05-28.pdf", Report.fileName(Snap("a", "2009 Nissan  Armada!", true, null, 0, null, null, 0, null, 0, 0.0, 0f, emptyList(), emptyList(), emptyList(), emptyList()), now, utc))
+    }
+
+    @Test fun `what is known is printed with the day it was read`() {
+        val s = Snap(
+            "armada", "2009 Nissan Armada", true, 62f, now - 2 * day, 400.0, 12.4f, now - 3 * day, 1, now - day, 1609.344, 31.26f,
+            listOf(SnapNote(0, "Slow warm-up", "Took 14 minutes."), SnapNote(2, "Charging is weak", "13.1 V under load.")),
+            listOf(SnapService("oil", "Engine oil", 1.2f, "5,400 mi since"), SnapService("air", "Air filter", null, "Not logged yet"), SnapService("plugs", "Spark plugs", 0.3f, "30% used")),
+            emptyList(), emptyList(), listOf(SnapLog("oil", "Engine oil", now - 100 * day)), 3.5f,
+            listOf(SnapCode("P0171", "Engine", "Stored", "Fuel mixture too lean", listOf(SnapCause("Vacuum leak", "x"), SnapCause("Low fuel delivery", "y")))), now - 5 * day, true,
+        )
+        val h = History(listOf(SnapDrive(now - 40 * day, 50.0, 8.0, 3000, 100), SnapDrive(now - 2 * day, 16.09344, 3.78541, 1800, 300)), listOf(SnapFill(now - 4 * day, 20f, 95f, 6.5f)))
+        val b = Report.build(s, h, now - 3_600_000, now, utc); val t = texts(b)
+        org.junit.Assert.assertEquals("Vehicle health report = 2009 Nissan Armada", t.lines()[0])
+        org.junit.Assert.assertTrue(t.contains("Fuel level = 62% (read 26 May 2026)")); org.junit.Assert.assertTrue(t.contains("Battery, engine off = 12.4 V (read 25 May 2026)")); org.junit.Assert.assertTrue(t.contains("Codes on the last drive = 1 stored (read 27 May 2026)"))
+        org.junit.Assert.assertTrue(t.contains("Distance Otto has counted = 1,000 mi")); org.junit.Assert.assertTrue(t.contains("Engine hours Otto has counted = 31.3"))
+        // the worst first
+        org.junit.Assert.assertTrue(t.indexOf("Deal with it: Charging is weak") in 0 until t.indexOf("Keep an eye on: Slow warm-up"))
+        org.junit.Assert.assertTrue(t.contains("P0171 = Fuel mixture too lean · Engine, stored")); org.junit.Assert.assertTrue(t.contains("Usual causes: Vacuum leak; Low fuel delivery."))
+        org.junit.Assert.assertTrue(t.contains("Check-engine light was commanded on"))
+        // due jobs are marked, untracked ones are named as untracked
+        org.junit.Assert.assertTrue(t.contains("Engine oil = 5,400 mi since  (due)")); org.junit.Assert.assertTrue(t.contains("Spark plugs = 30% used\n")); org.junit.Assert.assertTrue(t.contains("not tracked: Air filter."))
+        org.junit.Assert.assertTrue(t.contains("17 Feb 2026 = Engine oil"))
+        // only the drive inside 30 days counts for the month; the record's start is the older one
+        org.junit.Assert.assertTrue(t.contains("Drives = 1\n")); org.junit.Assert.assertTrue(t.contains("Distance = 10.0 mi")); org.junit.Assert.assertTrue(t.contains("Fuel economy (estimate) = 10.0 mpg"))
+        org.junit.Assert.assertTrue(t.contains("Fuel cost (estimate) = $3.50, 35¢ a mile at $3.50 a gallon")); org.junit.Assert.assertTrue(t.contains("record of drives starts 18 Apr 2026: 2 drives"))
+        org.junit.Assert.assertTrue(t.contains("24 May 2026 = about 20 gal, tank to 95%, 15.3 mpg since the fill before"))
+        org.junit.Assert.assertTrue(b.last().text.contains("not a mechanical inspection"))
+    }
+}

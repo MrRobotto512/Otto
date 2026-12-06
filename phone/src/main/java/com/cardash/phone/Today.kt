@@ -152,6 +152,9 @@ internal fun TodayTab() {
         }
     }
 
+    // one printable page or two of everything above, for a mechanic, a buyer or the glovebox
+    ReportButton(s)
+
     Body(
         "Otto has counted ${SnapRules.dist(s.km, s.imperial)} and ${if (s.engineH < 10f) String.format(Locale.US, "%.1f", s.engineH) else s.engineH.toInt().toString()} engine hours in this truck. Fuel use is estimated from air flow; fill-ups are read from the gauge.",
         Faint, 14, Modifier.padding(horizontal = 4.dp),

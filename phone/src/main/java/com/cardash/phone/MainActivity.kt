@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
             i.getStringExtra("pair")?.let { pairWith(it) }
             // a made-up summary to look at the Today screen with ("clear" removes it)
             i.getStringExtra("snap64")?.let { t -> if (t == "clear") Store.clearSnap() else runCatching { String(android.util.Base64.decode(t, android.util.Base64.URL_SAFE)) }.getOrNull()?.let { Store.saveSnap(it, record = false, now = System.currentTimeMillis()) } }
+            // writes the health report into this app's own folder, to look at how it is drawn
+            if (i.hasExtra("report")) Store.snap?.let { s -> runCatching { java.io.File(getExternalFilesDir(null), "report-test.pdf").outputStream().use { ReportPdf.write(this, s, it) } } }
             i.getStringExtra("tab")?.let { t -> Nav.log = t == "log"; Nav.codes = t == "codes"; if (t == "log" || t == "codes") Nav.tab = Tab.TODAY }
             i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }
         }
