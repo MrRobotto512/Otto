@@ -814,3 +814,34 @@ class KeySetupTest {
 
     @Test fun `a guest may not set a key`() { assertFalse(GuestRules.may("key", guest = true)) }
 }
+
+class SvcRulesTest {
+    private val zone = java.time.ZoneId.of("America/Chicago")
+    private val now = java.time.ZonedDateTime.of(2026, 12, 6, 9, 30, 0, 0, zone).toInstant().toEpochMilli()
+    private fun day(d: Int) = java.time.LocalDate.of(2026, 12, d)
+
+    @Test fun `a job is dated today as now and an earlier day at its midday`() {
+        assertEquals(now, SvcRules.at(day(6), now, zone))
+        val y = SvcRules.at(day(5), now, zone)!!
+        assertEquals(java.time.ZonedDateTime.of(2026, 12, 5, 12, 0, 0, 0, zone).toInstant().toEpochMilli(), y)
+        assertNull(SvcRules.at(day(7), now, zone))
+        assertNull(SvcRules.at(java.time.LocalDate.of(2010, 1, 1), now, zone))
+        // what the phone makes, the tablet accepts
+        assertNotNull(SnapMsg.readDone(JSONObject(SnapMsg.done(SvcDone("0123456789abcdef", "armada", "oil", "Engine oil and filter", y))), now))
+    }
+
+    @Test fun `the day is named plainly`() {
+        assertEquals("today", SvcRules.label(now, now, zone))
+        assertEquals("yesterday", SvcRules.label(SvcRules.at(day(5), now, zone)!!, now, zone))
+        assertEquals("on Sat 28 Nov 2026", SvcRules.label(SvcRules.at(java.time.LocalDate.of(2026, 11, 28), now, zone)!!, now, zone))
+    }
+
+    @Test fun `an entry to take out names its vehicle, job and moment`() {
+        val u = SvcRules.readUndo(JSONObject(SvcRules.undo(SvcUndo("0123456789abcdef", "armada", "oil", 12345))))!!
+        assertEquals("armada", u.car); assertEquals("oil", u.key); assertEquals(12345L, u.at)
+        assertNull(SvcRules.readUndo(JSONObject("""{"t":"svcundo","id":"0123456789abcdef","car":"Armada!","key":"oil","at":5}""")))
+        assertNull(SvcRules.readUndo(JSONObject("""{"t":"svcundo","id":"0123456789abcdef","car":"armada","key":"oil"}""")))
+        assertNull(SvcRules.readUndo(JSONObject("""{"t":"svc","id":"0123456789abcdef","car":"armada","key":"oil","at":5}""")))
+        assertFalse(GuestRules.may("svcundo", guest = true))
+    }
+}

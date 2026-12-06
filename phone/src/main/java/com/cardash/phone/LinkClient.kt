@@ -83,6 +83,11 @@ object LinkClient {
     private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
     /** Tells the tablet this phone's name again, after it was changed. */
     fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
+    /** Asks the tablet to take one entry out of its service log. Only while linked: it is not kept for later. */
+    fun undoService(car: String, key: String, at: Long) {
+        val ch = channel ?: return say("Link to Otto to remove an entry.", good = false)
+        scope.launch { runCatching { ch.send(com.cardash.link.SvcRules.undo(com.cardash.link.SvcUndo(com.cardash.link.LinkRules.newId(), car, key, at))) }.onFailure { say("That did not reach Otto.", good = false) } }
+    }
     /** How each of Otto's service keys stands on the tablet, while linked. Never the keys. */
     var keys by mutableStateOf(listOf<com.cardash.link.KeyState>()); private set
     /** Sends a service key to the tablet, once. It is not kept on this phone. */

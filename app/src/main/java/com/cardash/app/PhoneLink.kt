@@ -316,6 +316,7 @@ object PhoneLink {
                 val m = Msg.parse(a.channel.receive() ?: break) ?: continue
                 if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; break }
                 if (!com.cardash.link.GuestRules.may(m.optString("t"), guest)) {
+                    if (m.optString("t") == "svcundo") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "key") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.KeySetup.DENIED))
                     if (m.optString("t") == "restore") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.BackupRules.DENIED))
@@ -362,6 +363,15 @@ object PhoneLink {
                         main.post { said = runCatching { PhoneSnap.logDone(d) }.getOrDefault("Otto could not log that."); done.countDown() }
                         done.await(5, java.util.concurrent.TimeUnit.SECONDS)
                         a.channel.send(Msg.ack(d.id, said.startsWith("Logged") || said.contains("already"), said.ifEmpty { "Otto did not answer in time." }))
+                        PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
+                    "svcundo" -> {
+                        val u = com.cardash.link.SvcRules.readUndo(m) ?: continue
+                        val done = java.util.concurrent.CountDownLatch(1)
+                        var said = ""
+                        main.post { said = runCatching { PhoneSnap.undoDone(u) }.getOrDefault("Otto could not change the log."); done.countDown() }
+                        done.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        a.channel.send(Msg.ack(u.id, said.startsWith("Removed"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
                     }
                     "key" -> {
@@ -618,6 +628,15 @@ object PhoneSnap {
 
     /** Puts a job the phone reported into that vehicle's log. The distance and engine time since are what its recorded drives since then add up to. */
     @Synchronized
+    /** Takes out the one entry the phone named, matched exactly. Nothing else in the log is touched. */
+    fun undoDone(u: com.cardash.link.SvcUndo): String {
+        val car = Cars.list.firstOrNull { it.id == u.car } ?: return "Otto does not have that vehicle any more."
+        if (Prefs.demo) return "Otto is in demo mode, so nothing was changed."
+        val e = Health.log.firstOrNull { it.car == u.car && it.key == u.key && it.at == u.at } ?: return "That entry is not in Otto's log any more."
+        Health.undo(e)
+        return "Removed: ${jobName(u.key) ?: "entry"}, ${car.name}."
+    }
+
     fun logDone(d: SvcDone): String {
         val car = Cars.list.firstOrNull { it.id == d.car } ?: return "Otto does not have that vehicle any more."
         val name = jobName(d.key) ?: return "Otto does not know that job."

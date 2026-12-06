@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -78,6 +79,10 @@ internal fun ServiceTab() {
         return
     }
     var asking by remember { mutableStateOf<SnapService?>(null) }
+    var whenDone by remember { mutableStateOf<Long?>(null) }
+    var removing by remember { mutableStateOf<com.cardash.link.SnapLog?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val zone = remember { java.time.ZoneId.systemDefault() }
     val waiting = Store.svcQueue.filter { it.car == s.id }
 
     VehicleSwitch()
@@ -101,7 +106,7 @@ internal fun ServiceTab() {
                     val shape = RoundedCornerShape(12.dp)
                     if (queued) Icon(Icons.Filled.Schedule, "Waiting for Otto", Modifier.size(22.dp), tint = Warn)
                     else Text(
-                        "DONE TODAY", Modifier.clip(shape).background(Accent.copy(alpha = 0.12f)).border(1.dp, Accent.copy(alpha = 0.5f), shape).clickable { asking = j }.padding(horizontal = 12.dp, vertical = 8.dp),
+                        "MARK DONE", Modifier.clip(shape).background(Accent.copy(alpha = 0.12f)).border(1.dp, Accent.copy(alpha = 0.5f), shape).clickable { whenDone = null; asking = j }.padding(horizontal = 12.dp, vertical = 8.dp),
                         fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 12.sp, letterSpacing = 1.5.sp, color = Accent,
                     )
                 }
@@ -120,20 +125,52 @@ internal fun ServiceTab() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(e.name, Modifier.weight(1f), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Body(day.format(Date(e.at)), Dim, 15)
+                    Icon(Icons.Filled.Close, "Remove this entry", Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(8.dp)).clickable { removing = e }.padding(5.dp), tint = Faint)
                 }
             }
         }
     }
-    Body("Intervals are counted from the distance and engine hours Otto records in this vehicle. An entry made by mistake is removed on Otto's Health page.", Faint, 14, Modifier.padding(horizontal = 4.dp))
+    Body("Intervals are counted from the distance and engine hours Otto records in this vehicle. Tap the cross beside an entry made by mistake to take it out again.", Faint, 14, Modifier.padding(horizontal = 4.dp))
 
+    removing?.let { e ->
+        val linked = LinkClient.state == LinkClient.State.CONNECTED
+        AlertDialog(
+            onDismissRequest = { removing = null }, containerColor = PanelTop,
+            title = { Text("Remove this entry?", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
+            text = { Body("${e.name}, ${SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(e.at))}. " + if (linked) "Otto takes it out of the ${s.car}'s log and counts that job from the entry before it." else "Otto is not in reach. Link the two, then remove it.", Dim, 17) },
+            confirmButton = { if (linked) TextButton({ LinkClient.undoService(s.id, e.key, e.at); removing = null }) { Text("Remove", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Warn) } },
+            dismissButton = { TextButton({ removing = null }) { Text(if (linked) "Cancel" else "OK", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink) } },
+        )
+    }
     asking?.let { j ->
         AlertDialog(
             onDismissRequest = { asking = null }, containerColor = PanelTop,
-            title = { Text("${j.name}: done today?", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
-            text = { Body("Otto logs it for the ${s.car} and counts the next interval from today." + (if (LinkClient.state != LinkClient.State.CONNECTED) " Otto is not in reach, so it is sent the next time the two link." else ""), Dim, 17) },
+            title = { Text("${j.name}: done?", fontFamily = Raj, fontWeight = FontWeight.Bold, color = Ink) },
+            text = {
+                val now = System.currentTimeMillis()
+                val at = whenDone ?: now
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val today = java.time.LocalDate.now(zone)
+                        @Composable fun pick(text: String, on: Boolean, tap: () -> Unit) {
+                            val sh = RoundedCornerShape(12.dp)
+                            Text(text, Modifier.clip(sh).background(if (on) Accent.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (on) Accent else Line, sh).clickable(onClick = tap).padding(horizontal = 12.dp, vertical = 9.dp), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = if (on) Accent else Dim)
+                        }
+                        val lab = com.cardash.link.SvcRules.label(at, now, zone)
+                        pick("Today", lab == "today") { whenDone = null }
+                        pick("Yesterday", lab == "yesterday") { whenDone = com.cardash.link.SvcRules.at(today.minusDays(1), now, zone) }
+                        pick(if (lab.startsWith("on ")) lab.removePrefix("on ") else "Another day", lab.startsWith("on ")) {
+                            val d = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+                            android.app.DatePickerDialog(ctx, { _, y, m, dd -> com.cardash.link.SvcRules.at(java.time.LocalDate.of(y, m + 1, dd), System.currentTimeMillis(), zone)?.let { whenDone = it } }, d.year, d.monthValue - 1, d.dayOfMonth)
+                                .apply { datePicker.maxDate = now; datePicker.minDate = now - com.cardash.link.SvcRules.MAX_DAYS * 86_400_000L }.show()
+                        }
+                    }
+                    Body("Otto logs it for the ${s.car} as done ${com.cardash.link.SvcRules.label(at, now, zone)} and counts the next interval from then, using the drives it recorded since." + (if (LinkClient.state != LinkClient.State.CONNECTED) " Otto is not in reach, so it is sent the next time the two link." else ""), Dim, 17)
+                }
+            },
             confirmButton = {
                 TextButton({
-                    Store.markDone(s.id, j.key, j.name, System.currentTimeMillis()); asking = null
+                    Store.markDone(s.id, j.key, j.name, whenDone ?: System.currentTimeMillis()); asking = null
                     if (LinkClient.state == LinkClient.State.CONNECTED) LinkClient.say("Sending to Otto…") else LinkClient.say("${j.name} is saved. It goes to Otto as soon as the two are in reach.")
                     LinkClient.flush()
                 }) { Text("Log it", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent) }
