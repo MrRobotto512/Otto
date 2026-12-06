@@ -80,6 +80,9 @@ object LinkClient {
     var playing by mutableStateOf<com.cardash.link.NowPlaying?>(null); private set
     /** Where Otto's navigation is headed and when it expects to arrive, while linked and a route is under way. */
     var route by mutableStateOf<com.cardash.link.RouteNow?>(null); private set
+    private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
+    /** Tells the tablet this phone's name again, after it was changed. */
+    fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
     /** Presses one of the remote's buttons on the tablet. Nothing happens when the link is down. */
     fun remote(act: String) { val ch = channel ?: return; scope.launch { runCatching { ch.send(com.cardash.link.Remote.act(act)) } } }
     private val seen = ArrayList<Pos>()
@@ -188,7 +191,7 @@ object LinkClient {
         sock.use { s ->
             s.soTimeout = 8000
             val ch = LinkHandshake.phone(s.getInputStream(), s.getOutputStream(), Store.phoneId, secret)
-            ch.send(Msg.hello(Build.MODEL ?: "Phone", "phone"))
+            ch.send(Msg.hello(myName(), "phone"))
             // back at the truck: the note, photo and meter timer of the stop that just ended are done with
             if (com.cardash.link.ParkRules.finished(Store.extrasAt, System.currentTimeMillis())) { Store.clearExtras(); appCtx?.let { Meter.cancel(it) } }
             channel = ch; state = State.CONNECTED

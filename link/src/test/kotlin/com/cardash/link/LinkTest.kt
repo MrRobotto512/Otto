@@ -266,13 +266,13 @@ class TripLogTest {
 
     @Test fun `the export says what is an estimate and leaves blank what is not known`() {
         val csv = SnapRules.drivesCsv(listOf(d(1, km = 1.0, fuelL = 0.1), d(0)), true, 3.5f, utc).split("\r\n")
-        org.junit.Assert.assertEquals("Date,Start,Miles,Engine on (min),Standing (min),Fuel est. (gal),Economy est. (mpg),Fuel cost est.", csv[0])
-        org.junit.Assert.assertEquals("2026-05-28,20:26,10.0,30,5,1.00,10.0,3.50", csv[1])
+        org.junit.Assert.assertEquals("Date,Start,Miles,Engine on (min),Standing (min),Fuel est. (gal),Economy est. (mpg),Fuel cost est.,Phones linked", csv[0])
+        org.junit.Assert.assertEquals("2026-05-28,20:26,10.0,30,5,1.00,10.0,3.50,", csv[1])
         // a short hop: no economy figure
-        org.junit.Assert.assertEquals("2026-05-28,21:26,0.6,30,5,0.03,,0.09", csv[2])
+        org.junit.Assert.assertEquals("2026-05-28,21:26,0.6,30,5,0.03,,0.09,", csv[2])
         org.junit.Assert.assertEquals("", csv[3])
         val metric = SnapRules.drivesCsv(listOf(d(0)), false, null, utc).split("\r\n")
-        org.junit.Assert.assertEquals("2026-05-28,20:26,16.1,30,5,3.79,23.5,", metric[1])
+        org.junit.Assert.assertEquals("2026-05-28,20:26,16.1,30,5,3.79,23.5,,", metric[1])
         val fills = SnapRules.fillsCsv(listOf(SnapFill(t0, 20.4f, 95f, null), SnapFill(t0 + 86_400_000L, 12f, 90f, 6.5f)), true, utc).split("\r\n")
         org.junit.Assert.assertEquals("2026-05-28,20:26,20.4,95,", fills[1]); org.junit.Assert.assertEquals("2026-05-29,20:26,12.0,90,15.3", fills[2])
     }
@@ -596,5 +596,44 @@ class EtaTest {
     @Test fun `an estimate whose time has passed is not offered`() {
         val r = RouteNow("Home", at(15, 45), 0)
         assertTrue(EtaRules.current(r, at(15, 45, 30))); assertFalse(EtaRules.current(r, at(15, 46, 1)))
+    }
+}
+
+class PresenceTest {
+    private val m = 60_000L
+    @Test fun `a phone linked through a drive is named on it, and a brief touch is not`() {
+        var l = emptyList<Seen>()
+        for (t in 0..20) l = PresenceRules.note(l, "a", "Dad", 1000 * m + t * m)          // linked 20 minutes
+        l = PresenceRules.note(l, "b", "Teen", 1005 * m); l = PresenceRules.note(l, "b", "Teen", 1005 * m + 30_000) // half a minute
+        assertEquals(listOf("Dad"), PresenceRules.aboard(l, 1002 * m, 1015 * m))
+        assertEquals(emptyList<String>(), PresenceRules.aboard(l, 1030 * m, 1040 * m))
+        assertEquals(emptyList<String>(), PresenceRules.aboard(l, 1019 * m + 30_000, 1040 * m)) // only the last half minute overlaps
+    }
+
+    @Test fun `a link that drops for a moment is one stretch, a long gap starts another`() {
+        var l = PresenceRules.note(emptyList(), "a", "Dad", 100 * m)
+        l = PresenceRules.note(l, "a", "Dad", 101 * m + 30_000); assertEquals(1, l.size)
+        l = PresenceRules.note(l, "a", "Dad", 110 * m); assertEquals(2, l.size)
+        // the gap is not counted as time aboard
+        assertEquals(emptyList<String>(), PresenceRules.aboard(l, 103 * m, 109 * m))
+    }
+
+    @Test fun `a renamed phone goes by its new name, and old stretches are forgotten`() {
+        var l = emptyList<Seen>()
+        for (t in 0..5) l = PresenceRules.note(l, "a", "SM-S942U", 100 * m + t * m)
+        for (t in 0..5) l = PresenceRules.note(l, "a", "Dad", 500 * m + t * m)
+        assertEquals(listOf("Dad"), PresenceRules.aboard(l, 100 * m, 106 * m))
+        val later = PresenceRules.note(l, "a", "Dad", 500 * m + PresenceRules.KEEP_MS)
+        assertEquals(2, later.size) // the stretch at 100 min is past keeping; the one at 500 min ends exactly at the limit
+        val back = PresenceRules.unpack(PresenceRules.pack(l)); assertEquals(l.size, back.size); assertEquals("Dad", back.last().name)
+        assertTrue(PresenceRules.unpack("junk").isEmpty())
+    }
+
+    @Test fun `who was linked crosses with the drive and is totalled by phone`() {
+        val d1 = SnapDrive(1000, 10.0, 1.0, 600, 60, listOf("Dad", "Teen")); val d2 = SnapDrive(2000, 5.0, 0.5, 300, 0, listOf("Teen")); val d3 = SnapDrive(3000, 2.0, 0.2, 300, 0)
+        val h = SnapMsg.readHistory(SnapMsg.history(History(listOf(d1, d2, d3), emptyList())))!!
+        assertEquals(listOf("Dad", "Teen"), h.drives[0].who); assertTrue(h.drives[2].who.isEmpty())
+        assertEquals(listOf(Triple("Teen", 2, 15.0), Triple("Dad", 1, 10.0)), SnapRules.byPhone(h.drives, 0, 5000))
+        assertTrue(SnapRules.drivesCsv(listOf(d1), true, null, java.util.TimeZone.getTimeZone("UTC")).split("\r\n")[1].endsWith(",Dad + Teen"))
     }
 }

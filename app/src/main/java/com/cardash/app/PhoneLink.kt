@@ -136,6 +136,18 @@ object PhoneLink {
 
     var tabletId = ""; private set
     val phones = mutableStateListOf<PhoneRules.Phone>()
+    /** When each paired phone was linked, kept for tagging drives with who was aboard. Guests are not noted. */
+    @Volatile private var seen = listOf<com.cardash.link.Seen>()
+    private var seenSaved = 0L
+    private fun noteSeen(id: String, name: String) {
+        val now = System.currentTimeMillis()
+        val grew = seen.size
+        seen = com.cardash.link.PresenceRules.note(seen, id, name, now)
+        if (seen.size != grew || now - seenSaved > 60_000) { seenSaved = now; prefs.edit().putString("seen", com.cardash.link.PresenceRules.pack(seen)).apply() }
+    }
+    /** Names of the paired phones linked for at least a minute between the two times. */
+    fun aboard(start: Long, end: Long): List<String> = com.cardash.link.PresenceRules.aboard(seen, start, end)
+
     /** Ids of the phones connected right now. */
     val connected = mutableStateListOf<String>()
     /** The secret on the pairing screen, while it is open. */
@@ -173,6 +185,7 @@ object PhoneLink {
         tabletId = prefs.getString("id", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("id", it).apply() }
         // a trip that was under way when the tablet was switched off carries on: its stop on offer comes back
         prefs.getString("trip", null)?.let { com.cardash.link.TripRules.unpack(it) }?.let { s -> trip = s; if (!s.driving) offer = s.stop }
+        seen = com.cardash.link.PresenceRules.unpack(prefs.getString("seen", "[]") ?: "[]")
         val kept = PhoneRules.unpack(prefs.getString("phones", "").orEmpty()) { runCatching { open(it) }.getOrNull() }
         phones.clear(); phones.addAll(PhoneRules.live(kept, System.currentTimeMillis()))
         if (phones.size != kept.size) save()
@@ -248,6 +261,7 @@ object PhoneLink {
                         // what Otto knows about the truck, on linking and about once a minute after
                         // a guest is told nothing about the vehicle or where it is
                         if (guest) { Thread.sleep(8000); continue }
+                        main.post { noteSeen(a.phoneId, name) }
                         if (tick++ % 8 == 0) PhoneSnap.build()?.let { a.channel.send(it) }
                         Gps.loc?.let { l ->
                             val age = (android.os.SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
@@ -315,6 +329,10 @@ object PhoneLink {
                             if (pairing?.contentEquals(a.secret) == true) pairing = null
                             val next = PhoneRules.added(phones.toList(), PhoneRules.Phone(a.phoneId, name, a.secret, until))
                             phones.clear(); phones.addAll(next); save()
+                        } else main.post {
+                            // a phone that was given a new name on its own screen goes by it here too
+                            val i = phones.indexOfFirst { it.id == a.phoneId }
+                            if (i >= 0 && phones[i].name != name) { val p = phones[i]; phones[i] = PhoneRules.Phone(p.id, name, p.secret, p.guestUntil); save() }
                         }
                     }
                     "ping" -> a.channel.send(Msg.pong())
@@ -495,7 +513,7 @@ object PhoneSnap {
             Health.kmOf(car.id), Health.hoursOf(car.id),
             Health.findings(trips, car.id).map { SnapNote(it.level, it.title, it.detail) },
             Health.SERVICE.map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
-            drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt())) },
+            drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt()), PhoneLink.aboard(it.startMs, it.startMs + (it.runS * 1000).toLong())) },
             Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
             Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
             // the price of the grade this vehicle runs on, when one is set

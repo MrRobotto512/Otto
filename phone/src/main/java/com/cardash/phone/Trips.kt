@@ -82,6 +82,14 @@ internal fun TripLog() {
 
     // months, newest first; the newest is open
     val cal = remember { Calendar.getInstance() }
+    val who = remember(h.drives, now) { SnapRules.byPhone(h.drives, now - 30 * 86_400_000L, now + 1) }
+    if (who.isNotEmpty()) {
+        Label("Phones linked on drives · 30 days")
+        Panel(pad = 16.dp) {
+            who.forEach { (n, count, km) -> Body("$n · $count drive${if (count == 1) "" else "s"} · ${SnapRules.dist(km, s.imperial)}", Ink, 17, lines = 1) }
+            Body("A phone counts when it was linked to Otto for at least a minute of the drive. That shows who was aboard, not who was at the wheel.", Faint, 14)
+        }
+    }
     val months = remember(h.drives) { h.drives.groupBy { d -> cal.timeInMillis = d.start; cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH) }.toSortedMap(compareByDescending { it }) }
     var open by remember(s.id) { mutableStateOf(months.keys.firstOrNull()) }
     val title = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
@@ -155,6 +163,7 @@ private fun DriveRow(d: SnapDrive, time: String, imperial: Boolean, price: Float
         Column(Modifier.weight(1f)) {
             Text(time, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1)
             Body(SnapRules.duration(d.runS.toLong()) + (if (d.idleS >= 60) " · ${SnapRules.duration(d.idleS.toLong())} standing" else ""), Dim, 14)
+            if (d.who.isNotEmpty()) Body("Linked: " + d.who.joinToString(", "), Accent, 14, lines = 1)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(if (d.km < 0.1) "Not driven" else SnapRules.dist(d.km, imperial), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (d.km < 0.1) Dim else Ink)

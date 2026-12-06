@@ -442,6 +442,19 @@ internal fun LinkTab(act: Actions) {
         Fact(Icons.Filled.Wifi, "Works on shared Wi-Fi or this phone's hotspot")
         Fact(Icons.Filled.CloudOff, "No server and no account")
     }
+    Label("This phone's name")
+    Panel(pad = 14.dp) {
+        var name by remember { mutableStateOf(Store.myName) }
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.CenterStart) {
+            if (name.isEmpty()) Body(android.os.Build.MODEL ?: "Phone", Faint, 20)
+            BasicTextField(
+                name, { name = it.take(40); Store.saveName(name) }, Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(fontFamily = Raj, fontWeight = FontWeight.Medium, fontSize = 20.sp, color = Ink), cursorBrush = SolidColor(Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { LinkClient.rename() }),
+            )
+        }
+        Body("Otto lists this phone by this name and shows it on the drives it was linked for. A first name works well.", Faint, 14)
+    }
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth().height(54.dp).clip(shape).border(1.dp, Line, shape).clickable { ask = true }, contentAlignment = Alignment.Center) {
         Text("Unpair this phone", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Dim)

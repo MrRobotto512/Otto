@@ -29,7 +29,8 @@ class SnapCause(val what: String, val check: String)
 class SnapCode(val code: String, val module: String, val state: String, val meaning: String, val causes: List<SnapCause>)
 
 /** One recorded drive. Fuel is estimated from air flow. */
-class SnapDrive(val start: Long, val km: Double, val fuelL: Double, val runS: Int, val idleS: Int)
+/** [who] names the paired phones that were linked for at least a minute of the drive; empty when none were or it is not known. */
+class SnapDrive(val start: Long, val km: Double, val fuelL: Double, val runS: Int, val idleS: Int, val who: List<String> = emptyList())
 
 /** Fuel going in, noticed by the tablet from the gauge. */
 class SnapFill(val at: Long, val gal: Float, val toPct: Float, val kmPerL: Float?)
@@ -138,13 +139,14 @@ object SnapMsg {
     private fun time(j: JSONObject, k: String): Long? = j.optLong(k, -1).takeIf { it > 0 }
     private fun drive(j: JSONObject): SnapDrive? {
         val start = time(j, "start"); val km = num(j, "km", 0.0..5000.0); val fuelL = num(j, "fuelL", 0.0..1000.0); val run = j.optInt("runS", -1); val idle = j.optInt("idleS", -1)
-        return if (start == null || km == null || fuelL == null || run !in 0..604_800 || idle !in 0..run) null else SnapDrive(start, km, fuelL, run, idle)
+        return if (start == null || km == null || fuelL == null || run !in 0..604_800 || idle !in 0..run) null else SnapDrive(start, km, fuelL, run, idle,
+            j.optJSONArray("who")?.let { a -> (0 until a.length()).map { a.optString(it).filter { c -> c >= ' ' }.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(PresenceRules.MAX_NAMES) } ?: emptyList())
     }
     private fun fill(j: JSONObject): SnapFill? {
         val at = time(j, "at"); val gal = num(j, "gal", 0.1..200.0); val to = num(j, "toPct", 0.0..100.0)
         return if (at == null || gal == null || to == null) null else SnapFill(at, gal.toFloat(), to.toFloat(), num(j, "kmPerL", 0.5..50.0)?.toFloat())
     }
-    private fun driveJson(d: SnapDrive) = JSONObject().put("start", d.start).put("km", d.km).put("fuelL", d.fuelL).put("runS", d.runS).put("idleS", d.idleS)
+    private fun driveJson(d: SnapDrive) = JSONObject().put("start", d.start).put("km", d.km).put("fuelL", d.fuelL).put("runS", d.runS).put("idleS", d.idleS).apply { if (d.who.isNotEmpty()) put("who", org.json.JSONArray(d.who)) }
     private fun fillJson(f: SnapFill) = JSONObject().put("at", f.at).put("gal", f.gal.toDouble()).put("toPct", f.toPct.toDouble()).apply { if (f.kmPerL != null) put("kmPerL", f.kmPerL.toDouble()) }
 
     /** The phone's own long record of one vehicle's drives and fill-ups, as text to keep in a file. */
@@ -207,6 +209,11 @@ object SnapRules {
         (kept.fills.associateBy { it.at } + fills.associateBy { it.at }).values.sortedBy { it.at }.takeLast(KEEP_FILLS),
     )
 
+    /** For each phone, how many drives it was linked on and how far, between [from] and [to]; most distance first. */
+    fun byPhone(drives: List<SnapDrive>, from: Long, to: Long): List<Triple<String, Int, Double>> =
+        drives.filter { it.start in from until to }.flatMap { d -> d.who.map { it to d } }.groupBy({ it.first }, { it.second })
+            .map { (n, ds) -> Triple(n, ds.size, ds.sumOf { it.km }) }.sortedWith(compareByDescending<Triple<String, Int, Double>> { it.third }.thenBy { it.first })
+
     fun money(v: Double): String = String.format(Locale.US, "$%.2f", v)
 
     /** What the fuel a stretch of driving used would cost at [price] a gallon. Null with no price: no price, no cost. */
@@ -231,13 +238,14 @@ object SnapRules {
      */
     fun drivesCsv(drives: List<SnapDrive>, imperial: Boolean, price: Float?, zone: java.util.TimeZone): String {
         val day = stamp(zone, "yyyy-MM-dd"); val hm = stamp(zone, "HH:mm")
-        val sb = StringBuilder("Date,Start,${if (imperial) "Miles" else "Km"},Engine on (min),Standing (min),${if (imperial) "Fuel est. (gal)" else "Fuel est. (L)"},${if (imperial) "Economy est. (mpg)" else "Economy est. (L/100 km)"},Fuel cost est.\r\n")
+        val sb = StringBuilder("Date,Start,${if (imperial) "Miles" else "Km"},Engine on (min),Standing (min),${if (imperial) "Fuel est. (gal)" else "Fuel est. (L)"},${if (imperial) "Economy est. (mpg)" else "Economy est. (L/100 km)"},Fuel cost est.,Phones linked\r\n")
         for (d in drives.sortedBy { it.start }) {
             val t = java.util.Date(d.start)
             val eco = mpg(d.km, d.fuelL)?.let { if (imperial) f(it, 1) else f(d.fuelL / d.km * 100, 1) } ?: ""
             sb.append(day.format(t)).append(',').append(hm.format(t)).append(',').append(f(if (imperial) d.km * MI else d.km, 1)).append(',')
                 .append(f(d.runS / 60.0, 0)).append(',').append(f(d.idleS / 60.0, 0)).append(',').append(f(if (imperial) d.fuelL / GAL else d.fuelL, 2)).append(',')
-                .append(eco).append(',').append(cost(d.fuelL, price)?.let { f(it, 2) } ?: "").append("\r\n")
+                .append(eco).append(',').append(cost(d.fuelL, price)?.let { f(it, 2) } ?: "").append(',')
+                .append(d.who.joinToString(" + ") { it.replace(',', ' ').replace('"', ' ') }).append("\r\n")
         }
         return sb.toString()
     }

@@ -102,6 +102,10 @@ object Store {
     }
     fun dropTrip() { tripOut = null; prefs.edit().remove("tripOut").apply() }
 
+    /** What this phone calls itself to Otto, e.g. "Dad". Blank means the phone's model name is used. */
+    var myName by mutableStateOf(""); private set
+    fun saveName(n: String) { myName = n.filter { it >= ' ' }.take(40); prefs.edit().putString("myName", myName).apply() }
+
     /** When this phone's guest pairing ends, as the tablet said; 0 when it is paired in full. */
     var guestUntil by mutableStateOf(0L); private set
     val guest get() = guestUntil > 0
@@ -171,7 +175,7 @@ object Store {
         runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
         runCatching { JSONArray(prefs.getString("plan", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { plan.add(it) } }
         leaves.addAll(com.cardash.link.LeaveRules.live(com.cardash.link.LeaveRules.unpack(prefs.getString("leaves", "[]") ?: "[]"), System.currentTimeMillis()))
-        guestUntil = prefs.getLong("guestUntil", 0)
+        guestUntil = prefs.getLong("guestUntil", 0); myName = prefs.getString("myName", "") ?: ""
         tripOut = prefs.getString("tripOut", null)?.let { Msg.parse(it) }?.let { Msg.readTrip(it) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
