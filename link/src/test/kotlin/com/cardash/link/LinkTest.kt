@@ -123,4 +123,34 @@ class LinkTest {
         assertNull(Msg.readDest(JSONObject("{\"t\":\"dest\",\"id\":\"0123456789abcdef\",\"query\":\"  \"}")))
         assertNotNull(Msg.parse(Msg.ping())); assertNull(Msg.parse("not json")); assertNull(Msg.parse("{}"))
     }
+
+    @Test fun `the parked spot is the last still, sharp, recent fix`() {
+        val now = 1_000_000_000L
+        fun pos(lat: Double, speed: Float = 0f, acc: Float = 8f, ageMs: Long = 5_000) = Pos(lat, -97.7, acc, speed, now - ageMs)
+        assertNotNull(ParkRules.parked(pos(30.25), now))
+        assertNull(ParkRules.parked(pos(30.25, speed = 12f), now))          // still driving when the link dropped
+        assertNull(ParkRules.parked(pos(30.25, acc = 80f), now))            // too vague to walk to
+        assertNull(ParkRules.parked(pos(30.25, ageMs = 200_000), now))      // too old to say where it stopped
+        assertNull(ParkRules.parked(null, now)); assertNull(ParkRules.parked(Pos(30.25, -97.7, 8f, 0f, now + 5_000), now))
+        val old = pos(30.25, ageMs = 86_400_000)
+        // a good last fix replaces the old spot
+        assertEquals(30.30, ParkRules.after(old, listOf(pos(30.28, speed = 20f, ageMs = 60_000), pos(30.30)), now)!!.lat, 1e-9)
+        // nothing heard this time: the old spot stands
+        assertEquals(30.25, ParkRules.after(old, emptyList(), now)!!.lat, 1e-9)
+        // heard, never good, but never anywhere else either: the old spot stands
+        assertEquals(30.25, ParkRules.after(old, listOf(pos(30.25, acc = 90f)), now)!!.lat, 1e-9)
+        // seen somewhere else and no good last fix: the old spot is wrong and is forgotten, nothing is guessed
+        assertNull(ParkRules.after(old, listOf(pos(30.40, speed = 25f)), now)); assertNull(ParkRules.after(null, listOf(pos(30.40, speed = 25f)), now))
+        assertEquals(111_195.0, ParkRules.metres(30.0, -97.0, 31.0, -97.0), 50.0)
+        assertEquals("just now", ParkRules.ago(now - 20_000, now)); assertEquals("1 minute ago", ParkRules.ago(now - 61_000, now)); assertEquals("3 hours ago", ParkRules.ago(now - 3 * 3_600_000L - 5, now)); assertEquals("2 days ago", ParkRules.ago(now - 49 * 3_600_000L, now))
+    }
+
+    @Test fun `a position crosses the link only when every figure is possible`() {
+        val now = 5_000_000L
+        val p = PosMsg.read(JSONObject(PosMsg.pos(30.2672, -97.7431, 6.5f, 0.2f, 4_000)), now)!!
+        assertEquals(30.2672, p.lat, 1e-9); assertEquals(6.5f, p.acc, 1e-4f); assertEquals(now - 4_000, p.at)
+        for (bad in listOf("{\"t\":\"pos\",\"lat\":30,\"lon\":-97}", "{\"t\":\"pos\",\"lat\":0,\"lon\":0,\"acc\":5,\"speed\":0,\"age\":1}", "{\"t\":\"pos\",\"lat\":95,\"lon\":1,\"acc\":5,\"speed\":0,\"age\":1}",
+            "{\"t\":\"pos\",\"lat\":30,\"lon\":-97,\"acc\":5,\"speed\":0,\"age\":-5}", "{\"t\":\"pos\",\"lat\":30,\"lon\":-97,\"acc\":5,\"speed\":900,\"age\":1}", "{\"t\":\"dest\"}"))
+            assertNull(bad, PosMsg.read(JSONObject(bad), now))
+    }
 }

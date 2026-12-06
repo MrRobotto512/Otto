@@ -14,6 +14,9 @@ import com.cardash.link.LinkException
 import com.cardash.link.LinkHandshake
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
+import com.cardash.link.ParkRules
+import com.cardash.link.Pos
+import com.cardash.link.PosMsg
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,6 +43,18 @@ object FindRules {
         return (1..254).filter { it != p[3] }.map { "${p[0]}.${p[1]}.${p[2]}.$it" }
     }
 
+    /**
+     * Only Wi-Fi and the phone's own hotspot are searched. A mobile-data interface can carry a private-looking
+     * address too, and its neighbours are strangers on the carrier's network.
+     */
+    fun wifiLike(name: String) = Regex("^(wlan|swlan|ap|softap|wl|wifi)[a-z_]*\\d*$").matches(name.lowercase())
+
+    /** How long to wait before looking again: quick while the app is on screen, slow and battery-friendly behind it. */
+    fun retryMs(onScreen: Boolean) = if (onScreen) 4_000L else 30_000L
+
+    /** Behind the screen the whole network is tried at most this often; in between only the addresses already known. */
+    const val SWEEP_MS = 120_000L
+
     /** The name the tablet announces itself under. */
     fun serviceName(tabletId: String) = "Otto-$tabletId"
 }
@@ -54,8 +69,21 @@ object LinkClient {
     var state by mutableStateOf(State.NOT_PAIRED); private set
     /** The tablet's last answer, or what went wrong, in one sentence. */
     var note by mutableStateOf<String?>(null)
+    /** Whether [note] is good news; decides its mark on screen. */
+    var noteGood by mutableStateOf(true); private set
+    fun say(text: String, good: Boolean = true) { noteGood = good; note = text }
     /** Testing only: an address to try first. */
     var manualHost: String? = null
+    /** The tablet's latest position while the link is up; null when it has sent none. */
+    var live by mutableStateOf<Pos?>(null); private set
+    private val seen = ArrayList<Pos>()
+    /** Who wants the link up: the screen, the background service, or both. It runs while anyone does. */
+    private val holders = HashSet<String>()
+    private var lastSweep = 0L
+    private val onScreen get() = "screen" in holders
+
+    @Synchronized fun hold(ctx: Context, who: String) { holders.add(who); start(ctx) }
+    @Synchronized fun release(who: String) { holders.remove(who); if (holders.isEmpty()) stop() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -67,22 +95,27 @@ object LinkClient {
     private var listener: NsdManager.DiscoveryListener? = null
     private var lock: WifiManager.MulticastLock? = null
 
-    fun start(ctx: Context) {
+    private fun start(ctx: Context) {
         if (job?.isActive == true) return
         if (!Store.paired) { state = State.NOT_PAIRED; return }
         state = State.SEARCHING
         discover(ctx.applicationContext)
         job = scope.launch {
             while (isActive && Store.paired) {
-                runCatching { session() }.onFailure { if (it is LinkException) { Log.i("OttoPhone", "link refused: ${it.message}"); note = "A device answered but is not your Otto: ${it.message}." } }
+                runCatching { session() }.onFailure { if (it is LinkException) { Log.i("OttoPhone", "link refused: ${it.message}"); say("A device answered but is not your Otto: ${it.message}.", good = false) } }
                 channel = null
                 if (Store.paired) state = State.SEARCHING
-                delay(4000)
+                // look again at once when the screen asks; otherwise wait, in short steps so that opening the app is not held up
+                val until = System.currentTimeMillis() + FindRules.retryMs(onScreen)
+                while (isActive && System.currentTimeMillis() < until && !(onScreen && System.currentTimeMillis() > until - FindRules.retryMs(false) + FindRules.retryMs(true))) delay(1000)
             }
         }
     }
 
-    fun stop() {
+    /** Ends the link whoever holds it: for unpairing and pairing afresh. Holders must ask again. */
+    @Synchronized fun reset() { holders.clear(); stop() }
+
+    private fun stop() {
         job?.cancel(); job = null; channel = null
         runCatching { socket?.close() }; socket = null
         runCatching { listener?.let { nsd?.stopServiceDiscovery(it) } }; listener = null
@@ -122,7 +155,7 @@ object LinkClient {
     }
 
     private fun ownAddresses(): List<String> = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
+        NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && FindRules.wifiLike(it.name) }
             .flatMap { it.inetAddresses.toList() }.filterIsInstance<Inet4Address>().mapNotNull { it.hostAddress }
     }.getOrDefault(emptyList())
 
@@ -132,7 +165,10 @@ object LinkClient {
 
     /** The first address that accepts a connection on Otto's port: a named one, the announced one, then the neighbours. */
     private suspend fun find(): Socket? {
-        listOfNotNull(manualHost, announced).forEach { h -> open(h, 2500)?.let { return it } }
+        listOfNotNull(manualHost, announced, Store.lastHost).distinct().forEach { h -> open(h, 2500)?.let { return it } }
+        val now = System.currentTimeMillis()
+        if (!onScreen && now - lastSweep < FindRules.SWEEP_MS) return null
+        lastSweep = now
         val hosts = ownAddresses().flatMap { FindRules.neighbours(it) }.distinct()
         if (hosts.isEmpty()) return null
         return coroutineScope { hosts.map { h -> async { open(h, 700) } }.awaitAll() }.let { all -> all.filterNotNull().also { it.drop(1).forEach { s -> runCatching { s.close() } } }.firstOrNull() }
@@ -147,6 +183,8 @@ object LinkClient {
             val ch = LinkHandshake.phone(s.getInputStream(), s.getOutputStream(), Store.phoneId, secret)
             ch.send(Msg.hello(Build.MODEL ?: "Phone", "phone"))
             channel = ch; state = State.CONNECTED
+            (s.inetAddress?.hostAddress)?.takeIf { it != "127.0.0.1" }?.let { Store.saveHost(it) }
+            synchronized(seen) { seen.clear() }
             Store.queue.toList().forEach { ch.send(Msg.dest(it)) }
             s.soTimeout = 45000
             val pinger = scope.launch { while (isActive) { delay(15000); runCatching { ch.send(Msg.ping()) }.onFailure { runCatching { s.close() } } } }
@@ -154,11 +192,18 @@ object LinkClient {
                 while (true) {
                     val m = Msg.parse(ch.receive() ?: break) ?: continue
                     when (m.optString("t")) {
-                        "ack" -> { Store.done(m.optString("id")); note = m.optString("text").take(200) }
+                        "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
+                        "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }
                     }
                 }
-            } finally { pinger.cancel() }
+            } finally {
+                pinger.cancel()
+                // The link is gone: the truck is where it last said it was, if that fix was still, sharp and recent.
+                val all = synchronized(seen) { seen.toList().also { seen.clear() } }
+                live = null
+                if (Store.paired) Store.savePark(ParkRules.after(Store.parked, all, System.currentTimeMillis()))
+            }
         }
     }
 }

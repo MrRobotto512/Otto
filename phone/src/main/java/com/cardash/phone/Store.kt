@@ -14,6 +14,7 @@ import com.cardash.link.Dest
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
 import com.cardash.link.Pairing
+import com.cardash.link.Pos
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -40,13 +41,24 @@ object Store {
     var secret: ByteArray? = null; private set
     /** Destinations not yet acknowledged by the tablet, oldest first. */
     val queue = mutableStateListOf<Dest>()
+    /** The last few places sent, newest first, to send again with one tap. Kept on this phone only. */
+    val recent = mutableStateListOf<Dest>()
     val paired get() = tabletId != null && secret != null
+    /** Where the truck was when the link last dropped. Kept on this phone only; one spot, replaced each time. */
+    var parked by mutableStateOf<Pos?>(null); private set
+    /** The address the tablet last answered at, tried first next time. */
+    var lastHost: String? = null; private set
+    /** Whether the link is kept up in the background, with a notification. */
+    var keep by mutableStateOf(false); private set
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("otto_phone", Context.MODE_PRIVATE)
         phoneId = prefs.getString("phoneId", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("phoneId", it).apply() }
         val s = prefs.getString("secret", null)?.let { runCatching { Base64.decode(open(it), Base64.NO_WRAP) }.getOrNull() }
         if (s != null && s.size == LinkRules.SECRET_BYTES) { secret = s; tabletId = prefs.getString("tabletId", null); tabletName = prefs.getString("tabletName", null) ?: "Otto" }
+        lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
+        if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
+        runCatching { JSONArray(prefs.getString("recent", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { recent.add(it) } }
         runCatching { JSONArray(prefs.getString("queue", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { queue.add(it) } }
     }
 
@@ -56,11 +68,27 @@ object Store {
     }
 
     fun unpair() {
-        secret = null; tabletId = null; queue.clear()
-        prefs.edit().remove("secret").remove("tabletId").remove("tabletName").remove("queue").apply()
+        secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null
+        prefs.edit().remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
+        savePark(null); saveKeep(false)
     }
 
-    fun enqueue(d: Dest) { queue.add(d); while (queue.size > 10) queue.removeAt(0); saveQueue() }
+    fun savePark(p: Pos?) {
+        parked = p
+        prefs.edit().apply {
+            if (p == null) { remove("parkLat"); remove("parkLon"); remove("parkAcc"); remove("parkAt") }
+            else { putLong("parkLat", java.lang.Double.doubleToLongBits(p.lat)); putLong("parkLon", java.lang.Double.doubleToLongBits(p.lon)); putFloat("parkAcc", p.acc); putLong("parkAt", p.at) }
+        }.apply()
+    }
+    fun saveHost(h: String) { if (h != lastHost) { lastHost = h; prefs.edit().putString("lastHost", h).apply() } }
+    fun saveKeep(v: Boolean) { keep = v; prefs.edit().putBoolean("keep", v).apply() }
+
+    fun enqueue(d: Dest) {
+        queue.add(d); while (queue.size > 10) queue.removeAt(0); saveQueue()
+        recent.removeAll { it.label.equals(d.label, ignoreCase = true) }; recent.add(0, d); while (recent.size > 6) recent.removeAt(recent.size - 1)
+        prefs.edit().putString("recent", JSONArray().apply { recent.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()
+    }
+    fun forgetRecent(d: Dest) { recent.remove(d); prefs.edit().putString("recent", JSONArray().apply { recent.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply() }
     fun done(id: String): Dest? = queue.firstOrNull { it.id == id }?.also { queue.remove(it); saveQueue() }
     private fun saveQueue() = prefs.edit().putString("queue", JSONArray().apply { queue.forEach { put(JSONObject(Msg.dest(it))) } }.toString()).apply()
 

@@ -54,6 +54,7 @@ import com.cardash.link.LinkException
 import com.cardash.link.LinkHandshake
 import com.cardash.link.LinkRules
 import com.cardash.link.Msg
+import com.cardash.link.PosMsg
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -195,6 +196,19 @@ object PhoneLink {
             c.soTimeout = 60000
             var name = known.firstOrNull { it.id == a.phoneId }?.name ?: "Phone"
             main.post { if (a.phoneId !in connected) connected.add(a.phoneId) }
+            // Where the tablet is, for "where I parked" on the phone: only a real GPS fix with a speed, never an old or made-up one.
+            thread(name = "phone-pos", isDaemon = true) {
+                try {
+                    while (!c.isClosed) {
+                        Gps.loc?.let { l ->
+                            val age = (android.os.SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
+                            if (age in 0..20_000 && l.hasAccuracy() && l.hasSpeed()) a.channel.send(PosMsg.pos(l.latitude, l.longitude, l.accuracy, l.speed, age))
+                        }
+                        Thread.sleep(8000)
+                    }
+                } catch (e: Exception) {
+                }
+            }
             while (true) {
                 val m = Msg.parse(a.channel.receive() ?: break) ?: continue
                 when (m.optString("t")) {
@@ -289,7 +303,7 @@ fun PhoneOfferLayer(modifier: Modifier) {
 fun ColumnScope.PhonePage(ctx: Context) {
     DisposableEffect(Unit) { onDispose { PhoneLink.closePairing(ctx) } }
     val text = PhoneLink.pairText()
-    Text("The Otto Companion app on a phone can send destinations to this screen. The two talk directly over the Wi-Fi or hotspot they share, encrypted; nothing goes through a server.", fontSize = 15.sp, color = Dim)
+    Text("The Otto Companion app on a phone can send destinations to this screen, and is told where this tablet is so it can show where you parked. The two talk directly over the Wi-Fi or hotspot they share, encrypted; nothing goes through a server.", fontSize = 15.sp, color = Dim)
     Row(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
         Column(Modifier.width(300.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (text != null) {

@@ -80,3 +80,69 @@ object Msg {
     fun pong(): String = JSONObject().put("t", "pong").toString()
     fun parse(text: String): JSONObject? = runCatching { JSONObject(text) }.getOrNull()?.takeIf { it.optString("t").isNotEmpty() }
 }
+
+/**
+ * Where the tablet is, as its own GPS reports it. [at] is on the receiving phone's clock: the moment the fix was
+ * taken, worked out from how old the tablet said it was. [speed] in metres a second, [acc] in metres.
+ */
+class Pos(val lat: Double, val lon: Double, val acc: Float, val speed: Float, val at: Long)
+
+/** Deciding where the truck was left, from the positions the tablet sent before the link dropped. */
+object ParkRules {
+    /** Slower than this (about 3 mph) counts as standing still. */
+    const val STILL = 1.5f
+    /** A fix older than this when the link dropped says nothing about where the truck stopped. */
+    const val FRESH_MS = 90_000L
+    /** A fix vaguer than this is not shown as a spot to walk to. */
+    const val MAX_ACC = 50f
+    /** Further than this from the remembered spot, the truck has plainly been moved. */
+    const val MOVED_M = 150.0
+
+    /** The spot to remember when the link drops at [dropAt]: the last fix, if it is recent, sharp and standing still. */
+    fun parked(last: Pos?, dropAt: Long): Pos? = last?.takeIf { dropAt - it.at in 0..FRESH_MS && it.speed < STILL && it.acc <= MAX_ACC }
+
+    /**
+     * What to remember after a link ends. A good last fix replaces the old spot. With no good fix, the old spot is
+     * kept only if nothing this time showed the truck somewhere else; otherwise it is forgotten, since it is known wrong.
+     */
+    fun after(old: Pos?, seen: List<Pos>, dropAt: Long): Pos? {
+        parked(seen.lastOrNull(), dropAt)?.let { return it }
+        if (old == null) return null
+        return if (seen.any { metres(old.lat, old.lon, it.lat, it.lon) > MOVED_M + it.acc }) null else old
+    }
+
+    fun metres(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1); val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2).let { it * it } + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2).let { it * it }
+        return 2 * r * Math.asin(Math.sqrt(a))
+    }
+
+    /** "12 minutes ago", "3 hours ago", "2 days ago": how long since the spot was recorded. */
+    fun ago(at: Long, now: Long): String {
+        val min = ((now - at) / 60_000).coerceAtLeast(0)
+        return when {
+            min < 1 -> "just now"
+            min < 60 -> "$min minute${if (min == 1L) "" else "s"} ago"
+            min < 48 * 60 -> "${min / 60} hour${if (min / 60 == 1L) "" else "s"} ago"
+            else -> "${min / 1440} days ago"
+        }
+    }
+}
+
+/** Position messages, kept beside [Msg]. */
+object PosMsg {
+    /** [ageMs]: how old the fix already was when the tablet sent it. */
+    fun pos(lat: Double, lon: Double, acc: Float, speed: Float, ageMs: Long): String =
+        JSONObject().put("t", "pos").put("lat", lat).put("lon", lon).put("acc", acc.toDouble()).put("speed", speed.toDouble()).put("age", ageMs).toString()
+
+    /** Null unless every figure is present and possible. [now] is the receiver's clock. */
+    fun read(o: JSONObject, now: Long): Pos? {
+        if (o.optString("t") != "pos") return null
+        val lat = o.optDouble("lat"); val lon = o.optDouble("lon"); val acc = o.optDouble("acc"); val speed = o.optDouble("speed"); val age = o.optLong("age", -1)
+        if (lat.isNaN() || lon.isNaN() || acc.isNaN() || speed.isNaN()) return null
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0 || (lat == 0.0 && lon == 0.0)) return null
+        if (acc <= 0 || acc > 10_000 || speed < 0 || speed > 120 || age < 0 || age > 3_600_000) return null
+        return Pos(lat, lon, acc.toFloat(), speed.toFloat(), now - age)
+    }
+}

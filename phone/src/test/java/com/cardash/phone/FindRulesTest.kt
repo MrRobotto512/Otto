@@ -14,4 +14,10 @@ class FindRulesTest {
         for (out in listOf("8.8.8.8", "100.64.1.2", "172.32.0.1", "192.169.1.1", "", "abc", "1.2.3", "300.1.1.1")) assertEquals(out, 0, FindRules.neighbours(out).size)
         assertEquals("Otto-0123456789abcdef", FindRules.serviceName("0123456789abcdef"))
     }
+
+    @Test fun `mobile data is never searched, and the search slows down behind the screen`() {
+        for (yes in listOf("wlan0", "wlan1", "swlan0", "ap0", "softap0", "wl0")) assertTrue(yes, FindRules.wifiLike(yes))
+        for (no in listOf("rmnet_data0", "rmnet0", "ccmni1", "v4-rmnet_data2", "lo", "dummy0", "tun0", "eth0", "p2p0", "")) assertFalse(no, FindRules.wifiLike(no))
+        assertTrue(FindRules.retryMs(true) < FindRules.retryMs(false)); assertTrue(FindRules.SWEEP_MS >= 60_000)
+    }
 }
