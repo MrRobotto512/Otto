@@ -456,6 +456,7 @@ internal fun LinkTab(act: Actions) {
         Body("Otto lists this phone by this name and shows it on the drives it was linked for. A first name works well.", Faint, 14)
     }
     KeysPanel()
+    ListsPanel()
     BackupPanel()
     val shape = RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth().height(54.dp).clip(shape).border(1.dp, Line, shape).clickable { ask = true }, contentAlignment = Alignment.Center) {

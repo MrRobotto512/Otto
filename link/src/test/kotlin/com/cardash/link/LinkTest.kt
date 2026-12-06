@@ -927,3 +927,46 @@ class ReceiptTest {
         assertEquals(emptyList<String>(), SvcRules.receiptsOver(names.take(10)))
     }
 }
+
+class ListRulesTest {
+    private val id = "0123456789abcdef"
+    private val news = Chan("News", "https://example.test/live")
+
+    @Test fun `a channel needs a name and a secure address`() {
+        assertEquals("https://example.test/live", ListRules.cleanUrl("example.test/live"))
+        assertEquals("https://example.test/a", ListRules.cleanUrl("http://example.test/a"))
+        assertNull(ListRules.cleanUrl("ftp://example.test")); assertNull(ListRules.cleanUrl("not a site")); assertNull(ListRules.cleanUrl("javascript:alert(1)"))
+        assertNull(ListRules.channelProblem("Weather", "example.test/w", listOf(news)))
+        assertNotNull(ListRules.channelProblem("news", "example.test/w", listOf(news)))
+        assertNotNull(ListRules.channelProblem(" ", "example.test/w", emptyList())); assertNotNull(ListRules.channelProblem("Weather", "nope", emptyList()))
+        assertNotNull(ListRules.channelProblem("Weather", "example.test", List(ListRules.MAX_CHANNELS) { Chan("C$it", "https://example.test/$it") }))
+    }
+
+    @Test fun `the lists reach the phone without Messenger's handles`() {
+        val handle = "messenger-thread-12345"
+        val text = ListRules.state(listOf(news), listOf(Callee(ListRules.ref(handle), "Sam")))
+        assertFalse(text.contains(handle))
+        val (c, p) = ListRules.readState(JSONObject(text))!!
+        assertEquals(listOf(news), c); assertEquals(listOf(Callee(ListRules.ref(handle), "Sam")), p)
+        assertTrue(LinkRules.validId(ListRules.ref(handle)))
+    }
+
+    @Test fun `a change is one whole list, or it is refused`() {
+        val ch = ListRules.readChange(JSONObject(ListRules.setChannels(id, listOf(news, Chan("Weather", "example.test/w")))))!!
+        assertEquals(listOf("News", "Weather"), ch.channels!!.map { it.name }); assertNull(ch.people); assertEquals("2 channels", ListRules.count(ch))
+        assertNull(ListRules.readChange(JSONObject("""{"t":"setlist","id":"$id","kind":"channels","items":[{"n":"News","u":"https://example.test"},{"n":"Bad","u":"ftp://x"}]}""")))
+        assertNull(ListRules.readChange(JSONObject("""{"t":"setlist","id":"$id","kind":"keys","items":[]}""")))
+        assertNull(ListRules.readChange(JSONObject("""{"t":"setlist","id":"$id","kind":"people"}""")))
+        assertEquals("0 channels", ListRules.count(ListRules.readChange(JSONObject(ListRules.setChannels(id, emptyList())))!!))
+        assertFalse(GuestRules.may("setlist", guest = true))
+    }
+
+    @Test fun `the phone can rename, reorder and drop people but not add them`() {
+        val held = listOf("h-sam" to "Sam", "h-alex" to "Alex", "h-jo" to "Jo")
+        val change = listOf(Callee(ListRules.ref("h-jo"), "Joanna"), Callee(ListRules.ref("h-sam"), "Sam"), Callee(ListRules.ref("h-stranger"), "Mallory"))
+        val p = ListRules.readChange(JSONObject(ListRules.setPeople(id, change)))!!
+        assertEquals("3 people", ListRules.count(p))
+        val next = ListRules.applyPeople(held, { it.first }, p.people!!) { was, name -> was.first to name }
+        assertEquals(listOf("h-jo" to "Joanna", "h-sam" to "Sam"), next)
+    }
+}

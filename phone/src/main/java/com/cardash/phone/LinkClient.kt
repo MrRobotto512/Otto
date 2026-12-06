@@ -83,6 +83,11 @@ object LinkClient {
     private fun myName() = Store.myName.trim().ifBlank { Build.MODEL ?: "Phone" }
     /** Tells the tablet this phone's name again, after it was changed. */
     fun rename() { val ch = channel ?: return; scope.launch { runCatching { ch.send(Msg.hello(myName(), "phone")) } } }
+    /** Otto's video channels and call list as the tablet has them, while linked. Not kept on the phone. */
+    var channels by mutableStateOf(listOf<com.cardash.link.Chan>()); private set
+    var people by mutableStateOf(listOf<com.cardash.link.Callee>()); private set
+    fun sendChannels(list: List<com.cardash.link.Chan>) = sendNow(com.cardash.link.ListRules.setChannels(com.cardash.link.LinkRules.newId(), list))
+    fun sendPeople(list: List<com.cardash.link.Callee>) = sendNow(com.cardash.link.ListRules.setPeople(com.cardash.link.LinkRules.newId(), list))
     /** Adds a job of the owner's own to a vehicle's list on the tablet, or takes one off. Only while linked. */
     fun addJob(car: String, name: String, miles: Int, months: Int) = sendNow(com.cardash.link.JobRules.addMsg(com.cardash.link.LinkRules.newId(), car, name, miles, months))
     fun removeJob(car: String, key: String) = sendNow(com.cardash.link.JobRules.delMsg(com.cardash.link.LinkRules.newId(), car, key))
@@ -235,6 +240,7 @@ object LinkClient {
                         "ping" -> ch.send(Msg.pong())
                         // only the paired tablet's own copy is kept, and never by a guest
                         "backup" -> if (!Store.guest) com.cardash.link.BackupRules.read(m)?.takeIf { it.from == Store.tabletId }?.let { Store.keepBackup(it) }
+                        "lists" -> com.cardash.link.ListRules.readState(m)?.let { (c, p) -> channels = c; people = p }
                         "keys" -> com.cardash.link.KeySetup.readState(m)?.let { keys = it }
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
                         "route" -> route = com.cardash.link.EtaRules.readRoute(m)
@@ -246,7 +252,7 @@ object LinkClient {
                 pinger.cancel()
                 // The link is gone: the truck is where it last said it was, if that fix was still, sharp and recent.
                 val all = synchronized(seen) { seen.toList().also { seen.clear() } }
-                live = null; playing = null; route = null; keys = emptyList()
+                live = null; playing = null; route = null; keys = emptyList(); channels = emptyList(); people = emptyList()
                 if (Store.paired) Store.savePark(ParkRules.after(Store.parked, all, System.currentTimeMillis()))
             }
         }

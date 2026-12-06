@@ -160,6 +160,19 @@ object PhoneLink {
     data class RestoreAsk(val copy: com.cardash.link.Backup, val phone: String, val done: Boolean = false)
     var restoreAsk by mutableStateOf<RestoreAsk?>(null)
     fun restoreNow() { val r = restoreAsk ?: return; if (r.done) return; Prefs.applyBackup(r.copy); restoreAsk = r.copy(done = true) }
+    /** A change to the video channels or the call list a phone sent, waiting for the driver to agree. */
+    data class ListAsk(val change: com.cardash.link.ListRules.Change, val phone: String)
+    var listAsk by mutableStateOf<ListAsk?>(null)
+    fun listSave() {
+        val c = listAsk?.change ?: return; listAsk = null
+        c.channels?.let { l -> Prefs.saveChannels(l.map { VideoRules.Channel(it.name, it.url) }) }
+        c.people?.let { l -> Prefs.saveCallPeople(com.cardash.link.ListRules.applyPeople(Prefs.callPeople, { it.id }, l) { p, n -> CallRules.Person(n, p.id) }) }
+    }
+    /** The two lists as the phone may see them: channels as they are, people by name and a reference only the tablet can read. */
+    fun listState(): String = com.cardash.link.ListRules.state(
+        Prefs.channels.map { com.cardash.link.Chan(it.name, it.url) },
+        Prefs.callPeople.mapNotNull { p -> com.cardash.link.ListRules.name(p.name)?.let { com.cardash.link.Callee(com.cardash.link.ListRules.ref(p.id), it) } },
+    )
     /** A service key a phone sent, waiting for the driver to agree. Shown only by its last four characters. */
     data class KeyAsk(val kind: KeyKind, val key: String, val phone: String)
     val keyAsks = mutableStateListOf<KeyAsk>()
@@ -288,7 +301,7 @@ object PhoneLink {
             // what is playing and how loud, for the phone's remote: sent when it changes, and now and then besides
             thread(name = "phone-now", isDaemon = true) {
                 try {
-                    var last = ""; var lastRoute = ""; var tick = 0; var lastCopy: Map<String, Any>? = null; var lastKeys = ""
+                    var last = ""; var lastRoute = ""; var tick = 0; var lastCopy: Map<String, Any>? = null; var lastKeys = ""; var lastLists = ""
                     while (!c.isClosed) {
                         val text = runCatching {
                             val am = Otto.app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
@@ -304,6 +317,7 @@ object PhoneLink {
                         }
                         // a copy of the settings for the phone to keep: on linking, and again when one changes; never to a guest
                         if (!guest && tick % 15 == 0) runCatching { backup() }.getOrNull()?.takeIf { it.items.isNotEmpty() && it.items != lastCopy }?.let { b -> a.channel.send(com.cardash.link.BackupRules.msg(b)); lastCopy = b.items }
+                        if (!guest && tick % 3 == 1) runCatching { listState() }.getOrNull()?.takeIf { it != lastLists }?.let { a.channel.send(it); lastLists = it }
                         if (!guest && tick % 3 == 0) runCatching { com.cardash.link.KeySetup.state(keyStates()) }.getOrNull()?.takeIf { it != lastKeys }?.let { a.channel.send(it); lastKeys = it }
                         tick++
                         Thread.sleep(1000)
@@ -319,6 +333,7 @@ object PhoneLink {
                     if (m.optString("t") == "job" || m.optString("t") == "jobdel") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "svcundo") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
                     if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
+                    if (m.optString("t") == "setlist") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.ListRules.DENIED))
                     if (m.optString("t") == "key") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.KeySetup.DENIED))
                     if (m.optString("t") == "restore") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.BackupRules.DENIED))
                     continue
@@ -384,6 +399,11 @@ object PhoneLink {
                         done.await(5, java.util.concurrent.TimeUnit.SECONDS)
                         a.channel.send(Msg.ack(u.id, said.startsWith("Removed"), said.ifEmpty { "Otto did not answer in time." }))
                         PhoneSnap.build()?.let { a.channel.send(it) }
+                    }
+                    "setlist" -> {
+                        val c = com.cardash.link.ListRules.readChange(m)
+                        if (c == null) a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.ListRules.BAD))
+                        else { val who = name; main.post { listAsk = ListAsk(c, who) }; a.channel.send(Msg.ack(c.id, true, com.cardash.link.ListRules.ASKING)) }
                     }
                     "key" -> {
                         // stored only after the driver agrees on the tablet; one waiting key per service, the latest
@@ -483,6 +503,32 @@ fun PhoneOfferLayer(modifier: Modifier) {
             if (!onTrip.last) { OutlinedButton({ PhoneLink.skipStop() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("Skip", fontSize = 20.sp) }; Spacer(Modifier.width(10.dp)) }
             OutlinedButton({ PhoneLink.endTrip() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 20.dp)) { Text("End trip", fontSize = 20.sp, maxLines = 1) }
         } else OutlinedButton({ PhoneLink.offer = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Dismiss", fontSize = 20.sp) }
+    }
+}
+
+/** The card shown when a phone sends a new channel list or call list. It is saved only when Save is tapped here. */
+@Composable
+fun ListAskLayer(modifier: Modifier) {
+    if (PhoneLink.offer != null || PhoneLink.restoreAsk != null || PhoneLink.keyAsks.isNotEmpty()) return
+    val l = PhoneLink.listAsk ?: return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text("Save the ${if (l.change.channels != null) "video channels" else "call list"} from ${l.phone}?", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                com.cardash.link.ListRules.count(l.change) + " · replaces the list on this tablet: " + (l.change.channels?.joinToString(", ") { it.name } ?: l.change.people!!.joinToString(", ") { it.name }).ifEmpty { "nothing left on it" },
+                fontSize = 16.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(18.dp))
+        Button({ PhoneLink.listSave() }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 26.dp)) { Text("Save", fontSize = 20.sp) }
+        Spacer(Modifier.width(10.dp))
+        OutlinedButton({ PhoneLink.listAsk = null }, Modifier.height(58.dp), contentPadding = PaddingValues(horizontal = 22.dp)) { Text("Not now", fontSize = 20.sp, maxLines = 1) }
     }
 }
 
