@@ -241,9 +241,44 @@ object PhoneLink {
                 } catch (e: Exception) {
                 }
             }
+            // what is playing and how loud, for the phone's remote: sent when it changes, and now and then besides
+            thread(name = "phone-now", isDaemon = true) {
+                try {
+                    var last = ""; var tick = 0
+                    while (!c.isClosed) {
+                        val text = runCatching {
+                            val am = Otto.app.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager
+                            com.cardash.link.Remote.now(com.cardash.link.NowPlaying(Media.title, Media.artist, Media.playing, am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC), am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC), Media.canReplay))
+                        }.getOrNull()
+                        if (text != null && (text != last || tick % 20 == 0)) { a.channel.send(text); last = text }
+                        tick++
+                        Thread.sleep(1000)
+                    }
+                } catch (e: Exception) {
+                }
+            }
+            var remoteAt = 0L
             while (true) {
                 val m = Msg.parse(a.channel.receive() ?: break) ?: continue
                 when (m.optString("t")) {
+                    "remote" -> {
+                        // the same buttons the dashboard has, pressed from a paired phone
+                        val act = com.cardash.link.Remote.readAct(m) ?: continue
+                        val t = android.os.SystemClock.elapsedRealtime()
+                        if (!com.cardash.link.Remote.allowed(remoteAt, t)) continue
+                        remoteAt = t
+                        main.post {
+                            runCatching {
+                                when (act) {
+                                    com.cardash.link.Remote.TOGGLE -> Media.key(Otto.app, android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                                    com.cardash.link.Remote.NEXT -> Media.key(Otto.app, android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+                                    com.cardash.link.Remote.PREV -> Media.key(Otto.app, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                                    com.cardash.link.Remote.VOL_UP -> Media.volume(Otto.app, true)
+                                    com.cardash.link.Remote.VOL_DOWN -> Media.volume(Otto.app, false)
+                                }
+                            }
+                        }
+                    }
                     "hello" -> {
                         name = PhoneRules.cleanName(m.optString("name"))
                         // a phone that proved itself with the code on screen is remembered, and that code is used up

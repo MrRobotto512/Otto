@@ -49,6 +49,7 @@ internal val Bad = Color(0xFFFF5A5A)
  */
 @Composable
 internal fun TodayTab() {
+    RemotePanel()
     val s = Store.snap
     if (s == null) {
         Label("Today")

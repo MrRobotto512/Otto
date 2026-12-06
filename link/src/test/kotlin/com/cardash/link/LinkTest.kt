@@ -524,3 +524,27 @@ class LeaveTest {
         assertTrue(LeaveRules.unpack(JSONObject().toString()).isEmpty())
     }
 }
+
+class RemoteTest {
+    @Test fun `only the remote's own buttons are understood`() {
+        for (a in Remote.ACTS) assertEquals(a, Remote.readAct(Msg.parse(Remote.act(a))!!))
+        assertNull(Remote.readAct(JSONObject().put("t", "remote").put("act", "thumbup")))
+        assertNull(Remote.readAct(JSONObject().put("t", "remote")))
+        assertNull(Remote.readAct(JSONObject().put("t", "dest").put("act", "next")))
+    }
+
+    @Test fun `taps too close together count once`() {
+        assertTrue(Remote.allowed(0, 1000)); assertFalse(Remote.allowed(1000, 1050)); assertTrue(Remote.allowed(1000, 1120))
+        assertTrue(Remote.allowed(5000, 100)) // the clock started over
+    }
+
+    @Test fun `what is playing crosses whole, and a senseless volume is not shown`() {
+        val n = Remote.readNow(Msg.parse(Remote.now(NowPlaying("Song", "Band", true, 7, 15, false)))!!)!!
+        assertEquals("Song", n.title); assertEquals("Band", n.artist); assertTrue(n.playing); assertEquals(7, n.vol); assertEquals(15, n.max); assertFalse(n.canPrev)
+        val quiet = Remote.readNow(Msg.parse(Remote.now(NowPlaying(null, " ", false, 0, 15, true)))!!)!!
+        assertNull(quiet.title); assertNull(quiet.artist); assertFalse(quiet.playing)
+        assertNull(Remote.readNow(JSONObject().put("t", "now").put("vol", 20).put("max", 15)))
+        assertNull(Remote.readNow(JSONObject().put("t", "now").put("vol", 3)))
+        assertNull(Remote.readNow(JSONObject().put("t", "garage").put("vol", 3).put("max", 15)))
+    }
+}
