@@ -102,6 +102,13 @@ object Store {
     }
     fun dropTrip() { tripOut = null; prefs.edit().remove("tripOut").apply() }
 
+    /** Leave-by reminders that are set, soonest first. */
+    val leaves = mutableStateListOf<com.cardash.link.Leave>()
+    private fun setLeaves(l: List<com.cardash.link.Leave>) { leaves.clear(); leaves.addAll(l); prefs.edit().putString("leaves", com.cardash.link.LeaveRules.pack(l)).apply() }
+    fun putLeave(l: com.cardash.link.Leave): Boolean { setLeaves(com.cardash.link.LeaveRules.put(leaves.toList(), l) ?: return false); return true }
+    fun dropLeave(id: String) = setLeaves(leaves.filter { it.id != id })
+    fun pruneLeaves(now: Long) { val l = com.cardash.link.LeaveRules.live(leaves.toList(), now); if (l.size != leaves.size) setLeaves(l) }
+
     /** Jobs marked done here that the tablet has not confirmed yet, oldest first. */
     val svcQueue = mutableStateListOf<SvcDone>()
 
@@ -158,6 +165,7 @@ object Store {
         picked = prefs.getString("picked", null)
         runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
         runCatching { JSONArray(prefs.getString("plan", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { plan.add(it) } }
+        leaves.addAll(com.cardash.link.LeaveRules.live(com.cardash.link.LeaveRules.unpack(prefs.getString("leaves", "[]") ?: "[]"), System.currentTimeMillis()))
         tripOut = prefs.getString("tripOut", null)?.let { Msg.parse(it) }?.let { Msg.readTrip(it) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))

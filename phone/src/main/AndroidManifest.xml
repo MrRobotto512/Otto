@@ -45,6 +45,8 @@
         </activity>
         <!-- The parking meter reminder. -->
         <receiver android:name=".MeterReceiver" android:exported="false" />
+        <!-- The leave-by reminder for a calendar entry. -->
+        <receiver android:name=".LeaveReceiver" android:exported="false" />
         <!-- Lets the camera app write the one photo of the parked spot into this app's own folder. -->
         <provider
             android:name="androidx.core.content.FileProvider"

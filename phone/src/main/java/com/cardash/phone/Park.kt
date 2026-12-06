@@ -144,7 +144,7 @@ internal fun OutlineButton(text: String, modifier: Modifier = Modifier, enabled:
 }
 
 @Composable
-private fun RowScope.Chip(text: String, onClick: () -> Unit) {
+internal fun RowScope.Chip(text: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Box(Modifier.weight(1f).height(46.dp).clip(shape).background(PanelBot).border(1.dp, Line, shape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(text, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1)

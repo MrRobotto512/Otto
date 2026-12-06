@@ -22,7 +22,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
-    override fun onStart() { super.onStart(); Cal.check(this); Meter.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
+    override fun onStart() { super.onStart(); Cal.check(this); Meter.arm(this); LeaveBy.arm(this); LinkClient.hold(this, "screen"); LinkService.sync(this) }
     override fun onStop() { super.onStop(); LinkClient.release("screen") }
 
     /** What arrived with the launch: something shared from another app, or (test copies only) a pairing or an address to try. */

@@ -477,3 +477,50 @@ class CalendarTest {
         assertEquals(listOf("Fair", "Camp"), CalRules.upcoming(listOf(tomorrow, yesterday, today), late, zone).map { it.title })
     }
 }
+
+class LeaveTest {
+    private val zone = java.time.ZoneId.of("America/Chicago")
+    private fun at(h: Int, m: Int = 0) = java.time.ZonedDateTime.of(2026, 12, 5, h, m, 0, 0, zone).toInstant().toEpochMilli()
+    private val now = at(14)
+    private val dentist = CalEvent("Dentist", "400 Oak Ave", at(15, 30), at(16, 30), false)
+
+    @Test fun `only lead times still ahead are offered, and none for an all-day entry`() {
+        assertEquals(listOf(10, 20, 30, 45, 60), LeaveRules.choices(dentist, now)) // 90 minutes before has passed
+        assertEquals(listOf(10), LeaveRules.choices(dentist, at(15, 15)))
+        assertTrue(LeaveRules.choices(dentist, at(15, 25)).isEmpty())
+        assertTrue(LeaveRules.choices(CalEvent("Fair", "Fairgrounds", at(0), at(23), true), now).isEmpty())
+        assertNull(LeaveRules.make(dentist, 90, now)); assertNull(LeaveRules.make(dentist, 25, now))
+    }
+
+    @Test fun `a reminder says when to leave and what for`() {
+        val l = LeaveRules.make(dentist, 30, now)!!
+        assertEquals(at(15), l.at)
+        assertEquals("Leave by 3:00 PM · Dentist", LeaveRules.line(l, zone))
+        assertEquals("Time to leave for Dentist", LeaveRules.title(l))
+        assertEquals("It starts at 3:30 PM at 400 Oak Ave. You asked to be reminded 30 min before.", LeaveRules.text(l, zone))
+        assertEquals("1 h 30", LeaveRules.lead(90)); assertEquals("1 h", LeaveRules.lead(60))
+    }
+
+    @Test fun `one reminder per entry, a moved entry is another, and a started one is dropped`() {
+        val a = LeaveRules.make(dentist, 30, now)!!
+        var list = LeaveRules.put(emptyList(), a)!!
+        list = LeaveRules.put(list, LeaveRules.make(dentist, 60, now)!!)!!
+        assertEquals(1, list.size); assertEquals(60, list[0].lead)
+        val moved = CalEvent("Dentist", "400 Oak Ave", at(16, 30), at(17, 30), false)
+        assertFalse(LeaveRules.id(moved) == LeaveRules.id(dentist))
+        list = LeaveRules.put(list, LeaveRules.make(moved, 10, now)!!)!!
+        assertEquals(2, list.size)
+        assertEquals(1, LeaveRules.live(list, at(15, 45)).size); assertTrue(LeaveRules.live(list, at(17)).isEmpty())
+        var full = emptyList<Leave>()
+        for (i in 0 until LeaveRules.MAX) full = LeaveRules.put(full, LeaveRules.make(CalEvent("e$i", "p", at(18, i), at(19), false), 10, now)!!)!!
+        assertNull(LeaveRules.put(full, a))
+    }
+
+    @Test fun `reminders are kept across a restart and a damaged record is none`() {
+        val list = listOf(LeaveRules.make(dentist, 30, now)!!)
+        val back = LeaveRules.unpack(LeaveRules.pack(list))
+        assertEquals(1, back.size); assertEquals(list[0].id, back[0].id); assertEquals(list[0].at, back[0].at); assertEquals("400 Oak Ave", back[0].where)
+        assertTrue(LeaveRules.unpack("").isEmpty()); assertTrue(LeaveRules.unpack("[{}]").isEmpty())
+        assertTrue(LeaveRules.unpack(JSONObject().toString()).isEmpty())
+    }
+}

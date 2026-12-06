@@ -5,7 +5,12 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.CalendarContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -70,8 +75,12 @@ internal object Cal {
                     }
                 }
                 out
-            }.getOrDefault(emptyList<CalEvent>())
+            }.getOrNull()
         }
+        if (read == null) { events = emptyList(); return }
+        // a reminder whose entry was moved or removed in the calendar would come at the wrong time: it is dropped
+        val still = read.map { com.cardash.link.LeaveRules.id(it) }.toSet()
+        Store.leaves.toList().filter { it.id !in still }.forEach { LeaveBy.drop(ctx, it) }
         events = CalRules.upcoming(read, now, ZoneId.systemDefault())
     }
 }
@@ -86,10 +95,12 @@ internal fun CalendarPanel(act: Actions) {
             Spacer(Modifier.width(8.dp))
             Body("Show places from your calendar. It is read on this phone only.", Dim, 15)
         }
+        LeaveList()
         return
     }
     val list = Cal.events
-    if (list.isEmpty()) return
+    if (list.isEmpty()) { LeaveList(); return }
+    var asking by remember { mutableStateOf<String?>(null) }
     val now = System.currentTimeMillis()
     Label("From your calendar")
     Panel(pad = 14.dp) {
@@ -107,8 +118,16 @@ internal fun CalendarPanel(act: Actions) {
                     val d = CalRules.dest(e)
                     if (d != null && !Store.planAdd(d)) LinkClient.say("A trip holds up to ${TripRules.MAX} stops.", good = false)
                 }
+                Spacer(Modifier.width(6.dp))
+                val id = com.cardash.link.LeaveRules.id(e)
+                val set = Store.leaves.any { it.id == id }
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(PanelBot).border(1.dp, if (set || asking == id) Accent.copy(alpha = 0.6f) else Line, RoundedCornerShape(10.dp)).clickable { asking = if (asking == id) null else id }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Notifications, "Remind me to leave", Modifier.size(20.dp), tint = if (set) Accent else Ink)
+                }
             }
+            if (asking == com.cardash.link.LeaveRules.id(e)) LeaveChoices(e, act) { asking = null }
         }
-        Body("Tap one to send its place to Otto, or + to add it to a trip.", Faint, 14)
+        Body("Tap one to send its place to Otto, + to add it to a trip, or the bell for a reminder to leave.", Faint, 14)
     }
+    LeaveList()
 }
