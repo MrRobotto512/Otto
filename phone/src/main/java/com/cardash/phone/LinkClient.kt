@@ -204,6 +204,7 @@ object LinkClient {
                         "ack" -> { Store.done(m.optString("id")); say(m.optString("text").take(200), good = m.optBoolean("ok", true)) }
                         "ping" -> ch.send(Msg.pong())
                         "now" -> playing = com.cardash.link.Remote.readNow(m)
+                        "role" -> com.cardash.link.GuestRules.readRole(m)?.let { Store.setRole(it) }
                         "pos" -> PosMsg.read(m, System.currentTimeMillis())?.let { p -> live = p; synchronized(seen) { seen.add(p); if (seen.size > 400) seen.removeAt(0) } }
                     }
                 }

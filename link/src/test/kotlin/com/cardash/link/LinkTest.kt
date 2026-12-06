@@ -548,3 +548,25 @@ class RemoteTest {
         assertNull(Remote.readNow(JSONObject().put("t", "garage").put("vol", 3).put("max", 15)))
     }
 }
+
+class GuestTest {
+    @Test fun `a guest may send places and work the remote, and nothing else`() {
+        for (k in listOf("hello", "ping", "dest", "trip", "remote")) assertTrue(k, GuestRules.may(k, true))
+        assertFalse(GuestRules.may("svc", true)); assertFalse(GuestRules.may("anything-new", true))
+        assertTrue(GuestRules.may("svc", false))
+    }
+
+    @Test fun `a guest pairing ends at its time, and a full one never does`() {
+        assertFalse(GuestRules.expired(0, 1_000_000)); assertFalse(GuestRules.expired(5000, 4999)); assertTrue(GuestRules.expired(5000, 5000))
+        val z = java.time.ZoneId.of("America/Chicago")
+        val t = java.time.ZonedDateTime.of(2026, 12, 6, 20, 30, 0, 0, z).toInstant().toEpochMilli()
+        assertEquals("until Sun 8:30 PM", GuestRules.until(t, z))
+    }
+
+    @Test fun `the phone is told its role, and a muddled message tells it nothing`() {
+        assertEquals(0L, GuestRules.readRole(Msg.parse(GuestRules.role(0))!!))
+        assertEquals(9000L, GuestRules.readRole(Msg.parse(GuestRules.role(9000))!!))
+        assertNull(GuestRules.readRole(JSONObject().put("t", "role").put("guest", true)))
+        assertNull(GuestRules.readRole(JSONObject().put("t", "now").put("guest", true).put("until", 5)))
+    }
+}

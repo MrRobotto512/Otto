@@ -84,7 +84,11 @@ import kotlin.concurrent.thread
 
 /** The plain decisions of the phone link, kept apart from Android so they can be tested. */
 object PhoneRules {
-    class Phone(val id: String, val name: String, val secret: ByteArray)
+    /** [guestUntil] is when a guest pairing ends, by the clock; 0 for a phone paired in full. */
+    class Phone(val id: String, val name: String, val secret: ByteArray, val guestUntil: Long = 0)
+
+    /** Phones still paired: a guest whose day is over is dropped. */
+    fun live(phones: List<Phone>, now: Long): List<Phone> = phones.filter { !com.cardash.link.GuestRules.expired(it.guestUntil, now) }
 
     /** How long the pairing picture stays good. */
     const val PAIR_MS = 5 * 60_000L
@@ -100,11 +104,13 @@ object PhoneRules {
 
     fun cleanName(name: String) = name.filter { it >= ' ' && it != '\t' }.trim().take(40).ifBlank { "Phone" }
 
-    fun pack(phones: List<Phone>, seal: (String) -> String) = phones.joinToString("\n") { it.id + "\t" + cleanName(it.name) + "\t" + seal(Base64Std.encode(it.secret)) }
+    fun pack(phones: List<Phone>, seal: (String) -> String) = phones.joinToString("\n") { it.id + "\t" + cleanName(it.name) + "\t" + seal(Base64Std.encode(it.secret)) + if (it.guestUntil > 0) "\t" + it.guestUntil else "" }
     fun unpack(text: String, open: (String) -> String?): List<Phone> = text.split('\n').mapNotNull { l ->
-        val p = l.split('\t'); if (p.size != 3 || !LinkRules.validId(p[0])) return@mapNotNull null
+        val p = l.split('\t'); if (p.size !in 3..4 || !LinkRules.validId(p[0])) return@mapNotNull null
+        // a guest line whose end time cannot be read is not quietly made a full pairing
+        val until = if (p.size == 4) p[3].toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null else 0L
         val s = open(p[2])?.let { Base64Std.decode(it) } ?: return@mapNotNull null
-        if (s.size != LinkRules.SECRET_BYTES) null else Phone(p[0], p[1], s)
+        if (s.size != LinkRules.SECRET_BYTES) null else Phone(p[0], p[1], s, until)
     }
 
     /** What the phone is told when its destination arrives. */
@@ -134,6 +140,8 @@ object PhoneLink {
     val connected = mutableStateListOf<String>()
     /** The secret on the pairing screen, while it is open. */
     var pairing by mutableStateOf<ByteArray?>(null); private set
+    /** Whether the code on screen pairs a guest: places, trips and the music remote for a day, and no vehicle details. */
+    var pairingGuest by mutableStateOf(false); private set
     /** A destination a phone sent, waiting for the driver. */
     var offer by mutableStateOf<Dest?>(null)
     /** A trip of several stops sent from a phone, and where the truck is in it. Each stop is put to the driver in turn. */
@@ -165,7 +173,9 @@ object PhoneLink {
         tabletId = prefs.getString("id", null)?.takeIf { LinkRules.validId(it) } ?: LinkRules.newId().also { prefs.edit().putString("id", it).apply() }
         // a trip that was under way when the tablet was switched off carries on: its stop on offer comes back
         prefs.getString("trip", null)?.let { com.cardash.link.TripRules.unpack(it) }?.let { s -> trip = s; if (!s.driving) offer = s.stop }
-        phones.clear(); phones.addAll(PhoneRules.unpack(prefs.getString("phones", "").orEmpty()) { runCatching { open(it) }.getOrNull() })
+        val kept = PhoneRules.unpack(prefs.getString("phones", "").orEmpty()) { runCatching { open(it) }.getOrNull() }
+        phones.clear(); phones.addAll(PhoneRules.live(kept, System.currentTimeMillis()))
+        if (phones.size != kept.size) save()
         sync(ctx)
     }
 
@@ -173,7 +183,7 @@ object PhoneLink {
 
     fun pairText(): String? = pairing?.let { LinkRules.pairText(tabletId, "Otto", it) }
 
-    fun openPairing(ctx: Context) { pairing = LinkRules.newSecret(); pairEnds = android.os.SystemClock.elapsedRealtime() + PhoneRules.PAIR_MS; sync(ctx) }
+    fun openPairing(ctx: Context, guest: Boolean = false) { pairingGuest = guest; pairing = LinkRules.newSecret(); pairEnds = android.os.SystemClock.elapsedRealtime() + PhoneRules.PAIR_MS; sync(ctx) }
     fun closePairing(ctx: Context) { pairing = null; sync(ctx) }
     fun remove(ctx: Context, id: String) { phones.removeAll { it.id == id }; save(); sync(ctx) }
 
@@ -222,6 +232,11 @@ object PhoneLink {
             val a = LinkHandshake.tablet(c.getInputStream(), c.getOutputStream()) { PhoneRules.secretsFor(it, known, live) }
             id = a.phoneId
             val fresh = live != null && a.secret.contentEquals(live)
+            // a guest's day is counted from the pairing; a phone already known keeps the role it was given then
+            val until = if (fresh) (if (pairingGuest) System.currentTimeMillis() + com.cardash.link.GuestRules.MS else 0L) else known.firstOrNull { it.id == a.phoneId }?.guestUntil ?: 0L
+            val guest = until > 0
+            if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; return }
+            a.channel.send(com.cardash.link.GuestRules.role(until))
             c.soTimeout = 60000
             var name = known.firstOrNull { it.id == a.phoneId }?.name ?: "Phone"
             main.post { if (a.phoneId !in connected) connected.add(a.phoneId) }
@@ -231,6 +246,8 @@ object PhoneLink {
                     var tick = 0
                     while (!c.isClosed) {
                         // what Otto knows about the truck, on linking and about once a minute after
+                        // a guest is told nothing about the vehicle or where it is
+                        if (guest) { Thread.sleep(8000); continue }
                         if (tick++ % 8 == 0) PhoneSnap.build()?.let { a.channel.send(it) }
                         Gps.loc?.let { l ->
                             val age = (android.os.SystemClock.elapsedRealtimeNanos() - l.elapsedRealtimeNanos) / 1_000_000
@@ -260,6 +277,11 @@ object PhoneLink {
             var remoteAt = 0L
             while (true) {
                 val m = Msg.parse(a.channel.receive() ?: break) ?: continue
+                if (com.cardash.link.GuestRules.expired(until, System.currentTimeMillis())) { main.post { phones.removeAll { it.id == a.phoneId }; save() }; break }
+                if (!com.cardash.link.GuestRules.may(m.optString("t"), guest)) {
+                    if (m.optString("t") == "svc") a.channel.send(Msg.ack(m.optString("id"), false, com.cardash.link.GuestRules.DENIED))
+                    continue
+                }
                 when (m.optString("t")) {
                     "remote" -> {
                         // the same buttons the dashboard has, pressed from a paired phone
@@ -284,7 +306,7 @@ object PhoneLink {
                         // a phone that proved itself with the code on screen is remembered, and that code is used up
                         if (fresh) main.post {
                             if (pairing?.contentEquals(a.secret) == true) pairing = null
-                            val next = PhoneRules.added(phones.toList(), PhoneRules.Phone(a.phoneId, name, a.secret))
+                            val next = PhoneRules.added(phones.toList(), PhoneRules.Phone(a.phoneId, name, a.secret, until))
                             phones.clear(); phones.addAll(next); save()
                         }
                     }
@@ -401,11 +423,13 @@ fun ColumnScope.PhonePage(ctx: Context) {
                     val cell = size.width / bits.width
                     for (y in 0 until bits.height) for (x in 0 until bits.width) if (bits[x, y]) drawRect(Color.Black, Offset(x * cell, y * cell), Size(cell + 0.5f, cell + 0.5f))
                 }
-                Text("Scan this in Otto Companion. Good for one phone, for five minutes.", fontSize = 14.sp, color = Dim)
+                Text(if (PhoneLink.pairingGuest) "Guest code. Scan it in Otto Companion within five minutes. The guest can send places and work the music for a day, and sees nothing about the vehicle." else "Scan this in Otto Companion. Good for one phone, for five minutes.", fontSize = 14.sp, color = Dim)
                 OutlinedButton({ PhoneLink.closePairing(ctx) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 12.dp)) { Text("Done", fontSize = 17.sp) }
             } else {
                 Button({ PhoneLink.openPairing(ctx) }, Modifier.fillMaxWidth(), enabled = PhoneLink.phones.size < PhoneRules.MAX_PHONES, contentPadding = PaddingValues(vertical = 16.dp)) { Text("Pair a phone", fontSize = 17.sp) }
                 Text("Shows a code to scan with the phone app.", fontSize = 14.sp, color = Dim)
+                OutlinedButton({ PhoneLink.openPairing(ctx, guest = true) }, Modifier.fillMaxWidth(), enabled = PhoneLink.phones.size < PhoneRules.MAX_PHONES, contentPadding = PaddingValues(vertical = 14.dp)) { Text("Pair a guest for a day", fontSize = 17.sp) }
+                Text("A passenger can send places and work the music. No vehicle details, and it ends by itself.", fontSize = 14.sp, color = Dim)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +445,8 @@ fun ColumnScope.PhonePage(ctx: Context) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontSize = 18.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (p.id in PhoneLink.connected) "Connected" else "Not in reach", fontSize = 14.sp, color = if (p.id in PhoneLink.connected) Good else Dim)
+                        val role = if (p.guestUntil > 0) "Guest " + com.cardash.link.GuestRules.until(p.guestUntil, java.time.ZoneId.systemDefault()) + " · " else ""
+                        Text(role + if (p.id in PhoneLink.connected) "Connected" else "Not in reach", fontSize = 14.sp, color = if (p.id in PhoneLink.connected) Good else Dim)
                     }
                     OutlinedButton({ PhoneLink.remove(ctx, p.id) }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) { Text("Remove", fontSize = 16.sp) }
                 }

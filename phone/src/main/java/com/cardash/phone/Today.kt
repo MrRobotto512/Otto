@@ -50,6 +50,15 @@ internal val Bad = Color(0xFFFF5A5A)
 @Composable
 internal fun TodayTab() {
     RemotePanel()
+    if (Store.guest) {
+        Label("Guest")
+        Panel(pad = 22.dp) {
+            Tag("Guest of this Otto", Accent)
+            Text("Paired " + com.cardash.link.GuestRules.until(Store.guestUntil, java.time.ZoneId.systemDefault()), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink)
+            Body("You can send places and trips from the Send tab and work the music here while you are linked. The vehicle's details stay with its owner.", Dim, 17)
+        }
+        return
+    }
     val s = Store.snap
     if (s == null) {
         Label("Today")

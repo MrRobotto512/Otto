@@ -334,6 +334,16 @@ class PagesTest {
         assertEquals("Phone", PhoneRules.cleanName(" " + 9.toChar() + "" + 10.toChar() + " ")); assertEquals("Sam'sS24", PhoneRules.cleanName("Sam's" + 9.toChar() + "S24"))
     }
 
+    @Test fun aGuestPhoneIsKeptAsAGuestAndDroppedWhenItsDayIsOver() {
+        val full = PhoneRules.Phone("00000000000000aa", "Pixel", ByteArray(32) { 1 }); val guest = PhoneRules.Phone("00000000000000bb", "Friend", ByteArray(32) { 2 }, 5000)
+        val back = PhoneRules.unpack(PhoneRules.pack(listOf(full, guest)) { it }) { it }
+        assertEquals(listOf(0L, 5000L), back.map { it.guestUntil })
+        assertEquals(listOf("Pixel", "Friend"), PhoneRules.live(back, 4999).map { it.name }); assertEquals(listOf("Pixel"), PhoneRules.live(back, 5000).map { it.name })
+        // a guest line with a spoiled end time is dropped, never promoted to a full pairing
+        val spoiled = PhoneRules.pack(listOf(guest)) { it }.replace("5000", "soon")
+        assertEquals(0, PhoneRules.unpack(spoiled) { it }.size)
+    }
+
     @Test fun pairedPhonesSurviveBeingStoredSealed() {
         val list = listOf(PhoneRules.Phone("00000000000000aa", "Pixel" + 9.toChar() + "Pro", ByteArray(32) { 5 }))
         val packed = PhoneRules.pack(list) { "sealed:" + it }

@@ -102,6 +102,11 @@ object Store {
     }
     fun dropTrip() { tripOut = null; prefs.edit().remove("tripOut").apply() }
 
+    /** When this phone's guest pairing ends, as the tablet said; 0 when it is paired in full. */
+    var guestUntil by mutableStateOf(0L); private set
+    val guest get() = guestUntil > 0
+    fun setRole(until: Long) { if (until != guestUntil) { guestUntil = until; prefs.edit().putLong("guestUntil", until).apply() } }
+
     /** Leave-by reminders that are set, soonest first. */
     val leaves = mutableStateListOf<com.cardash.link.Leave>()
     private fun setLeaves(l: List<com.cardash.link.Leave>) { leaves.clear(); leaves.addAll(l); prefs.edit().putString("leaves", com.cardash.link.LeaveRules.pack(l)).apply() }
@@ -166,6 +171,7 @@ object Store {
         runCatching { JSONArray(prefs.getString("svc", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) SnapMsg.readDone(a.getJSONObject(i), System.currentTimeMillis())?.let { svcQueue.add(it) } }
         runCatching { JSONArray(prefs.getString("plan", "[]")) }.getOrNull()?.let { a -> for (i in 0 until a.length()) Msg.readDest(a.getJSONObject(i))?.let { plan.add(it) } }
         leaves.addAll(com.cardash.link.LeaveRules.live(com.cardash.link.LeaveRules.unpack(prefs.getString("leaves", "[]") ?: "[]"), System.currentTimeMillis()))
+        guestUntil = prefs.getLong("guestUntil", 0)
         tripOut = prefs.getString("tripOut", null)?.let { Msg.parse(it) }?.let { Msg.readTrip(it) }
         lastHost = prefs.getString("lastHost", null); keep = prefs.getBoolean("keep", false)
         if (prefs.contains("parkLat")) parked = Pos(java.lang.Double.longBitsToDouble(prefs.getLong("parkLat", 0)), java.lang.Double.longBitsToDouble(prefs.getLong("parkLon", 0)), prefs.getFloat("parkAcc", 0f), 0f, prefs.getLong("parkAt", 0))
@@ -182,7 +188,7 @@ object Store {
         secret = null; tabletId = null; queue.clear(); recent.clear(); lastHost = null; cars = emptyList(); currentCar = ""; picked = null; snapAt = 0; svcQueue.clear()
         prefs.edit().remove("garage").remove("snap").remove("picked").remove("svc").remove("snapAt").remove("recent").remove("secret").remove("tabletId").remove("tabletName").remove("queue").remove("lastHost").apply()
         dir?.listFiles { f -> f.name.startsWith("history-") }?.forEach { it.delete() }; history = emptyMap()
-        savePark(null); saveKeep(false); clearExtras(); plan.clear(); savePlan(); dropTrip()
+        savePark(null); saveKeep(false); clearExtras(); plan.clear(); savePlan(); dropTrip(); setRole(0)
     }
 
     fun savePark(p: Pos?) {
