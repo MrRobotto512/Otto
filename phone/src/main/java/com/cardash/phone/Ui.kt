@@ -372,7 +372,7 @@ private fun ParkedTab(act: Actions) {
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Keep the link while driving", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ink)
+                Text("Stay linked while driving", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ink)
                 Body("Stays linked with the app closed, so the spot is caught as you walk away. Shows a notification while on.", Dim, 15)
             }
             Switch(Store.keep, act.keep, colors = SwitchDefaults.colors(checkedTrackColor = Accent, checkedThumbColor = Color.White, uncheckedTrackColor = PanelBot, uncheckedBorderColor = Line, uncheckedThumbColor = Faint))
