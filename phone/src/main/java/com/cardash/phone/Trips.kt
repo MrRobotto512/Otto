@@ -82,6 +82,18 @@ internal fun TripLog() {
 
     // months, newest first; the newest is open
     val cal = remember { Calendar.getInstance() }
+    val recent = remember(h.drives, now) { h.drives.filter { it.start >= now - 30 * 86_400_000L } }
+    com.cardash.link.StyleRules.total(recent)?.let { st ->
+        Label("How it was driven · 30 days")
+        Panel(pad = 16.dp) {
+            Body(com.cardash.link.StyleRules.line(st, s.imperial), Ink, 17)
+            // each named phone's own drives, for a household with a new driver
+            recent.flatMap { it.who }.distinct().sorted().forEach { n ->
+                com.cardash.link.StyleRules.total(recent.filter { n in it.who })?.let { Body("$n aboard: " + com.cardash.link.StyleRules.line(it, s.imperial), Dim, 15) }
+            }
+            Body(com.cardash.link.StyleRules.note(s.imperial), Faint, 14)
+        }
+    }
     val who = remember(h.drives, now) { SnapRules.byPhone(h.drives, now - 30 * 86_400_000L, now + 1) }
     if (who.isNotEmpty()) {
         Label("Phones linked on drives · 30 days")
@@ -164,6 +176,7 @@ private fun DriveRow(d: SnapDrive, time: String, imperial: Boolean, price: Float
             Text(time, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink, maxLines = 1)
             Body(SnapRules.duration(d.runS.toLong()) + (if (d.idleS >= 60) " · ${SnapRules.duration(d.idleS.toLong())} standing" else ""), Dim, 14)
             if (d.who.isNotEmpty()) Body("Linked: " + d.who.joinToString(", "), Accent, 14, lines = 1)
+            d.style?.takeIf { d.km >= 0.1 }?.let { Body(com.cardash.link.StyleRules.line(it, imperial), if (it.hardStops + it.hardStarts > 0 || it.fastS >= 30) Warn else Dim, 14) }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(if (d.km < 0.1) "Not driven" else SnapRules.dist(d.km, imperial), fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (d.km < 0.1) Dim else Ink)

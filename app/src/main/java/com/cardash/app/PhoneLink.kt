@@ -513,7 +513,7 @@ object PhoneSnap {
             Health.kmOf(car.id), Health.hoursOf(car.id),
             Health.findings(trips, car.id).map { SnapNote(it.level, it.title, it.detail) },
             Health.SERVICE.map { item -> Health.serviceState(item, car.id).let { SnapService(item.key, item.name, it.used, it.text) } },
-            drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt()), PhoneLink.aboard(it.startMs, it.startMs + (it.runS * 1000).toLong())) },
+            drives(car.id, now - DAYS * 86_400_000L).filter { it.runS >= 60 }.map { SnapDrive(it.startMs, it.km, it.fuelL, it.runS.toInt(), it.idleS.toInt().coerceIn(0, it.runS.toInt()), PhoneLink.aboard(it.startMs, it.startMs + (it.runS * 1000).toLong()), it.style) },
             Health.fills.filter { it.car == car.id }.map { SnapFill(it.at, it.gal, it.toPct, it.kmPerL) },
             Health.logOf(car.id).mapNotNull { e -> jobName(e.key)?.let { SnapLog(e.key, it, e.at) } },
             // the price of the grade this vehicle runs on, when one is set

@@ -266,13 +266,13 @@ class TripLogTest {
 
     @Test fun `the export says what is an estimate and leaves blank what is not known`() {
         val csv = SnapRules.drivesCsv(listOf(d(1, km = 1.0, fuelL = 0.1), d(0)), true, 3.5f, utc).split("\r\n")
-        org.junit.Assert.assertEquals("Date,Start,Miles,Engine on (min),Standing (min),Fuel est. (gal),Economy est. (mpg),Fuel cost est.,Phones linked", csv[0])
-        org.junit.Assert.assertEquals("2026-05-28,20:26,10.0,30,5,1.00,10.0,3.50,", csv[1])
+        org.junit.Assert.assertEquals("Date,Start,Miles,Engine on (min),Standing (min),Fuel est. (gal),Economy est. (mpg),Fuel cost est.,Phones linked,Top speed (mph),Hard stops,Hard starts", csv[0])
+        org.junit.Assert.assertEquals("2026-05-28,20:26,10.0,30,5,1.00,10.0,3.50,,,,", csv[1])
         // a short hop: no economy figure
-        org.junit.Assert.assertEquals("2026-05-28,21:26,0.6,30,5,0.03,,0.09,", csv[2])
+        org.junit.Assert.assertEquals("2026-05-28,21:26,0.6,30,5,0.03,,0.09,,,,", csv[2])
         org.junit.Assert.assertEquals("", csv[3])
         val metric = SnapRules.drivesCsv(listOf(d(0)), false, null, utc).split("\r\n")
-        org.junit.Assert.assertEquals("2026-05-28,20:26,16.1,30,5,3.79,23.5,,", metric[1])
+        org.junit.Assert.assertEquals("2026-05-28,20:26,16.1,30,5,3.79,23.5,,,,,", metric[1])
         val fills = SnapRules.fillsCsv(listOf(SnapFill(t0, 20.4f, 95f, null), SnapFill(t0 + 86_400_000L, 12f, 90f, 6.5f)), true, utc).split("\r\n")
         org.junit.Assert.assertEquals("2026-05-28,20:26,20.4,95,", fills[1]); org.junit.Assert.assertEquals("2026-05-29,20:26,12.0,90,15.3", fills[2])
     }
@@ -634,6 +634,47 @@ class PresenceTest {
         val h = SnapMsg.readHistory(SnapMsg.history(History(listOf(d1, d2, d3), emptyList())))!!
         assertEquals(listOf("Dad", "Teen"), h.drives[0].who); assertTrue(h.drives[2].who.isEmpty())
         assertEquals(listOf(Triple("Teen", 2, 15.0), Triple("Dad", 1, 10.0)), SnapRules.byPhone(h.drives, 0, 5000))
-        assertTrue(SnapRules.drivesCsv(listOf(d1), true, null, java.util.TimeZone.getTimeZone("UTC")).split("\r\n")[1].endsWith(",Dad + Teen"))
+        assertTrue(SnapRules.drivesCsv(listOf(d1), true, null, java.util.TimeZone.getTimeZone("UTC")).split("\r\n")[1].endsWith(",Dad + Teen,,,"))
+    }
+}
+
+class StyleTest {
+    private fun run(vararg v: Float?, stepMs: Long = 1000): SnapStyle { val c = StyleRules.Counter(); v.forEachIndexed { i, x -> c.feed(i * stepMs, x) }; return c.done() }
+
+    @Test fun `gentle driving counts nothing, and the top speed is the highest reading`() {
+        val s = run(0f, 5f, 12f, 20f, 28f, 35f, 40f, 40f, 36f, 30f, 24f, 18f, 10f, 4f, 0f)
+        assertEquals(40, s.topKmh); assertEquals(0, s.hardStops); assertEquals(0, s.hardStarts); assertEquals(0, s.fastS)
+    }
+
+    @Test fun `one stretch of hard braking is one hard stop however long it lasts`() {
+        val s = run(80f, 80f, 66f, 52f, 38f, 30f, 30f, 30f, 18f, 5f, 5f)
+        assertEquals(2, s.hardStops); assertEquals(0, s.hardStarts)
+        assertEquals(1, run(0f, 14f, 28f, 40f, 44f).hardStarts)
+    }
+
+    @Test fun `a missing or impossible reading is not a stop`() {
+        // the reading drops out and comes back: nothing is counted across the gap
+        assertEquals(0, run(60f, 60f, null, 60f, 60f).hardStops)
+        // 60 to 0 to 60 in two seconds is a glitch, not braking at more than a g
+        val g = run(60f, 60f, 0f, 60f, 60f); assertEquals(0, g.hardStops); assertEquals(0, g.hardStarts)
+        // readings five seconds apart say nothing about what happened in between
+        assertEquals(0, run(60f, 20f, stepMs = 5000).hardStops)
+    }
+
+    @Test fun `time over 80 mph is counted only between two fast readings`() {
+        val v = arrayOfNulls<Float>(62).also { a -> for (i in a.indices) a[i] = if (i == 0 || i == 61) 120f else 135f }
+        assertEquals(59, run(*v).fastS)
+    }
+
+    @Test fun `the figures cross with the drive and read plainly`() {
+        val d = SnapDrive(1000, 10.0, 1.0, 600, 60, style = SnapStyle(100, 1, 0, 0)); val old = SnapDrive(2000, 5.0, 0.5, 300, 0)
+        val h = SnapMsg.readHistory(SnapMsg.history(History(listOf(d, old), emptyList())))!!
+        assertEquals(100, h.drives[0].style!!.topKmh); assertEquals(1, h.drives[0].style!!.hardStops); assertNull(h.drives[1].style)
+        assertEquals("Top 62 mph · 1 hard stop · 0 hard starts", StyleRules.line(d.style!!, true))
+        assertEquals("Top 100 km/h · 1 hard stop · 0 hard starts", StyleRules.line(d.style!!, false))
+        assertEquals("Top 81 mph · 2 hard stops · 3 hard starts · 5 min over 80 mph", StyleRules.line(SnapStyle(130, 2, 3, 300), true))
+        assertNull(StyleRules.total(listOf(old)))
+        val t = StyleRules.total(listOf(d, old, SnapDrive(3000, 1.0, 0.1, 100, 0, style = SnapStyle(120, 2, 1, 40))))!!
+        assertEquals(120, t.topKmh); assertEquals(3, t.hardStops); assertEquals(1, t.hardStarts); assertEquals(40, t.fastS)
     }
 }

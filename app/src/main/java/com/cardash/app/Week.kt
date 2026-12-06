@@ -12,7 +12,7 @@ package com.cardash.app
  */
 
 /** One recorded drive, added up. */
-class DriveSum(val startMs: Long, val km: Double, val fuelL: Double, val runS: Double, val idleS: Double)
+class DriveSum(val startMs: Long, val km: Double, val fuelL: Double, val runS: Double, val idleS: Double, val style: com.cardash.link.SnapStyle? = null)
 
 /** Several drives together. */
 class WeekSum(val drives: Int, val km: Double, val fuelL: Double, val runS: Double, val idleS: Double) {
@@ -29,9 +29,11 @@ object Week {
         var start = -1L
         var last = -1L
         var km = 0.0; var fuel = 0.0; var run = 0.0; var idle = 0.0
+        val style = com.cardash.link.StyleRules.Counter()
         for (line in lines) {
             if (line.startsWith("# cardash drive")) { start = Regex("start=(\\d+)").find(line)?.groupValues?.get(1)?.toLongOrNull() ?: -1L; continue }
             val (ms, d) = DriveLog.parse(line) ?: continue
+            style.feed(ms, d.speedKmh)
             if (last >= 0) {
                 // a gap in the readings counts for five seconds at most, the same as the live counters
                 val dt = (ms - last).coerceIn(0, 5000) / 1000.0
@@ -45,7 +47,7 @@ object Week {
             }
             last = ms
         }
-        return if (start < 0) null else DriveSum(start, km, fuel, run, idle)
+        return if (start < 0) null else DriveSum(start, km, fuel, run, idle, style.done())
     }
 
     /** The drives that started in [from, to). */
