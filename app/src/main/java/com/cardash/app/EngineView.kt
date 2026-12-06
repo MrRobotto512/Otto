@@ -85,12 +85,14 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
     val d = Obd.data
     LaunchedEffect(Unit) {
         while (true) {
-            if (Obd.live && System.currentTimeMillis() - Diag.mode06At > 25_000) Diag.requestMode06()
+            // the misfire watch reads the same counters every half minute while the engine runs; ask only when it has not
+            if (Obd.live && System.currentTimeMillis() - maxOf(Diag.mode06At, MisfireWatch.at) > 45_000) Diag.requestMode06()
             delay(30_000)
         }
     }
     val codes = Diag.scan?.faults.orEmpty().map { it.code }
-    val cyl = EngineRules.cylinders(art.cylinders, Diag.mode06, codes)
+    val cyl = EngineRules.cylinders(art.cylinders, if (MisfireWatch.at > Diag.mode06At) MisfireWatch.results else Diag.mode06, codes)
+    val rate = MisfireWatch.rate
     val any = cyl.any { it.level > 0 }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -107,7 +109,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
                         contentAlignment = Alignment.Center,
                     ) { Text(c.number.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.level >= 2) Color(0xFF12161D) else tone) }
                     // the count sits outboard of the coil, over the exhaust side
-                    val label = c.drive?.toString() ?: if (c.average != null) "0" else ""
+                    val label = (c.drive?.toString() ?: if (c.average != null) "0" else "") + (rate[c.number]?.let { " +$it" } ?: "")
                     val lw = w * 0.16f
                     Text(
                         label, fontSize = if (c.level >= 2) 19.sp else 14.sp, fontWeight = if (c.level >= 2) FontWeight.Bold else FontWeight.Normal,
@@ -128,7 +130,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
         }
         Text(
             when {
-                any -> "Misfires this drive, counted by the engine computer" + if (cyl.any { it.coded }) "  ·  red: a code is stored" else ""
+                any -> "Misfires this drive, counted by the engine computer" + (if (rate.isNotEmpty()) "  ·  + last half minute" else "") + if (cyl.any { it.coded }) "  ·  red: a code is stored" else ""
                 Diag.mode06Busy -> "Reading the engine computer's misfire counters…"
                 !Obd.live -> "Connect the adapter to read the misfire counters"
                 else -> "This engine computer did not report misfire counters"

@@ -763,6 +763,27 @@ class CodeWordsTest {
         assertEquals(100f, PerfRules.top(0f), 0f); assertEquals(400f, PerfRules.top(301f), 0f); assertEquals(400f, PerfRules.top(400f), 0f)
     }
 
+    @Test fun `misfire watch takes rises from the computer's counters and never counts itself`() {
+        fun res(vararg c: Pair<Int, Int>, all: Int = 0, limit: Int = 0xFFFF) = c.flatMap { (cyl, n) -> listOf(M06(0xA1 + cyl, 0x0B, 0x24, 0, 0, 0xFFFF), M06(0xA1 + cyl, 0x0C, 0x24, n, 0, 0xFFFF)) } + M06(0xA1, 0x0C, 0x24, all, 0, limit)
+        val a = WatchRules.counts(res(7 to 100, 3 to 0)); val b = WatchRules.counts(res(7 to 130, 3 to 2))
+        assertEquals(mapOf(7 to 100, 3 to 0), a)
+        assertEquals(mapOf(7 to 30, 3 to 2), WatchRules.gains(a, b)); assertEquals(emptyMap<Int, Int>(), WatchRules.gains(a, a))
+        assertNull(WatchRules.gains(b, a))                                       // a counter fell: the computer began again
+        assertEquals(emptyMap<Int, Int>(), WatchRules.gains(emptyMap(), b))      // a first reading is not a rise
+        assertNull(WatchRules.failing(res(7 to 5000))); assertNull(WatchRules.failing(res(7 to 5000, all = 43, limit = 43)))
+        assertEquals(0xA1, WatchRules.failing(res(7 to 10, all = 58, limit = 43))!!.mid)   // only the computer's own limit fails a test
+        assertEquals(WatchRules.LOAD, WatchRules.band(2000f, 70f)); assertEquals(WatchRules.LOAD, WatchRules.band(3500f, 20f))
+        assertEquals(WatchRules.IDLE, WatchRules.band(650f, 25f)); assertEquals(WatchRules.LIGHT, WatchRules.band(1800f, 30f)); assertNull(WatchRules.band(null, 30f))
+        val t = WatchRules.Tally(); repeat(3) { t.add(VehicleData(rpm = 650f, loadPct = 20f, coolantC = 30f)) }; t.add(VehicleData(rpm = 2000f, loadPct = 80f))
+        assertEquals(WatchRules.IDLE, t.most()); assertTrue(t.cold()); t.clear(); assertNull(t.most())
+        var d = WatchRules.update(null, 1000L, 2000L, "qx56", a, emptyMap(), WatchRules.IDLE, true)
+        d = WatchRules.update(d, 9999L, 3000L, "qx56", b, WatchRules.gains(a, b)!!, WatchRules.IDLE, true)
+        d = WatchRules.update(d, 9999L, 4000L, "qx56", mapOf(7 to 140, 3 to 2), mapOf(7 to 10), WatchRules.LOAD, false)
+        assertEquals(1000L, d.start); assertEquals(4000L, d.last); assertEquals(140, d.counts[7]); assertEquals(40, d.seen(7)); assertEquals(30, d.cold[7])
+        assertEquals(WatchRules.IDLE, WatchRules.mostly(d, 7)); assertNull(WatchRules.mostly(d, 1)); assertEquals(7, WatchRules.worst(d.counts)); assertNull(WatchRules.worst(mapOf(1 to 0)))
+        assertTrue(WatchRules.sameDrive(d, 500L)); assertTrue(WatchRules.sameDrive(d, null)); assertFalse(WatchRules.sameDrive(d, 5000L))
+    }
+
     @Test fun `timed runs give the middle of what the readings allow`() {
         // 10 km/h gained each second, read twice a second, moving off at t = 2.2 s: 60 mph (96.56) comes 9.656 s later
         fun run(s: Sprint, lift: Double? = null, gap: Double? = null): SprintResult? {

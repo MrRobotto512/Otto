@@ -334,7 +334,7 @@ Odd cylinders are bank 1, even are bank 2 (true for both vehicles' V8).
 | At idle (under 1,000 rpm) | Raises vacuum leak and injector |
 
 **Not built yet:** remembering a coil swap and judging afterwards whether the misfire followed the coil; using wet
-weather; watching the counters during every drive so a misfire building up is seen before a code sets.
+weather. (Watching the counters during every drive is built: section 5h.)
 
 ## 6. What is saved, and where
 
@@ -345,6 +345,7 @@ weather; watching the counters during every drive so a misfire building up is se
 | Events | Last 300 | Live warnings, flares, slips and link failures with the readings at that moment |
 | Fuel, service, repairs | All | Fill-ups, logged jobs, before/after comparison for repairs |
 
+| Misfire watch | Last 40 drives | Per drive and cylinder: the engine computer's own misfire count, and the part of it seen building up split by what the engine was mostly doing (`files/misfire.json`). No positions |
 | Full drive recordings | Up to 300 MB, oldest dropped | Every engine reading once a second, one text file per drive (`files/drives/<vehicle>-<date>-<time>.csv`), with a note at each event. No positions. Drives under two minutes are not kept |
 
 Full recording started on 2026-12-04. Earlier drives exist only as summaries.
@@ -451,6 +452,34 @@ warning and judges nothing; every figure is a reading or plain arithmetic on rea
   points; more pulls fill the curve in. It shows what the engine did, which is its full-throttle curve only where
   it was actually driven at full throttle. The same caution applies as for the torque figure: the computer's
   estimate, not a dyno.
+
+### 5h. Misfire watch (every drive, in the background)
+
+While the engine runs, Otto reads the engine computer's misfire monitors every half minute: one request for which
+of monitors A1 to AD exist (once per connection), then one read request for each (nine on a V8). These are the
+same OBD mode 06 reads the Engine view and the Fault finder already make; nothing is written. If the computer
+gives no per-cylinder counter three times running, the watch stops until the next connection.
+
+- **Counts** are the computer's own "this drive" counter for each cylinder (test 0C), shown as read. Otto counts
+  nothing itself.
+- **Building up**: the rise in a cylinder's counter between two readings. If any counter falls, the computer has
+  started a new count; no rise is taken from that pair and a new drive begins in the record.
+- **What the engine was doing**: every engine reading in the half minute is sorted as *under load* (load 60% or
+  more, or above 3,000 rpm), *at idle* (below 1,000 rpm) or *at light throttle* (the rest), the same lines as
+  section 5a. A rise is put down to whichever the engine did most in that half minute, and to *cold* when the
+  coolant was under 50 C. This is coarse: the computer itself only moves its counters every so often, so "mostly at
+  idle" means "counted during half minutes spent mostly at idle", not that each misfire happened at idle. Rises
+  that happened before Otto connected are in the count but not in this split.
+- **The one warning**: when any misfire monitor result is outside the limits the engine computer itself reports
+  with it, Otto says so once per key-on ("Misfire test failing"), with the reading, the computer's limit and the
+  cylinder with the most counted. The limit is the computer's own; Otto adds none. A cylinder counter that the
+  computer reports with no limit raises nothing however high it is; it is only shown.
+- **Where it shows**: the Engine view adds the rise in the last half minute beside each count; Fault finder has a
+  Misfire watch tab with this drive's split and the last drives side by side, so a repair can be judged by the
+  drives after it. Never recorded from demo data.
+
+Seen on the QX56 on 2026-12-06 by a manual read (cylinder 7: 1,666 this drive; the all-cylinders test 58 against a
+limit of 43). The watch itself has not yet run on a drive.
 
 ## 8. Per-vehicle status
 

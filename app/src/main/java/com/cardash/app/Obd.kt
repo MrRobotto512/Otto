@@ -183,14 +183,14 @@ object Obd {
 
     fun start(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); Power.register(ctx)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); MisfireWatch.init(ctx.applicationContext); Power.register(ctx)
         restart()
     }
 
     /** Starts the loop only if it is not already running (does not drop a live connection). */
     fun ensureStarted(ctx: Context) {
         appCtx = ctx.applicationContext
-        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); Power.register(ctx)
+        Diag.init(ctx.applicationContext); Can.load(ctx.applicationContext); Trans.init(ctx.applicationContext); Health.init(ctx.applicationContext); MisfireWatch.init(ctx.applicationContext); Power.register(ctx)
         if (job?.isActive != true) restart()
     }
 
@@ -542,6 +542,7 @@ object Obd {
          * Engine torque for the Performance view (docs/CHECKS.md 5g): one read request to the page the pack names,
          * each round while that view is open. Five rounds without an answer end it until the next connection.
          */
+        MisfireWatch.linkUp()
         val perfJob = if (pn == '6') PerfRules.torqueJob(Packs.forCar(Cars.current)) else null
         var perfFails = 0
         fun pollPerf(rpm: Float?) {
@@ -643,6 +644,15 @@ object Obd {
                 }
                 mids.take(48).flatMap { mid -> Mode06.parse(Diag.stitched(cmd(String.format("06%02X", mid), 3000)), mid) }
             }
+        }
+        /**
+         * The misfire monitors only, for the misfire watch (docs/CHECKS.md 5h): which of A1 to AD the engine computer
+         * has (asked once a connection), then one read request for each.
+         */
+        var watchMids: List<Int>? = null
+        fun readMisfire(): List<M06> = module("7E0", "7E8") {
+            val mids = watchMids ?: parse(cmd("06A0", 2000), "46A0")?.let { b -> Mode06.supported(0xA0, b).filter { it in 0xA1..0xAD } }?.also { watchMids = it }
+            mids.orEmpty().flatMap { mid -> Mode06.parse(Diag.stitched(cmd(String.format("06%02X", mid), 3000)), mid) }
         }
         fun fullScan(): ScanResult {
             val faults = ArrayList<Fault>()
@@ -770,6 +780,8 @@ object Obd {
                 q("0E")?.let { Perf.timing = it[0] / 2f - 64f }
                 if (perfJob != null && perfFails < 5) pollPerf(if (rp != null) d.rpm else null)
             }
+            MisfireWatch.seen(d)
+            if (pn == '6' && MisfireWatch.due(SystemClock.elapsedRealtime(), d)) MisfireWatch.took(readMisfire(), d, SystemClock.elapsedRealtime(), System.currentTimeMillis())
             if (bodyFails < 5 && cycle % 3 == 1) {
                 if (pollBody()) bodyFails = 0 else if (++bodyFails >= 5) android.util.Log.w("Obd", "body computer not answering; giving up until reconnect")
             }
