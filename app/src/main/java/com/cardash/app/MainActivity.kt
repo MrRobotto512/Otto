@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(
+                typography = Type.typography(),
                 colorScheme = if (Theme.alt) darkColorScheme(
                     primary = Theme.Mint, onPrimary = Theme.Bg, background = Theme.Bg, surface = Theme.Surf,
                     onSurface = Theme.Text, onBackground = Theme.Text, surfaceVariant = Theme.Line, onSurfaceVariant = Theme.Sub,

@@ -240,7 +240,7 @@ fun OliveLayout(map: @Composable (Modifier) -> Unit) {
             // ---- driving, on the driver's side
             Column(Modifier.width(280.dp).fillMaxHeight().padding(horizontal = 22.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(f.speed, fontSize = 104.sp, lineHeight = 104.sp, fontWeight = FontWeight.Medium, color = Theme.Text, maxLines = 1)
+                    Text(f.speed, fontSize = 104.sp, lineHeight = 104.sp, fontWeight = FontWeight.Medium, fontFamily = Type.numerals, color = Theme.Text, maxLines = 1)
                     Column(Modifier.padding(start = 10.dp, bottom = 14.dp)) {
                         Text(Fmt.speedUnit, fontSize = 17.sp, color = Theme.Sub)
                     }

@@ -118,7 +118,7 @@ fun VBig(label: String, value: String?, unit: String, modifier: Modifier, tone: 
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(label, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else tone, maxLines = 1)
+            Text(value ?: "—", fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Type.numerals, color = if (value == null) Dim else tone, maxLines = 1)
             Text(" $unit", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
         }
         if (note != null) Text(note, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
