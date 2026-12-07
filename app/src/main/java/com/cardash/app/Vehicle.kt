@@ -176,40 +176,42 @@ private val DTC_TEXT = mapOf(
 @Composable
 fun LiveGrid(modifier: Modifier) {
     val d = Obd.data
-    Column(modifier) {
-    Text("LIVE DATA  ·  last minute", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-    val tiles = listOf(
-        Triple("Engine speed", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) } to "rpm", "rpm" to Accent),
-        Triple("Speed", d.speedKmh?.let { Fmt.speed(it).toString() } to Fmt.speedUnit, "speed" to Color(0xFF36D6C3)),
-        Triple("Throttle", d.throttlePct?.let { "${it.roundToInt()}" } to "%", "throttle" to Color(0xFFFFB02E)),
-        Triple("Engine load", d.loadPct?.let { "${it.roundToInt()}" } to "%", "load" to Color(0xFFB68CFF)),
-        Triple("Coolant", d.coolantC?.let { Fmt.temp(it) } to Fmt.tempUnit, "coolant" to Color(0xFFFF6B5E)),
-        Triple(if ((d.boostPsi ?: 0f) < 0f) "Vacuum" else "Boost", d.boostPsi?.let { String.format(Locale.US, "%.1f", kotlin.math.abs(it)) } to "psi", "boost" to Color(0xFFFF8A3D)),
-        Triple("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f", it) } to "g/s", "maf" to Color(0xFF5DE4F0)),
-        Triple("Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) } to "V", "volt" to Good),
-        Triple("Intake air", d.intakeC?.let { Fmt.temp(it) } to Fmt.tempUnit, "intake" to Color(0xFF8FB8FF)),
-        Triple("Oil", d.oilC?.let { Fmt.temp(it) } to Fmt.tempUnit, "oil" to Color(0xFFE7C57C)),
-    ).filter { Prefs.turbo || it.third.first != "boost" }
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        tiles.chunked(3).take(3).forEach { line ->
+    val live = Obd.live
+    fun f1(x: Float?) = x?.let { String.format(Locale.US, "%.1f", it) }
+    fun trim(x: Float?) = x?.let { String.format(Locale.US, "%+.0f", it) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        VehicleRules.engineTiles(Prefs.turbo).chunked(3).forEach { line ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                line.forEach { (label, vu, sc) -> LiveTile(label, vu.first, vu.second, Obd.hist[sc.first], sc.second, Modifier.weight(1f).fillMaxHeight()) }
-                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
+                line.forEach { key ->
+                    val (label, value, unit) = when (key) {
+                        "rpm" -> Triple("Engine speed", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm")
+                        "load" -> Triple("Load", d.loadPct?.let { "${it.roundToInt()}" }, "%")
+                        "throttle" -> Triple("Throttle", d.throttlePct?.let { "${it.roundToInt()}" }, "%")
+                        "trim1" -> Triple("Long fuel trim, bank 1", trim(d.ltft1), "%")
+                        "trim2" -> Triple("Long fuel trim, bank 2", trim(d.ltft2), "%")
+                        "maf" -> Triple("Air flow", f1(d.mafGs), "g/s")
+                        "coolant" -> Triple("Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit)
+                        "boost" -> Triple(if ((d.boostPsi ?: 0f) < 0f) "Vacuum" else "Boost", d.boostPsi?.let { f1(kotlin.math.abs(it)) }, "psi")
+                        "intake" -> Triple("Intake air", d.intakeC?.let { Fmt.temp(it) }, Fmt.tempUnit)
+                        else -> Triple("Battery", f1(d.voltage), "V")
+                    }
+                    val tone = when (key) { "coolant" -> checkTone(d, "Cooling"); "volt" -> checkTone(d, "Charging", "Battery"); else -> Color.White }
+                    VTile(label, value.takeIf { live }, unit, Modifier.weight(1f).fillMaxHeight(), tone = tone, series = Obd.hist[key])
+                }
             }
         }
-    }
     }
 }
 
 /** The trip computer: distance, time, average, economy and fuel since the last reset. */
 @Composable
 fun TripPanel(modifier: Modifier) {
-    Column(modifier.panel(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+    Column(modifier.vpanel().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         val now = ticker(5000)
         val hours = ((now - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("TRIP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.weight(1f))
-            Text("Reset", fontSize = 13.sp, color = Accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Obd.resetTrip() }.padding(horizontal = 8.dp, vertical = 2.dp))
+            Text("Trip", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+            Text("Reset", fontSize = 12.sp, color = Look.Soft, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Obd.resetTrip() }.padding(horizontal = 8.dp, vertical = 2.dp))
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TripStat(Fmt.tripDist(Obd.tripKm), "distance")
@@ -231,39 +233,7 @@ fun TripPanel(modifier: Modifier) {
 private fun TripStat(value: String, label: String) {
     Column {
         Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(label, fontSize = 11.sp, color = Dim, maxLines = 1)
+        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1)
     }
 }
 
-/** A reading with its last minute drawn underneath, plus the low and high over that minute. */
-@Composable
-private fun LiveTile(label: String, value: String?, unit: String, series: Series?, color: Color, modifier: Modifier) {
-    Column(modifier.panel(RoundedCornerShape(16.dp)).padding(start = 10.dp, end = 10.dp, top = 8.dp)) {
-        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else Color.White, maxLines = 1)
-            Text(" $unit", fontSize = 11.sp, color = color, modifier = Modifier.padding(bottom = 3.dp), maxLines = 1)
-        }
-        val tick = Obd.histTick
-        Canvas(Modifier.fillMaxWidth().weight(1f).padding(bottom = 6.dp)) {
-            val pts = series?.ordered() ?: return@Canvas
-            if (tick < 0 || pts.size < 2) return@Canvas
-            val lo = pts.min()
-            val hi = pts.max()
-            val span = (hi - lo).takeIf { it > 1e-3f } ?: 1f
-            val dx = size.width / (series.size - 1)
-            val x0 = size.width - dx * (pts.size - 1)
-            val line = Path()
-            pts.forEachIndexed { i, v ->
-                val x = x0 + i * dx
-                val y = size.height - (v - lo) / span * size.height * 0.9f - size.height * 0.05f
-                if (i == 0) line.moveTo(x, y) else line.lineTo(x, y)
-            }
-            val fill = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(x0, size.height); close() }
-            drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.28f), Color.Transparent)))
-            drawPath(line, color, style = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            val last = pts.last()
-            drawCircle(color, 3.dp.toPx(), Offset(size.width, size.height - (last - lo) / span * size.height * 0.9f - size.height * 0.05f))
-        }
-    }
-}

@@ -101,7 +101,7 @@ object Obd {
     var vin by mutableStateOf<String?>(null)
     var vehicleName by mutableStateOf<String?>(null)
 
-    val hist = listOf("rpm", "speed", "throttle", "load", "coolant", "boost", "maf", "volt", "intake", "oil").associateWith { Series() }
+    val hist = listOf("rpm", "speed", "throttle", "load", "coolant", "boost", "maf", "volt", "intake", "oil", "trim1", "trim2").associateWith { Series() }
     /** Bumps whenever [hist] gets a new sample, so graphs redraw. */
     var histTick by mutableIntStateOf(0)
     private var lastHist = 0L
@@ -113,7 +113,7 @@ object Obd {
         fun put(k: String, x: Float?) { if (x != null) hist[k]?.add(x) }
         put("rpm", d.rpm); put("speed", d.speedKmh?.let { if (Prefs.imperial) it * 0.621371f else it }); put("throttle", d.throttlePct); put("load", d.loadPct)
         Diag.watch(d); Trans.watch(d)
-        put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.voltage); put("intake", d.intakeC); put("oil", d.oilC)
+        put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.voltage); put("intake", d.intakeC); put("oil", d.oilC); put("trim1", d.ltft1); put("trim2", d.ltft2)
         histTick++
     }
 

@@ -841,6 +841,11 @@ class CodeWordsTest {
         assertEquals("Driving", VehicleRules.state(40f, false, null))
         assertEquals("Engine running", VehicleRules.state(0f, true, 650f))
         assertEquals("Engine off", VehicleRules.state(0f, true, 0f))
+        // the Engine tiles: both fuel trims are there, road speed and oil are not, and a turbo swaps intake air for boost
+        val tiles = VehicleRules.engineTiles(false)
+        assertEquals(9, tiles.size); assertTrue(tiles.containsAll(listOf("trim1", "trim2", "intake"))); assertFalse("speed" in tiles); assertFalse("oil" in tiles)
+        assertTrue("boost" in VehicleRules.engineTiles(true)); assertFalse("intake" in VehicleRules.engineTiles(true))
+        assertTrue(tiles.all { it in Obd.hist })
         // trip time and average wait for the trip to move
         assertFalse(VehicleRules.tripMoved(0.0)); assertTrue(VehicleRules.tripMoved(0.2))
         // each health-check line is explained in one section

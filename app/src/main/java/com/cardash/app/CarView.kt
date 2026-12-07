@@ -86,6 +86,9 @@ object VehicleRules {
 
     /** Trip time and average mean something only once the trip has moved. */
     fun tripMoved(km: Double) = km >= 0.05
+
+    /** The Engine section's nine tiles, in reading order (docs/CHECKS.md 5j, Look). */
+    fun engineTiles(turbo: Boolean) = listOf("rpm", "load", "throttle", "trim1", "trim2", "maf", "coolant", if (turbo) "boost" else "intake", "volt")
 }
 
 /** Everything that wants looking at right now, from the checks the app already runs. Nothing here is a new check. */
@@ -145,7 +148,7 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
     val counts = VehicleRules.counts(items)
     val worst = VehicleRules.worst(items)
     Column(
-        Modifier.width(112.dp).fillMaxHeight().background(Color(0xFF10141A)).padding(horizontal = 8.dp, vertical = 10.dp),
+        Modifier.width(112.dp).fillMaxHeight().background(Color(0xFF12161A)).padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RoundIcon(Icons.Filled.Close, "Close", 48) { pick(null) }
@@ -153,13 +156,13 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
             val on = t == tab
             val n = counts[t] ?: 0
             Box(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Accent.copy(alpha = 0.22f) else Color.Transparent).clickable { pick(t) },
+                Modifier.weight(1f).fillMaxWidth().clip(Look.Shape).background(if (on) Look.Chosen else Color.Transparent).clickable { pick(t) },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         when (t) {
-                            VehicleTab.OVERVIEW -> Icons.Filled.DirectionsCar; VehicleTab.ENGINE -> Icons.Filled.Settings; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
+                            VehicleTab.OVERVIEW -> Icons.Filled.Dashboard; VehicleTab.ENGINE -> Icons.Filled.Settings; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
                             VehicleTab.PERFORMANCE -> Icons.Filled.Speed; VehicleTab.FAULTS -> Icons.Filled.Warning; VehicleTab.HISTORY -> Icons.Filled.History
                         },
                         null, Modifier.size(26.dp), tint = if (on) Color.White else Color(0xFFAEB6C2),
@@ -167,7 +170,7 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
                     Text(t.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else Color(0xFFAEB6C2), maxLines = 1)
                 }
                 if (n > 0) Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(when (worst[t]) { 2 -> Bad; 0 -> Accent; else -> Warn }),
+                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(when (worst[t]) { 2 -> Bad; 0 -> Dim; else -> Warn }),
                     contentAlignment = Alignment.Center,
                 ) { Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
             }
@@ -188,9 +191,9 @@ private fun SectionHead(title: String, sub: String) {
 @Composable
 private fun AttentionBar(items: List<Attention>) {
     val live = Obd.live
-    Row(Modifier.fillMaxWidth().height(50.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (items.isEmpty()) Row(
-            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Color(0xFF14181E)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.weight(1f).fillMaxHeight().vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(if (live) Icons.Filled.CheckCircle else Icons.Filled.LinkOff, null, Modifier.size(24.dp), tint = if (live) Good else Color(0xFF4A515C))
             Spacer(Modifier.width(12.dp))
@@ -200,16 +203,16 @@ private fun AttentionBar(items: List<Attention>) {
             )
         }
         items.take(2).forEach { a ->
-            val c = if (a.watch) Accent else if (a.level >= 2) Bad else Warn
+            val c = if (a.watch) Dim else if (a.level >= 2) Bad else Warn
             val goes = a.tab != VehicleTab.OVERVIEW
             Row(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.15f)).clickable(enabled = goes) { Ui.vehicleTab = a.tab }.padding(horizontal = 14.dp),
+                Modifier.weight(1f).fillMaxHeight().vpanel(if (a.watch) Look.Edge else c.copy(alpha = 0.6f)).clickable(enabled = goes) { Ui.vehicleTab = a.tab }.padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Warning, null, Modifier.size(22.dp), tint = c)
+                Icon(if (a.watch) Icons.Filled.Visibility else Icons.Filled.Warning, null, Modifier.size(22.dp), tint = c)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(a.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (goes || a.watch) Text(listOfNotNull(if (a.watch) "Keep an eye on it" else null, if (goes) a.tab.title else null).joinToString("  ·  "), fontSize = 12.sp, color = Dim, maxLines = 1)
                 }
                 if (goes) Icon(Icons.Filled.ChevronRight, null, tint = Dim)
@@ -233,63 +236,51 @@ private fun Overview(items: List<Attention>) {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(car.name.substringAfter(' '), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LocalGasStation, null, Modifier.size(16.dp), tint = Dim)
-                    Text(
-                        "  " + (range?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "— mi"),
-                        fontSize = 15.sp, color = Color(0xFFD5DAE1),
-                    )
-                    if (state != null) Text("   ·   $state", fontSize = 15.sp, color = Dim)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(car.name.substringAfter(' '), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (state != null) Text(state, fontSize = 15.sp, color = Dim, modifier = Modifier.padding(start = 12.dp, bottom = 3.dp), maxLines = 1)
                 }
             }
             ObdChip()
         }
         AttentionBar(items)
-        Row(Modifier.weight(1f).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // ---- the car
-            Column(Modifier.weight(0.44f).fillMaxHeight()) {
+        Row(Modifier.weight(1f).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ---- the vehicle in its frame, with what its body and engine computer report as captions
+            Column(Modifier.weight(0.45f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 10.dp)) {
                 TruckDrawing(car, body, Modifier.weight(1f).fillMaxWidth())
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Glance(Icons.Filled.Lock, "Locks", null)
-                    Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else null)
-                    // the engine computer's own code count, and only while it is being read
-                    Glance(Icons.Filled.Warning, if (!live) "Codes" else if (fault) "Codes stored" else "No codes", if (!live) null else if (fault) Warn else Good)
-                    Glance(Icons.Filled.SensorDoor, if (body?.open?.isNotEmpty() == true) "Door open" else "Doors", body?.let { if (it.open.isNotEmpty()) Warn else Good })
-                }
-            }
-            // ---- status rows: every line is a reading from the vehicle right now, or says that there is none
-            Column(Modifier.weight(0.56f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (body != null) StatusRow(
-                    Icons.Filled.Lightbulb, "Lights & doors",
-                    listOfNotNull(
+                Text(
+                    if (body != null) listOfNotNull(
                         when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; !body.frontDoorsKnown -> null; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
                         if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
                         when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; body.signalsKnown -> "Signals off"; else -> null },
-                    ).joinToString(" · ").ifEmpty { "Nothing open or lit that this vehicle's pack reads" },
-                ) else StatusRow(
-                    Icons.Filled.Lightbulb, "Lights & doors",
-                    if (Body.readable(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
+                    ).joinToString("  ·  ").ifEmpty { "Nothing open or lit that this vehicle's pack reads" }
+                    else if (Body.readable(car)) "Doors and lights: not read yet" else "Doors and lights: not mapped for this vehicle yet",
+                    fontSize = 15.sp, color = if (body?.open?.isNotEmpty() == true) Warn else if (body != null) Look.Soft else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
-                StatusRow(
-                    Icons.Filled.LocalGasStation, "Fuel",
-                    if (d.fuelPct != null) listOfNotNull(
-                        "${d.fuelPct.roundToInt()}%", range?.let { Fmt.tripDist(it).substringBefore('.') + " mi" }, econ?.let { "$it ${Fmt.economyUnit} avg" },
-                    ).joinToString(" · ") else "Connect the adapter to read the tank · ${car.tankGal.toInt()} gal tank",
-                    muted = d.fuelPct == null,
+                // the engine computer's own code count, and only while it is being read
+                Text(
+                    if (!live) "Codes: not read yet" else if (fault) "${d.dtcCount.coerceAtLeast(1)} code${if (d.dtcCount > 1) "s" else ""} stored" else "No codes stored",
+                    fontSize = 12.sp, color = if (live && fault) Warn else Dim, maxLines = 1,
                 )
-                val engine = listOfNotNull(
-                    if (live) (if ((d.rpm ?: 0f) > 400f) "Running" else "Key on, engine off") else null,
-                    d.coolantC?.let { "Coolant ${Fmt.temp(it)}${Fmt.tempUnit}" },
-                    d.voltage?.let { "Battery ${String.format(Locale.US, "%.1f", it)} V" + (d.ecuVolts?.let { e -> String.format(Locale.US, " (computer %.1f)", e) } ?: "") },
-                )
-                StatusRow(
-                    Icons.Filled.Speed, "Engine & battery",
-                    if (engine.isEmpty()) "Not read yet · needs the adapter connected" else engine.joinToString(" · "),
-                    muted = engine.isEmpty(), onClick = { Ui.vehicleTab = VehicleTab.ENGINE },
-                )
-                TripPanel(Modifier.weight(2.1f).fillMaxWidth())
+            }
+            // ---- readings: every tile is a value from the vehicle right now, or a dash
+            Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val toEngine = { Ui.vehicleTab = VehicleTab.ENGINE }
+                val half = Modifier.weight(1f).fillMaxHeight()
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val fuel = d.fuelPct.takeIf { live }
+                    VTile(
+                        "Fuel", fuel?.let { "${it.roundToInt()}" },
+                        "%" + (range?.takeIf { fuel != null }?.let { "  ·  " + Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: ""),
+                        half, tone = checkTone(d, "Fuel"), share = fuel?.div(100f),
+                    )
+                    VTile("Battery", d.voltage.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", half, tone = checkTone(d, "Charging", "Battery"), series = Obd.hist["volt"], onClick = toEngine)
+                }
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VTile("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, half, tone = checkTone(d, "Cooling"), series = Obd.hist["coolant"], onClick = toEngine)
+                    VTile("Engine speed", d.rpm.takeIf { live }?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm", half, series = Obd.hist["rpm"], onClick = toEngine)
+                }
+                TripPanel(Modifier.fillMaxWidth().height(84.dp))
                 SectionReadings(car, VehicleTab.OVERVIEW)
             }
         }
@@ -300,11 +291,10 @@ private fun Overview(items: List<Attention>) {
 @Composable
 private fun ColumnScope.SectionReadings(car: Car, tab: VehicleTab) {
     val (n, mods) = Readings.count(Readings.jobs(Packs.forCar(car), tab))
-    if (n > 0) StatusRow(
-        Icons.Filled.Sensors, VehicleRules.readingsTitle(tab),
-        "$n value${if (n == 1) "" else "s"}" + (if (mods > 1) " from $mods modules" else "") + " · sensors, solenoids, temperatures",
-        onClick = { Readings.only = tab; Readings.open = true },
-    )
+    if (n > 0) VLink(
+        VehicleRules.readingsTitle(tab), "$n value${if (n == 1) "" else "s"}" + (if (mods > 1) " from $mods modules" else "") + "  ·  sensors, solenoids, temperatures",
+        Modifier.fillMaxWidth().height(52.dp),
+    ) { Readings.only = tab; Readings.open = true }
 }
 
 /** Engine: the engine itself with its cylinders on the left; beside it its readings over the last minute, or its misfire history. */
@@ -318,19 +308,14 @@ private fun EngineSection() {
             Box(Modifier.weight(1f)) {
                 SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  connect the adapter to read the engine")
             }
-            listOf("Now" to false, "Misfires" to true).forEach { (name, v) ->
-                Spacer(Modifier.width(10.dp))
-                val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 10.dp)
-                if (misfires == v) androidx.compose.material3.Button({}, contentPadding = pad) { Text(name, fontSize = 16.sp) }
-                else androidx.compose.material3.OutlinedButton({ misfires = v }, contentPadding = pad) { Text(name, fontSize = 16.sp) }
-            }
+            VSwitch(listOf("Now", "Misfires"), if (misfires) 1 else 0) { misfires = it == 1 }
         }
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (art != null) EngineView(car, art, Modifier.weight(0.45f).fillMaxHeight())
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (art != null) Box(Modifier.weight(0.45f).fillMaxHeight().vpanel().padding(10.dp)) { EngineView(car, art, Modifier.fillMaxSize()) }
             Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (misfires) Box(Modifier.weight(1f).fillMaxWidth()) { MisfireWatchView() }
                 else {
-                    LiveGrid(Modifier.weight(5f).fillMaxWidth())
+                    LiveGrid(Modifier.weight(1f).fillMaxWidth())
                     SectionReadings(car, VehicleTab.ENGINE)
                 }
             }

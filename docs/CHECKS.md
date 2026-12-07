@@ -544,8 +544,8 @@ every reading has one home, at most two taps from the dock. No check was added o
   lines that are not normal (section 1), a failing misfire test (5h), transmission findings (section 4), start-up
   findings (sections 2 and 3), and anything open. It shows two and counts the rest. Tapping one opens its section.
   With no adapter connected it says nothing is being checked, rather than that all is well.
-  A start-up finding of the lowest kind ("keep an eye on it") is drawn in blue and says so, as on the History
-  page; amber is kept for "have it checked" and red for serious. Blue lines come after amber ones.
+  A start-up finding of the lowest kind ("keep an eye on it") is drawn plain grey with an eye mark and says so;
+  amber is kept for "have it checked" and red for serious. Grey lines come after amber ones.
 - **Nothing is claimed that was not read.** The header says "Driving" from road speed, "Engine running" or
   "Engine off" only while the adapter is connected, "Stopped" when only the tablet's own GPS speed is known, and
   nothing otherwise (it used to say "Parked"). The codes mark under the drawing reads "No codes" or "Codes stored"
@@ -553,9 +553,21 @@ every reading has one home, at most two taps from the dock. No check was added o
   faults", which is more than a code count can tell. Trip time and average speed are dashes until the trip has
   covered some distance (0.05 km), so a parked tablet does not show "0 mph average".
 - **Counts on the rail** are how many of those lines belong to each section: red when one is serious, amber when
-  one should be checked, blue when all of them are "keep an eye on it".
+  one should be checked, grey when all of them are "keep an eye on it".
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
+- **Look** (Overview and Engine so far; the other four sections still have their earlier look): one flat panel
+  with a hairline edge and one corner size; four type sizes (title, value, body, label); values white with grey
+  units; an empty value is always a dash. Colour means something or is not used: amber and red only where a check
+  in this document says so, and no blue on these two sections. Drawings sit inside a panel with their captions.
+  - Overview tiles: fuel (percent, with range, and a straight bar of the percent), battery voltage, coolant and
+    engine speed, each shown only while the adapter is connected. Battery and coolant turn amber or red only when
+    the live check of section 1 does. Doors, lights and the stored-code count are captions under the drawing; the
+    locks and ignition marks are gone (locks were never read).
+  - Engine tiles: engine speed, load, throttle, long fuel trim for each bank, air flow, coolant, intake air (boost
+    on a turbo vehicle) and battery, each with its last minute as a plain line. Road speed and oil temperature are
+    no longer tiles; both are still in the readings lists where the vehicle reports them. The trims are read every
+    tenth round, as before.
 - **Part drawings**: the Drivetrain section shows a line drawing of a rear-wheel-drive driveline while two or
   fewer shifts are listed (there is no drawing of the transmission itself: the panel beside it is about shifting, 4a); the battery and alternator tests show an
   alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this

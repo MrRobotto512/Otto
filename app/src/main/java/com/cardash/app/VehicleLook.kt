@@ -1,0 +1,97 @@
+package com.cardash.app
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * The Vehicle page's one look (docs/CHECKS.md 5j, "Look"): one flat panel with a hairline edge, four type sizes
+ * (title 24, value 24, body 15, label 12), white values with grey units, and colour only for a warning.
+ */
+object Look {
+    val Panel = Color(0xFF171B20)
+    val Edge = Color(0xFF252A31)
+    val Chosen = Color(0xFF232A32)
+    val Soft = Color(0xFFD5DAE1)
+    val Shape = RoundedCornerShape(12.dp)
+}
+
+fun Modifier.vpanel(edge: Color = Look.Edge): Modifier = clip(Look.Shape).background(Look.Panel).border(1.dp, edge, Look.Shape)
+
+/** Amber or red when the health check of one of these names says so right now; white otherwise. */
+fun checkTone(d: VehicleData, vararg names: String): Color =
+    if (!Obd.live) Color.White else checks(d).firstOrNull { it.name in names && (it.color == Warn || it.color == Bad) }?.color ?: Color.White
+
+/** A reading: its name, the value, the unit, then either its last minute as a line or how full it is as a straight bar. */
+@Composable
+fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, share: Float? = null, series: Series? = null, onClick: (() -> Unit)? = null) {
+    Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
+        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
+            Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (series != null) {
+            val tick = Obd.histTick
+            Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp)) {
+                val pts = series.ordered()
+                if (tick < 0 || value == null || pts.size < 2) return@Canvas
+                val lo = pts.min()
+                val span = (pts.max() - lo).takeIf { it > 1e-3f } ?: 1f
+                val dx = size.width / (series.size - 1)
+                val x0 = size.width - dx * (pts.size - 1)
+                fun y(v: Float) = size.height - (v - lo) / span * size.height * 0.84f - size.height * 0.08f
+                val line = Path()
+                pts.forEachIndexed { i, v -> if (i == 0) line.moveTo(x0, y(v)) else line.lineTo(x0 + i * dx, y(v)) }
+                drawPath(line, Color(0xFF7C8794), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawCircle(tone, 2.6.dp.toPx(), Offset(size.width - 2.6.dp.toPx(), y(pts.last())))
+            }
+        } else Spacer(Modifier.weight(1f))
+        if (share != null) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Look.Edge)) {
+            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxHeight().background(tone))
+        }
+    }
+}
+
+/** A row that leads somewhere: what it opens, a short note, and a chevron. */
+@Composable
+fun VLink(title: String, note: String, modifier: Modifier, onClick: () -> Unit) {
+    Row(modifier.vpanel().clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(note, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+        Icon(Icons.Filled.ChevronRight, null, tint = Dim)
+    }
+}
+
+/** A quiet two-or-more-way switch between views of one section. */
+@Composable
+fun VSwitch(options: List<String>, chosen: Int, pick: (Int) -> Unit) {
+    Row(Modifier.clip(RoundedCornerShape(10.dp)).border(1.dp, Look.Edge, RoundedCornerShape(10.dp))) {
+        options.forEachIndexed { i, name ->
+            Box(Modifier.background(if (i == chosen) Look.Chosen else Color.Transparent).clickable { pick(i) }.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Text(name, fontSize = 15.sp, fontWeight = if (i == chosen) FontWeight.Medium else FontWeight.Normal, color = if (i == chosen) Color.White else Dim)
+            }
+        }
+    }
+}
