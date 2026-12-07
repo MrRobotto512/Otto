@@ -267,7 +267,7 @@ private fun Overview(items: List<Attention>) {
                     if (engine.isEmpty()) "Not read yet · needs the adapter connected" else engine.joinToString(" · "),
                     muted = engine.isEmpty(), onClick = { Ui.vehicleTab = VehicleTab.ENGINE },
                 )
-                TripPanel(Modifier.weight(1.5f).fillMaxWidth())
+                TripPanel(Modifier.weight(2.1f).fillMaxWidth())
                 AllReadings(car)
             }
         }
