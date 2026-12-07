@@ -546,9 +546,10 @@ object Obd {
         MisfireWatch.linkUp()
         val perfJob = if (pn == '6') PerfRules.torqueJob(Packs.forCar(Cars.current)) else null
         var perfFails = 0
-        fun pollPerf(rpm: Float?) {
-            val (m, page) = perfJob ?: return
-            val p = module(m.request, m.reply) {
+        val shiftJob = if (pn == '6') ShiftRules.job(Packs.forCar(Cars.current)) else null
+        fun readPage(job: Pair<PackModule, PackPage>): IntArray? {
+            val (m, page) = job
+            return module(m.request, m.reply) {
                 if (m.leave != null || readOpened.add(m.request)) m.session?.let { cmd(it) }
                 try {
                     var p = Body.payload(cmd(page.read, 1500), page.answer)
@@ -556,8 +557,20 @@ object Obd {
                     p
                 } finally { m.leave?.let { cmd(it) } }
             }
-            if (p == null) { if (++perfFails >= 5) Perf.note = "The transmission computer is not answering, so torque is not read" } else { perfFails = 0; Perf.note = null }
-            Perf.torque(p?.let { PerfRules.torque(page, it) }, rpm)
+        }
+        /** The same read serves the Performance section (torque) and the Drivetrain section's shifting panel (4a); one page shared is read once. */
+        fun pollPerf(rpm: Float?) {
+            val torque = perfJob.takeIf { Perf.watching }
+            val shift = shiftJob.takeIf { Trans.open && !Trans.direct }
+            if (shift == null) Trans.shifting = null
+            if ((torque == null && shift == null) || perfFails >= 5) return
+            val pT = torque?.let { readPage(it) }
+            val pS = shift?.let { if (torque != null && torque.first.request == it.first.request && torque.second.read == it.second.read) pT else readPage(it) }
+            if ((torque != null && pT == null) || (shift != null && pS == null)) {
+                if (++perfFails >= 5) { Perf.note = "The transmission computer is not answering, so torque is not read"; Trans.shiftNote = "The transmission computer is not answering, so its readings are not shown" }
+            } else { perfFails = 0; Perf.note = null; Trans.shiftNote = null }
+            if (torque != null) Perf.torque(pT?.let { PerfRules.torque(torque.second, it) }, rpm)
+            if (shift != null) Trans.shifting = pS?.let { ShiftRules.view(shift.second, it) }
         }
         /** The rear temperature dial: one read request (21 02) to the climate module, the one the bus recorder already uses. Nothing is written. */
         fun pollRearDial(): Boolean = module("744", "764") {
@@ -779,8 +792,8 @@ object Obd {
             Perf.drive(d.runtimeS)
             if (Perf.watching) {
                 q("0E")?.let { Perf.timing = it[0] / 2f - 64f }
-                if (perfJob != null && perfFails < 5) pollPerf(if (rp != null) d.rpm else null)
             }
+            pollPerf(if (rp != null) d.rpm else null)
             MisfireWatch.seen(d)
             if (pn == '6' && MisfireWatch.due(SystemClock.elapsedRealtime(), d)) MisfireWatch.took(readMisfire(), d, SystemClock.elapsedRealtime(), System.currentTimeMillis())
             if (bodyFails < 5 && cycle % 3 == 1) {

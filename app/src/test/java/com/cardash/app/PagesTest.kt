@@ -839,6 +839,32 @@ class CodeWordsTest {
         assertEquals(VehicleTab.OVERVIEW, VehicleTab.values().first())
     }
 
+    @Test fun shiftingPanel() {
+        val pack = Packs.forCar(Cars.presets.first { it.id == "qx56" })
+        val (m, page) = ShiftRules.job(pack)!!
+        assertEquals("Transmission", m.name)
+        // the same page the Performance section reads, so one request serves both
+        assertEquals(PerfRules.torqueJob(pack)!!.second.read, page.read)
+        // no answer: the eight solenoids are named and nothing has a value
+        val empty = ShiftRules.view(page, null)
+        assertEquals(listOf("Line pressure", "Converter clutch", "Low brake", "Front brake", "High/low reverse clutch", "Input clutch", "Direct clutch", "2-3-4-6 brake"), empty.solenoids.map { it.name })
+        assertTrue(empty.solenoids.all { it.commanded == null && it.measured == null }); assertNull(empty.lineKpa); assertNull(empty.fluidV)
+        assertTrue(ShiftRules.view(page, IntArray(40)).solenoids.all { it.measured == null })
+        // a whole answer: commanded and measured pair up, also where the two labels differ
+        val b = IntArray(page.minBytes)
+        fun put(at: Int, v: Int) { b[at] = v shr 8; b[at + 1] = v and 0xFF }
+        put(27, 500); put(43, 480); put(35, 750); put(51, 760); put(71, 5200); b[23] = 76
+        val v = ShiftRules.view(page, b)
+        assertEquals(0.5f, v.solenoids[0].commanded!!, 0.001f); assertEquals(0.48f, v.solenoids[0].measured!!, 0.001f)
+        assertEquals(0.75f, v.solenoids[4].commanded!!, 0.001f); assertEquals(0.76f, v.solenoids[4].measured!!, 0.001f)
+        assertEquals(0f, v.solenoids[7].measured!!, 0.001f)
+        assertEquals(520f, v.lineKpa!!, 0.01f); assertEquals(1.52f, v.fluidV!!, 0.001f)
+        // bars run 0 to 1 A and never past either end
+        assertEquals(0.48f, ShiftRules.share(0.48f), 0.001f); assertEquals(1f, ShiftRules.share(1.4f)); assertEquals(0f, ShiftRules.share(null)); assertEquals(0f, ShiftRules.share(-0.1f))
+        // a vehicle without such a page keeps the plain panel
+        assertNull(ShiftRules.job(null))
+    }
+
     @Test fun readingsBySectionAndDrives() {
         // each module's readings have one home
         assertEquals(VehicleTab.ENGINE, VehicleRules.readingsTab("Engine"))

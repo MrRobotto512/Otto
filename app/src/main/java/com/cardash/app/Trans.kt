@@ -63,6 +63,9 @@ object Trans {
     fun probe() { if (Obd.live && Obd.status != ObdStatus.DEMO && !probing) { probing = true; probeText = null; Obd.requestTransProbe() } }
     fun probeDone(text: String) { probeText = text; probing = false }
     var now by mutableStateOf<Now?>(null)
+    /** The transmission computer's own page while the Drivetrain section is open (docs/CHECKS.md 4a); null between answers. */
+    var shifting by mutableStateOf<ShiftRules.View?>(null)
+    var shiftNote by mutableStateOf<String?>(null)
 
     /** Values the transmission computer reports itself, by its own value number. */
     val FAST = listOf(0x07, 0x04, 0x03, 0x08, 0x1C, 0x10)
@@ -301,6 +304,45 @@ object Trans {
     }
 }
 
+/** The shifting panel (docs/CHECKS.md 4a): what the transmission computer's page gives, as read. Nothing is judged. */
+object ShiftRules {
+    /** One solenoid: the current the computer commands and the current it reports as measured, amps. */
+    class Solenoid(val name: String, val commanded: Float?, val measured: Float?)
+    class View(val solenoids: List<Solenoid>, val lineKpa: Float?, val fluidV: Float?)
+
+    /** The right-hand end of every bar, amps. */
+    const val FULL_A = 1f
+
+    private fun isAmp(s: PackSignal) = s.confirmed && !s.isBit && s.unit == "A"
+    private fun title(s: PackSignal) = s.label.removeSuffix(", measured").removeSuffix(" solenoid")
+    private fun key(s: PackSignal) = title(s).removeSuffix(" clutch").lowercase()
+
+    /** The transmission page with confirmed solenoid currents, if the pack has one. */
+    fun job(pack: Pack?): Pair<PackModule, PackPage>? {
+        for (m in pack?.modules.orEmpty()) if (m.name.contains("transmission", true)) for (p in m.pages) if (p.signals.any(::isAmp)) return m to p
+        return null
+    }
+
+    /** The panel's values from a whole answer; with no answer, or a short one, the solenoids are named and every value is empty. */
+    fun view(page: PackPage, b: IntArray?): View {
+        val whole = b?.takeIf { it.size >= page.minBytes }
+        fun v(s: PackSignal) = whole?.let { s.number(it) }
+        val names = LinkedHashMap<String, String>()
+        val cmd = HashMap<String, Float?>()
+        val meas = HashMap<String, Float?>()
+        for (s in page.signals) if (isAmp(s)) {
+            val k = key(s)
+            if (s.label.endsWith(", measured")) meas[k] = v(s) else { cmd[k] = v(s); names[k] = title(s) }
+            names.getOrPut(k) { title(s) }
+        }
+        fun one(label: String, unit: String) = page.signals.firstOrNull { it.confirmed && !it.isBit && it.unit == unit && it.label == label }?.let(::v)
+        return View(names.map { (k, n) -> Solenoid(n, cmd[k], meas[k]) }, one("Line pressure target", "kPa"), one("Fluid temperature sensor", "V"))
+    }
+
+    /** How far along its bar a current sits. */
+    fun share(a: Float?) = ((a ?: 0f) / FULL_A).coerceIn(0f, 1f)
+}
+
 private fun spd(v: Float) = if (Prefs.imperial) "${(v * 0.621371f).toInt()} mph" else "${v.toInt()} km/h"
 private fun ordinal(i: Int) = when (i + 1) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${i + 1}th" }
 private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Color(0xFFD5DAE1) }
@@ -312,6 +354,35 @@ private fun Line(label: String, value: String, color: Color = Color.White, spec:
         Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, color = color, maxLines = 1)
         if (spec != null) Text(spec, fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 10.dp).width(128.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** The Now panel's lower part on a vehicle whose transmission computer reports its solenoids (docs/CHECKS.md 4a). */
+@Composable
+private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
+    // values only while the link is up: a dropped connection must not leave the last answer on screen
+    val v = Trans.shifting?.takeIf { Obd.live } ?: ShiftRules.view(page, null)
+    val last = Trans.shifts.firstOrNull()
+    Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
+    Line("Last shift", last?.let { "${ordinal(it.from)} → ${ordinal(it.to)}  ${it.rpm} rpm" } ?: "—", if (last != null && last.flareRpm > 0) Bad else Color.White)
+    Text("SOLENOID CURRENT  ·  measured, tick = commanded", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(top = 8.dp, bottom = 3.dp), maxLines = 1)
+    v.solenoids.forEach { s ->
+        Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.name, fontSize = 13.5.sp, color = Dim, modifier = Modifier.width(132.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x1AFFFFFF))) {
+                Box(Modifier.fillMaxWidth(ShiftRules.share(s.measured)).fillMaxHeight().background(Accent))
+                if (s.commanded != null) Box(Modifier.fillMaxWidth(ShiftRules.share(s.commanded)).fillMaxHeight()) {
+                    Box(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight().background(Color.White))
+                }
+            }
+            Text(s.measured?.let { "%.2f A".format(it) } ?: "  —   ", fontSize = 14.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    Line("Line pressure target", v.lineKpa?.let { if (Prefs.imperial) "${(it * 0.145038f).toInt()} psi" else "${it.toInt()} kPa" } ?: "—")
+    Line("Fluid temp sensor", v.fluidV?.let { "%.2f V".format(it) } ?: "—")
+    Text("Fluid temperature in degrees is not confirmed yet, so it is not shown.", fontSize = 12.sp, color = Dim, lineHeight = 16.sp)
+    Spacer(Modifier.weight(1f))
+    Trans.shiftNote?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
 }
 
 /** The Now panel while the page reads the transmission computer itself. */
@@ -397,17 +468,18 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                             }
                         }
                     }
-                    Line("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
-                    Line("Road speed", d.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—")
-                    Line("Throttle", d.throttlePct?.let { "${it.toInt()}%" } ?: "—")
-                    Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
-                    Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
-                    // the drawing is of a longitudinal automatic, so only the rear-drive V8 trucks get it
-                    if (EngineRules.art(Cars.current) != null) PartArt(R.drawable.part_trans_lines, R.drawable.part_trans_fill, 1500f / 735f, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
-                    else Spacer(Modifier.weight(1f))
+                    val shiftPage = ShiftRules.job(Packs.forCar(Cars.current))?.second
+                    if (shiftPage != null) ShiftNow(shiftPage, n) else {
+                        Line("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
+                        Line("Road speed", d.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—")
+                        Line("Throttle", d.throttlePct?.let { "${it.toInt()}%" } ?: "—")
+                        Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
+                        Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
+                        Spacer(Modifier.weight(1f))
+                    }
                     Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
                     Text(
-                        "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
+                        if (shiftPage != null) "Gear and slip are worked out from the factory ratios and tire size." else "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
                         fontSize = 12.sp, color = Dim, lineHeight = 16.sp,
                     )
                     }

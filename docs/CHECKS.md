@@ -134,6 +134,27 @@ Warm-up time is recorded and shown, but nothing checks it yet.
 | Flare on upshifts | 1 = marginal, 2 or more = bad | Generic |
 | Slip at steady load | 1–2 = marginal, 3 or more = bad | Generic |
 
+### 4a. Shifting panel (Drivetrain section, "Now")
+
+On a vehicle whose pack has a Transmission page with confirmed solenoid currents (today the QX56 only), the Now
+panel is built around shifting instead of engine figures. It judges nothing and raises no warning.
+
+- **Gear, converter lock and slip** are calculated from engine speed and road speed, as in the table above.
+- **Last shift** is the newest line of Recent shifts.
+- **Solenoid current**: one straight bar per solenoid (line pressure, converter clutch, low brake, front brake,
+  high/low reverse, input clutch, direct clutch, 2-3-4-6 brake). The bar and the number are the current the
+  transmission computer reports as measured, in amps, on a fixed 0 to 1 A scale; a tick marks the current it
+  commands. Nothing says "applied" or "released": whether a given solenoid applies its clutch at high or at low
+  current has not been confirmed on this transmission, so the panel shows the current and stops there.
+- **Line pressure target** is the computer's own target in kPa (psi with imperial units), as read. It is a target,
+  not a measured pressure; this transmission reports no measured line pressure.
+- **Fluid temperature** is shown as the sensor's voltage only. The pack has a candidate for degrees but it is not
+  confirmed, so no temperature is shown until a recording with the scan tool's temperature beside it (cold and
+  warm) confirms the conversion.
+- **Requests**: the same single read request the Performance section uses (5g), to the page the pack names, each
+  round while the Drivetrain section is open and not otherwise. When both sections' pages are the same it is read
+  once. Five rounds without an answer end it until the next connection, and the panel says so.
+
 ## 5. Fault finder (parked tests, run by hand)
 
 Limits shown on screen with each test: fuel trim within ±8%; air-flow at idle inside a per-engine range; rear oxygen
@@ -429,7 +450,8 @@ Offered on a vehicle whose pack has a confirmed "Engine torque" reading in Nm (t
 warning and judges nothing; every figure is a reading or plain arithmetic on readings.
 
 - **Torque** is the transmission computer's own engine-torque figure, the number it shifts by. One read request to
-  the page the pack names, each round while the view is open, and not otherwise. It is the computer's estimate, not a
+  the page the pack names, each round while the view is open (the Drivetrain section's shifting panel reads the same page while it is
+  open, 4a), and not otherwise. It is the computer's estimate, not a
   dyno measurement. In the pack it was matched against the scan tool at idle only (about 8 Nm in Park, 2026-12-06);
   it has not been seen under load. A value above 800 Nm is not shown (the field would read that way if the computer
   ever reports a negative torque by wrapping round).
@@ -505,7 +527,7 @@ every reading has one home, at most two taps from the dock. No check was added o
 |---|---|
 | Overview | What needs attention, the vehicle drawing (side and above), lights and doors, fuel, engine and battery, trip, Body and chassis readings |
 | Engine | Engine view with misfire counts (5f); beside it either the engine's readings over the last minute and Engine readings (Now), or the misfire watch's this-drive table and last drives (Misfires, 5h) |
-| Drivetrain | Transmission page (section 4), with a Readings button for the Drivetrain readings |
+| Drivetrain | Transmission page (section 4) with the shifting panel (4a), and a Readings button for the Drivetrain readings |
 | Performance | Figures and timed runs beside the graph (5g). The torque page is asked for only while this section is open |
 | Faults | Fault finder (section 5): codes, the computer's own tests, parked tests, captured events |
 | History | Health trends, Drives and the logbook (sections 2 and 3). Drives lists the last nine drives side by side with the figures each recorded, exactly as kept; it judges nothing |
@@ -517,10 +539,10 @@ every reading has one home, at most two taps from the dock. No check was added o
 - **Counts on the rail** are how many of those lines belong to each section, amber, or red when one is serious.
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
-- **Part drawings**: the Drivetrain section shows a line drawing of a longitudinal automatic transmission, and of a
-  rear-wheel-drive driveline while two or fewer shifts are listed; the battery and alternator tests show an
+- **Part drawings**: the Drivetrain section shows a line drawing of a rear-wheel-drive driveline while two or
+  fewer shifts are listed (there is no drawing of the transmission itself: the panel beside it is about shifting, 4a); the battery and alternator tests show an
   alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this
-  vehicle's own parts, and nothing on them is a reading. The two driveline drawings appear only for the rear-drive
+  vehicle's own parts, and nothing on them is a reading. The driveline drawing appears only for the rear-drive
   V8 trucks.
 - **Readings by section**: the All readings list (5e) is split by the module each value comes from. Engine module
   values are under Engine, transmission and driveline modules under Drivetrain, every other module (body, climate,
