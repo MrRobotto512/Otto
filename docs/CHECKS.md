@@ -580,6 +580,14 @@ every reading has one home, at most two taps from the dock. No check was added o
 - **Voltage findings**: where the figure is read is said once, in one line above the findings ("Voltages are read
   at the diagnostic port; a meter at the battery confirms them."), shown only when a charging or battery finding is
   listed. The findings themselves stay short so two fit in view.
+- **Key off (nothing connected)**: when at least one drive is recorded for the vehicle, the Overview and the Engine
+  section show that last drive's own kept figures in place of dashes: battery with the key on, charging voltage,
+  warm coolant, warm idle, and on Engine the two long fuel trims. They are that one drive's record exactly (not the
+  median History uses), drawn grey, under "From the last drive, <date>" and "not live". A figure that drive never
+  reached is a dash. Engine speed, load, throttle, air flow and intake air are not kept, so they are named in one
+  line as appearing once connected. The Overview state line reads "Not connected · last drive <date and time>"
+  (not "Parked": Otto cannot know that), and the codes caption gives the count held on that drive. Fuel level is
+  not kept in a drive record, so it is not shown. With no recorded drive the dashes stay.
 - **Charging and battery together**: when "Charging is weak" or "The battery is not being charged" is listed along
   with a low-battery-before-starting note, History shows them as one finding, the battery note inside the charging
   one under "Seen with it". Display only: both are still recorded, counted and warned about separately.

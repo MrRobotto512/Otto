@@ -203,6 +203,25 @@ fun LiveGrid(modifier: Modifier) {
     }
 }
 
+/** Key off: figures the last recorded drive kept, in grey so they do not read as live. */
+@Composable
+fun KeptGrid(items: List<VehicleRules.Kept>, cols: Int, start: Long, modifier: Modifier, note: String? = null) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 4.dp)) {
+            Text("From the last drive, ${VehicleRules.driveDate(start)}", fontSize = 12.sp, color = Dim, maxLines = 1, modifier = Modifier.weight(1f))
+            Text("not live", fontSize = 12.sp, color = Dim, maxLines = 1)
+        }
+        items.chunked(cols).forEach { line ->
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { VTile(it.label, it.value, it.unit, Modifier.weight(1f).fillMaxHeight(), tone = Look.Soft) }
+            }
+        }
+        if (note != null) Row(Modifier.fillMaxWidth().height(44.dp).vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(note, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
 /** The trip computer: distance, time, average, economy and fuel since the last reset. */
 @Composable
 fun TripPanel(modifier: Modifier) {

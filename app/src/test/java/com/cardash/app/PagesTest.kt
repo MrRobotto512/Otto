@@ -824,6 +824,17 @@ class CodeWordsTest {
         assertEquals("warns under 12.5 V", VehicleRules.tileLimit("volt")); assertNull(VehicleRules.tileLimit("trim1"))
     }
 
+    @Test fun keyOffShowsTheLastDrive() {
+        val t = TripRec(0L, "x").apply { restV = 11.24f; chargeV = 13.1f; ltft1 = 4.6f; ltft2 = -3.2f; idleRpm = 612.7f; codes = 2 }
+        val o = VehicleRules.keptOverview(t)
+        assertEquals(listOf("Battery, key on", "Charging", "Coolant, warm", "Warm idle"), o.map { it.label })
+        assertEquals(listOf("11.2", "13.1", null, "613"), o.map { it.value })
+        val e = VehicleRules.keptEngine(t)
+        assertEquals(6, e.size); assertEquals("+5", e[0].value); assertEquals("-3", e[1].value)
+        assertEquals("Last drive: 2 codes held", VehicleRules.keptCodes(t))
+        assertEquals("Last drive: no codes held", VehicleRules.keptCodes(TripRec(0L, "x")))
+    }
+
     @Test fun vehiclePageSections() {
         val items = listOf(
             Attention(1, "Fuel: low fuel", VehicleTab.OVERVIEW),

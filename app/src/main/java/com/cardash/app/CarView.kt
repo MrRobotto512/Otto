@@ -97,6 +97,23 @@ object VehicleRules {
     /** The one way every section says there is no link to the vehicle. */
     const val OFFLINE = "Not connected to the vehicle"
 
+    /** One figure the last recorded drive kept, shown while nothing is connected. A null value is drawn as a dash. */
+    class Kept(val label: String, val value: String?, val unit: String)
+
+    private fun volts(x: Float?) = x?.let { String.format(Locale.US, "%.1f", it) }
+    private fun keptBattery(t: TripRec) = Kept("Battery, key on", volts(t.restV), "V")
+    private fun keptCharging(t: TripRec) = Kept("Charging", volts(t.chargeV), "V")
+    private fun keptCoolant(t: TripRec) = Kept("Coolant, warm", t.warmC?.let { Fmt.temp(it) }, Fmt.tempUnit)
+    private fun keptIdle(t: TripRec) = Kept("Warm idle", t.idleRpm?.let { "${it.roundToInt()}" }, "rpm")
+    private fun keptTrim(t: TripRec, bank: Int) = Kept("Long trim, bank $bank", (if (bank == 1) t.ltft1 else t.ltft2)?.let { String.format(Locale.US, "%+.0f", it) }, "%")
+
+    /** Key off, Overview: the four figures of that one drive, exactly as recorded (not an average of several). */
+    fun keptOverview(t: TripRec) = listOf(keptBattery(t), keptCharging(t), keptCoolant(t), keptIdle(t))
+    /** Key off, Engine: the six figures a drive record holds. Speed, load, throttle and air flow are not kept, so not shown. */
+    fun keptEngine(t: TripRec) = listOf(keptTrim(t, 1), keptTrim(t, 2), keptIdle(t), keptCoolant(t), keptCharging(t), keptBattery(t))
+    fun keptCodes(t: TripRec) = if (t.codes > 0) "Last drive: ${t.codes} code${if (t.codes == 1) "" else "s"} held" else "Last drive: no codes held"
+    fun driveDate(ms: Long, time: Boolean = false): String = java.text.SimpleDateFormat(if (time) "MMM d, h:mm a" else "MMM d", Locale.US).format(java.util.Date(ms))
+
     /** The Engine section's nine tiles, in reading order (docs/CHECKS.md 5j, Look). */
     fun engineTiles(turbo: Boolean) = listOf("rpm", "load", "throttle", "trim1", "trim2", "maf", "coolant", if (turbo) "boost" else "intake", "volt")
 }
@@ -244,13 +261,16 @@ private fun Overview(items: List<Attention>) {
     val range = Cars.rangeKm()
     val fault = d.milOn || d.dtcCount > 0
     val body = Body.data
+    // key off: the last recorded drive stands in for the live tiles
+    val last = if (live) null else Health.shown().lastOrNull()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(car.name.substringAfter(' '), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (state != null) Text(state, fontSize = 15.sp, color = Dim, modifier = Modifier.padding(start = 12.dp, bottom = 3.dp), maxLines = 1)
+                    val line = state ?: last?.let { "Not connected  ·  last drive ${VehicleRules.driveDate(it.start, time = true)}" }
+                    if (line != null) Text(line, fontSize = 15.sp, color = Dim, modifier = Modifier.padding(start = 12.dp, bottom = 3.dp), maxLines = 1)
                 }
             }
             ObdChip()
@@ -271,7 +291,7 @@ private fun Overview(items: List<Attention>) {
                 )
                 // the engine computer's own code count, and only while it is being read
                 Text(
-                    if (!live) "Codes: not read yet" else if (fault) "${d.dtcCount.coerceAtLeast(1)} code${if (d.dtcCount > 1) "s" else ""} stored" else "No codes stored",
+                    if (!live) last?.let { VehicleRules.keptCodes(it) } ?: "Codes: not read yet" else if (fault) "${d.dtcCount.coerceAtLeast(1)} code${if (d.dtcCount > 1) "s" else ""} stored" else "No codes stored",
                     fontSize = 12.sp, color = if (live && fault) Warn else Dim, maxLines = 1,
                 )
             }
@@ -279,7 +299,8 @@ private fun Overview(items: List<Attention>) {
             Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val toEngine = { Ui.vehicleTab = VehicleTab.ENGINE }
                 val half = Modifier.weight(1f).fillMaxHeight()
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (last != null) KeptGrid(VehicleRules.keptOverview(last), 2, last.start, Modifier.weight(1f).fillMaxWidth())
+                else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val fuel = d.fuelPct.takeIf { live }
                     VTile(
                         "Fuel", fuel?.let { "${it.roundToInt()}" },
@@ -288,7 +309,7 @@ private fun Overview(items: List<Attention>) {
                     )
                     VTile("Battery", d.voltage.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", half, tone = checkTone(d, "Charging", "Battery"), series = Obd.hist["volt"], onClick = toEngine)
                 }
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (last == null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VTile("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, half, tone = checkTone(d, "Cooling"), series = Obd.hist["coolant"], onClick = toEngine)
                     VTile("Engine speed", d.rpm.takeIf { live }?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm", half, series = Obd.hist["rpm"], onClick = toEngine)
                 }
@@ -315,6 +336,7 @@ private fun EngineSection() {
     val car = Cars.current
     val art = EngineRules.art(car)
     var misfires by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val last = if (Obd.live) null else Health.shown().lastOrNull()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
@@ -327,7 +349,8 @@ private fun EngineSection() {
             Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (misfires) Box(Modifier.weight(1f).fillMaxWidth()) { MisfireWatchView() }
                 else {
-                    LiveGrid(Modifier.weight(1f).fillMaxWidth())
+                    if (last != null) KeptGrid(VehicleRules.keptEngine(last), 3, last.start, Modifier.weight(1f).fillMaxWidth(), note = "Engine speed, load, throttle, air flow and intake air appear once connected")
+                    else LiveGrid(Modifier.weight(1f).fillMaxWidth())
                     SectionReadings(car, VehicleTab.ENGINE)
                 }
             }
