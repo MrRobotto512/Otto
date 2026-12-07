@@ -37,8 +37,8 @@ val Accent: Color get() = tc(0xFF3D8BFF)
 val Dim: Color get() = tc(0xFF8B94A1)
 val Card: Color get() = tc(0xFF14181E)
 val Good: Color get() = tc(0xFF6FE08A)
-val Warn: Color get() = if (Theme.green) Theme.Warn else Color(0xFFFFB02E)
-val Bad: Color get() = if (Theme.green) Theme.Bad else Color(0xFFFF5A4D)
+val Warn: Color get() = if (Theme.alt) Theme.Warn else Color(0xFFFFB02E)
+val Bad: Color get() = if (Theme.alt) Theme.Bad else Color(0xFFFF5A4D)
 
 /** Left-hand instrument cluster: speed, RPM ring, vehicle tiles, warnings and trip. */
 @Composable

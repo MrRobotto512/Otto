@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(
-                colorScheme = if (Theme.green) darkColorScheme(
+                colorScheme = if (Theme.alt) darkColorScheme(
                     primary = Theme.Mint, onPrimary = Theme.Bg, background = Theme.Bg, surface = Theme.Surf,
                     onSurface = Theme.Text, onBackground = Theme.Text, surfaceVariant = Theme.Line, onSurfaceVariant = Theme.Sub,
                     outline = Theme.Faint, outlineVariant = Theme.Line, secondaryContainer = Theme.Green, onSecondaryContainer = Theme.Text,
@@ -151,7 +151,7 @@ private fun Root() {
     androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
     val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
 
-    Column(Modifier.fillMaxSize().background(if (Theme.green) Theme.Bg else Color.Black)) {
+    Column(Modifier.fillMaxSize().background(if (Theme.alt) Theme.Bg else Color.Black)) {
         Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
                 2 -> FancyLayout(map)

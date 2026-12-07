@@ -35,14 +35,14 @@ import androidx.compose.ui.unit.sp
 object Look {
     val Panel: Color get() = tc(0xFF171B20)
     val Edge: Color get() = tc(0xFF252A31)
-    val Chosen: Color get() = if (Theme.green) Theme.Green else Color(0xFF232A32)
+    val Chosen: Color get() = if (Theme.alt) Theme.Green else Color(0xFF232A32)
     val Soft: Color get() = tc(0xFFD5DAE1)
-    val Shape: RoundedCornerShape get() = RoundedCornerShape(if (Theme.green) 20.dp else 12.dp)
+    val Shape: RoundedCornerShape get() = RoundedCornerShape(when (Prefs.look) { 1 -> 20.dp; 2 -> 6.dp; else -> 12.dp })
 }
 
 fun Modifier.vpanel(edge: Color = Look.Edge): Modifier =
-    // the green theme uses filled blocks: an outline only where a check has coloured it
-    if (Theme.green && edge == Look.Edge) clip(Look.Shape).background(Look.Panel)
+    // the Green theme uses filled blocks: an outline only where a check has coloured it. Olive keeps thin outlines.
+    if (Theme.blocks && edge == Look.Edge) clip(Look.Shape).background(Look.Panel)
     else clip(Look.Shape).background(Look.Panel).border(1.dp, edge, Look.Shape)
 
 /** Amber or red when the health check of one of these names says so right now; white otherwise. */

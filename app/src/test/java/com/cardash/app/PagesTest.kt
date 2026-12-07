@@ -946,6 +946,9 @@ class CodeWordsTest {
         // amber, red and green keep their meaning, and transparency is kept
         assertEquals(0xFFFFB02E, Theme.warmArgb(0xFFFFB02E)); assertEquals(0xFFFF5A4D, Theme.warmArgb(0xFFFF5A4D)); assertEquals(0xFF6FE08A, Theme.warmArgb(0xFF6FE08A))
         assertEquals(0x33F4EDE0, Theme.warmArgb(0x33FFFFFF))
+        // the Olive theme: the same rules on its own scale, with lime where Green has light green
+        assertEquals(0xFF12150F, Theme.warmArgb(0xFF000000, 2)); assertEquals(0xFFF1F0E4, Theme.warmArgb(0xFFFFFFFF, 2))
+        assertEquals(0xFFCFE46A, Theme.warmArgb(0xFF3D8BFF, 2)); assertEquals(0xFF2E3526, Theme.warmArgb(0xFF12305E, 2)); assertEquals(0xFFFFB02E, Theme.warmArgb(0xFFFFB02E, 2))
         // no blue is left anywhere on the scale
         for (v in listOf(0xFF0B0D10, 0xFF171B20, 0xFF252A31, 0xFF8B94A1, 0xFF7FD4FF, 0xFFB9D6FF)) { val c = Theme.warmArgb(v); assertTrue((c and 0xFF) <= ((c shr 16) and 0xFF) || (c and 0xFF) <= ((c shr 8) and 0xFF)) }
     }

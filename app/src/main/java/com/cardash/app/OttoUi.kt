@@ -42,9 +42,9 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val OttoA: Color get() = if (Theme.green) Color(0xFF2E7D5B) else Color(0xFF4F8DFF)
-private val OttoB: Color get() = if (Theme.green) Theme.Green else Color(0xFF9B5CFF)
-private val OttoC: Color get() = if (Theme.green) Theme.Mint else Color(0xFF22E4FF)
+private val OttoA: Color get() = if (Theme.alt) Theme.Mid else Color(0xFF4F8DFF)
+private val OttoB: Color get() = if (Theme.alt) Theme.Green else Color(0xFF9B5CFF)
+private val OttoC: Color get() = if (Theme.alt) Theme.Mint else Color(0xFF22E4FF)
 
 /** Mic button for the dock, in Otto's colours; the icon shows what he is doing. */
 @Composable
@@ -133,7 +133,7 @@ private fun Orb(modifier: Modifier) {
         }
         drawCircle(Brush.radialGradient(listOf(OttoB.copy(alpha = 0.55f), Color.Transparent), center, r), r)
         if (state != Otto.State.IDLE) drawCircle(OttoC.copy(alpha = 0.22f * (1f - pulse)), r * (0.7f + 0.3f * pulse))
-        drawCircle(Brush.sweepGradient(listOf(OttoC, OttoA, OttoB, if (Theme.green) Theme.Text else Color(0xFFFF5CC8), OttoC), center), r * core)
+        drawCircle(Brush.sweepGradient(listOf(OttoC, OttoA, OttoB, if (Theme.alt) Theme.Text else Color(0xFFFF5CC8), OttoC), center), r * core)
         // speaking: a ring of bars rising and falling like a voice (a pattern, not the real sound)
         if (state == Otto.State.SPEAKING) for (i in 0 until 20) {
             val ang = Math.toRadians(i * 18.0)
