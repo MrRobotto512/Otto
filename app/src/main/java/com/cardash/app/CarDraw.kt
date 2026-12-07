@@ -1,6 +1,7 @@
 package com.cardash.app
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -174,7 +175,8 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     }
     val view = byHand ?: if (auto) 1 else 0
     Column(modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Crossfade(view, Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = (view + 1) % views }, label = "view") { shown ->
+        val tap = Modifier.weight(1f).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) { byHand = (view + 1) % views }
+        val page: @Composable (Int) -> Unit = { shown ->
             val kind = kinds.getOrElse(shown) { "side" }
             if (kind == "engine" && engine != null) EngineView(car, engine, Modifier.fillMaxSize().padding(top = 6.dp))
             else if (kind == "perf") PerfView(Modifier.fillMaxSize().padding(top = 6.dp))
@@ -182,6 +184,12 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
             else if (kind == "above") TruckFromAbove(car, body, Modifier.fillMaxWidth().fillMaxHeight().padding(vertical = 10.dp))
             else { val marks = marks(body); Picture(art.lines, art.fill, art.ratio, car, Modifier.fillMaxWidth()) { if (body != null) Canvas(Modifier.matchParentSize()) { sideMarks(art, marks) } } }
         }
+        // Animation overload slides the next view in from the side; otherwise one fades into the other
+        if (Prefs.overload) androidx.compose.animation.AnimatedContent(view, tap, transitionSpec = {
+            (androidx.compose.animation.slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 3 } + androidx.compose.animation.fadeIn(tween(220)))
+                .togetherWith(androidx.compose.animation.slideOutHorizontally(tween(260)) { -it / 3 } + androidx.compose.animation.fadeOut(tween(160)))
+        }, label = "view") { page(it) }
+        else Crossfade(view, tap, label = "view") { page(it) }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (i in 0 until views) Box(Modifier.size(if (i == view) 9.dp else 7.dp).clip(CircleShape).background(if (i == view) Color.White else Color(0xFF3A4150)))
         }

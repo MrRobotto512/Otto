@@ -71,6 +71,19 @@ object EngineRules {
         CylinderState(n, read(0x0C), read(0x0B), String.format(Locale.US, "P03%02d", n) in codes)
     }
 
+    /** The order the 5.6 V8's cylinders fire in. */
+    val FIRING = listOf(1, 8, 7, 3, 6, 5, 4, 2)
+
+    /** How many times a second the drawing goes round the firing order: an eighth of the true rate, at most four. Still under 400 rpm. */
+    fun sweep(rpm: Float?): Float = if (rpm == null || rpm < 400f) 0f else (rpm / 120f / 8f).coerceAtMost(4f)
+
+    /** How brightly cylinder [n] is lit, 0 to 1, when the round is at [phase] (0 to 1): full as its turn comes, gone a third of a round later. */
+    fun glow(phase: Float, n: Int): Float {
+        val slot = FIRING.indexOf(n); if (slot < 0) return 0f
+        val since = ((phase - slot / FIRING.size.toFloat()) % 1f + 1f) % 1f
+        return (1f - since * 3f).coerceAtLeast(0f)
+    }
+
     fun trims(st: Float?, lt: Float?): String? = if (st == null && lt == null) null else
         listOfNotNull(st?.let { String.format(Locale.US, "short %+.1f%%", it) }, lt?.let { String.format(Locale.US, "long %+.1f%%", it) }).joinToString("  ")
 }
@@ -93,6 +106,9 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
     val codes = Diag.scan?.faults.orEmpty().map { it.code }
     val cyl = EngineRules.cylinders(art.cylinders, if (MisfireWatch.at > Diag.mode06At) MisfireWatch.results else Diag.mode06, codes)
     val rate = MisfireWatch.rate
+    val phase = turning(if (Obd.live) EngineRules.sweep(d.rpm) else 0f)
+    val lit = Prefs.overload && Obd.live && EngineRules.sweep(d.rpm) > 0f && art.cylinders == EngineRules.FIRING.size
+    val slow = turning(if (lit && rate.isNotEmpty()) 0.6f else 0f)
     val any = cyl.any { it.level > 0 }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -103,6 +119,13 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
                 for (c in cyl) {
                     val (x, y, right) = art.place(c.number)
                     val tone = when (c.level) { 3 -> Bad; 2 -> Warn; 1 -> Good; else -> Color(0xFF5A6372) }
+                    if (lit) {
+                        // a cylinder whose count is rising misses its turn and pulses slowly instead
+                        val rising = (rate[c.number] ?: 0) > 0
+                        val g = if (rising) 0.5f - 0.5f * kotlin.math.cos(slow * 2 * Math.PI).toFloat() else EngineRules.glow(phase, c.number)
+                        val halo = dot * (1.25f + 0.55f * g)
+                        if (g > 0.02f) Box(Modifier.offset(w * x - halo / 2, h * y - halo / 2).size(halo).clip(CircleShape).background((if (rising) Warn else Color(0xFFBFE3FF)).copy(alpha = 0.34f * g)))
+                    }
                     Box(
                         Modifier.offset(w * x - dot / 2, h * y - dot / 2).size(dot).clip(CircleShape)
                             .background(if (c.level >= 2) tone.copy(alpha = 0.92f) else Color(0xFF12161D)).border(2.dp, tone, CircleShape),

@@ -330,6 +330,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                         Toggle("Turbocharged engine", "Show boost readouts. Leave off for non-turbo cars", Prefs.turbo) { Prefs.turbo = it; Prefs.save() }
                         Toggle("Spoken health check", "One line at start-up, and when something needs attention. Urgent warnings are always spoken", Prefs.healthVoice) { Prefs.healthVoice = it; Prefs.save() }
                         Toggle("Chimes", "A soft tone when a warning arrives, on arrival, and when Otto hears his name. Music dips for it", Prefs.chimes) { Prefs.chimes = it; Prefs.save(); if (it) Chime.play(Chime.NOTE) }
+                        Toggle("Animation overload", "Live readings move: figures glide, the engine drawing fires in order, views slide. Changes how things are drawn, not what is read", Prefs.overload) { Prefs.saveOverload(it) }
                         Toggle("Demo mode", "Simulated vehicle data, no adapter needed", Prefs.demo) { Prefs.demo = it; Prefs.save(); Obd.restart(); ObdService.sync(ctx) }
                     }
                     SetTab.ADAPTER -> AdapterPage(ctx) { open(Settings.ACTION_BLUETOOTH_SETTINGS) }

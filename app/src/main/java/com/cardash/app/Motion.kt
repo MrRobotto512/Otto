@@ -137,3 +137,33 @@ fun Modifier.nowPlaying(art: Any?): Modifier {
     LaunchedEffect(art) { fade.snapTo(0.25f); fade.animateTo(1f, tween(420)) }
     return graphicsLayer { alpha = fade.value }
 }
+
+/**
+ * A figure for the screen. With Animation overload on it glides from one reading to the next (docs/CHECKS.md 5i);
+ * otherwise it is the reading itself.
+ */
+@Composable
+fun gliding(v: Float?): Float? {
+    if (v == null || !Prefs.overload) return v
+    return androidx.compose.animation.core.animateFloatAsState(v, tween(330, easing = FastOutSlowInEasing), label = "glide").value
+}
+
+/**
+ * A number from 0 to 1 that goes round [perSecond] times a second for as long as that is above zero, for drawings
+ * that move with a reading. It stands still when Animation overload is off.
+ */
+@Composable
+fun turning(perSecond: Float): Float {
+    val phase = remember { mutableFloatStateOf(0f) }
+    val rate = rememberUpdatedState(perSecond)
+    val on = Prefs.overload
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        var last = 0L
+        while (true) withFrameNanos { t ->
+            if (last != 0L && rate.value > 0f) phase.floatValue = (phase.floatValue + (t - last) / 1e9f * rate.value) % 1f
+            last = t
+        }
+    }
+    return phase.floatValue
+}

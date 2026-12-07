@@ -78,6 +78,9 @@ object Prefs {
     var wake by mutableStateOf(false)
     /** How easily "Hey Otto" wakes him: 0 (lowest) to 4 (highest), see WakeRules. */
     var wakeLevel by mutableIntStateOf(WakeRules.NORMAL)
+    /** Live readings drawn with more movement (docs/CHECKS.md 5i). Off unless switched on. */
+    var overload by mutableStateOf(false)
+    fun saveOverload(v: Boolean) { overload = v; sp.edit().putBoolean("overload", v).apply() }
     fun saveWakeLevel(v: Int) { wakeLevel = v; sp.edit().putInt("wakeLevel", v).apply() }
     /** 0 = Default, 1 = Modern, 2 = Fancy */
     var theme by mutableIntStateOf(0)
@@ -140,6 +143,7 @@ object Prefs {
         nav3d = sp.getBoolean("nav3d", true)
         wake = sp.getBoolean("wake", false)
         wakeLevel = sp.getInt("wakeLevel", WakeRules.NORMAL)
+        overload = sp.getBoolean("overload", false)
         healthVoice = sp.getBoolean("healthVoice", true)
         avoidTolls = sp.getBoolean("avoidTolls", false)
         gasPrice = sp.getFloat("gasPrice", 0f); gasPremium = sp.getFloat("gasPremium", 0f); dealsAsk = sp.getBoolean("dealsAsk", true); chimes = sp.getBoolean("chimes", true)

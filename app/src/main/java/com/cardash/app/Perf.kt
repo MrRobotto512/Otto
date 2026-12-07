@@ -107,6 +107,9 @@ object PerfRules {
     /** The top of the graph's scale: the next round hundred above [most], and never under 100. */
     fun top(most: Float) = (kotlin.math.ceil(maxOf(most, 1f) / 100f) * 100f)
 
+    /** A figure as a share of its peak, 0 to 1; null without both. */
+    fun share(now: Float?, peak: Float?): Float? = if (now == null || peak == null || peak <= 0f) null else (now / peak).coerceIn(0f, 1f)
+
     fun kw(nm: Float, rpm: Float) = nm * rpm / 9549.3f
     fun hp(kw: Float) = kw * 1.34102f
     fun lbft(nm: Float) = nm * 0.737562f
@@ -186,9 +189,9 @@ fun PerfView(modifier: Modifier) {
     fun at(rpm: Float) = String.format(Locale.US, "%,d rpm", (rpm / 10).roundToInt() * 10)
     Column(modifier.padding(horizontal = 10.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Big("Power", Perf.kw?.let { (if (imp) PerfRules.hp(it) else it).roundToInt().toString() }, if (imp) "hp" else "kW",
+            Big("Power", gliding(Perf.kw?.let { if (imp) PerfRules.hp(it) else it })?.roundToInt()?.toString(), if (imp) "hp" else "kW", PerfRules.share(Perf.kw, Perf.peakKw?.first),
                 Perf.peakKw?.let { "peak ${(if (imp) PerfRules.hp(it.first) else it.first).roundToInt()} at ${at(it.second)}" }, Modifier.weight(1f))
-            Big("Torque", Perf.nm?.let { (if (imp) PerfRules.lbft(it) else it).roundToInt().toString() }, if (imp) "lb-ft" else "Nm",
+            Big("Torque", gliding(Perf.nm?.let { if (imp) PerfRules.lbft(it) else it })?.roundToInt()?.toString(), if (imp) "lb-ft" else "Nm", PerfRules.share(Perf.nm, Perf.peakNm?.first),
                 Perf.peakNm?.let { "peak ${(if (imp) PerfRules.lbft(it.first) else it.first).roundToInt()} at ${at(it.second)}" }, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -224,13 +227,17 @@ fun PerfView(modifier: Modifier) {
 }
 
 @Composable
-private fun Big(title: String, value: String?, unit: String, under: String?, modifier: Modifier) {
+private fun Big(title: String, value: String?, unit: String, share: Float?, under: String?, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF12161D)).padding(horizontal = 16.dp, vertical = 7.dp)) {
         Text(title, fontSize = 14.sp, color = Dim)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value ?: "—", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.padding(bottom = 7.dp))
+        }
+        if (Prefs.overload) Box(Modifier.fillMaxWidth().padding(bottom = 3.dp).size(0.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF242A34))) {
+            // the figure now as a share of this drive's peak
+            Box(Modifier.fillMaxWidth(gliding(share ?: 0f) ?: 0f).size(0.dp, 4.dp).background(Accent))
         }
         Text(under ?: "no peak yet", fontSize = 13.sp, color = Dim, maxLines = 1)
     }
@@ -264,6 +271,7 @@ fun DynoView(modifier: Modifier) {
             Spacer(Modifier.weight(1f))
             Text(Perf.rpm?.let { String.format(Locale.US, "%,d rpm", it.roundToInt()) } ?: "rpm × 1000", fontSize = 15.sp, color = Dim)
         }
+        val liveNm = gliding(Perf.nm); val liveRpm = gliding(Perf.rpm)
         Canvas(Modifier.weight(1f).fillMaxWidth()) {
             val left = 38.dp.toPx(); val bottom = 22.dp.toPx(); val topPad = 6.dp.toPx(); val right = 8.dp.toPx()
             val w = size.width - left - right; val h = size.height - bottom - topPad
@@ -294,7 +302,7 @@ fun DynoView(modifier: Modifier) {
                 }
             }
             // where the engine is right now
-            val nm = Perf.nm; val rpm = Perf.rpm
+            val nm = liveNm; val rpm = liveRpm
             if (nm != null && rpm != null) {
                 drawCircle(tqTone, 6.dp.toPx(), Offset(x(rpm), y(tq(nm))), style = Stroke(2.dp.toPx()))
                 drawCircle(pwTone, 6.dp.toPx(), Offset(x(rpm), y(pw(rpm, nm))), style = Stroke(2.dp.toPx()))

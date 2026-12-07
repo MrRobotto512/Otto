@@ -481,6 +481,21 @@ gives no per-cylinder counter three times running, the watch stops until the nex
 Seen on the QX56 on 2026-12-06 by a manual read (cylinder 7: 1,666 this drive; the all-cylinders test 58 against a
 limit of 43). The watch itself has not yet run on a drive.
 
+### 5i. Animation overload (a setting, off unless switched on)
+
+Settings, Vehicle, "Animation overload". It changes how readings are drawn, never what is read or judged.
+
+- **Figures glide** from one reading to the next over about a third of a second (power, torque, the rings on the
+  graph, the bars under power and torque). While a figure is moving it is between two readings, not a reading.
+- **Bars under power and torque** show the figure now as a share of the peak kept for this drive.
+- **Engine view**: with the engine running, the coils light one after another in the firing order (1-8-7-3-6-5-4-2
+  on the 5.6 V8) at one eighth of the true rate for the engine speed read, capped at four rounds a second. It is a
+  picture of engine speed, not a reading of each spark. A cylinder whose misfire count rose in the last half
+  minute does not take its turn; it shows a slow amber pulse.
+- **Changing view** slides the new drawing in from the side.
+
+With the setting off, everything is drawn as before: figures change at once and nothing keeps moving.
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |

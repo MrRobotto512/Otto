@@ -784,6 +784,15 @@ class CodeWordsTest {
         assertTrue(WatchRules.sameDrive(d, 500L)); assertTrue(WatchRules.sameDrive(d, null)); assertFalse(WatchRules.sameDrive(d, 5000L))
     }
 
+    @Test fun `animation overload paces the engine drawing from engine speed`() {
+        assertEquals(0f, EngineRules.sweep(null), 0f); assertEquals(0f, EngineRules.sweep(300f), 0f)
+        assertEquals(650f / 960f, EngineRules.sweep(650f), 0.001f); assertEquals(4f, EngineRules.sweep(6000f), 0f)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8), EngineRules.FIRING.sorted())
+        assertEquals(1f, EngineRules.glow(0f, 1), 0.001f); assertEquals(1f, EngineRules.glow(0.125f, 8), 0.001f)   // 8 fires second
+        assertEquals(0f, EngineRules.glow(0.5f, 1), 0f); assertEquals(0.25f, EngineRules.glow(0.25f, 1), 0.001f); assertEquals(0f, EngineRules.glow(0f, 9), 0f)
+        assertEquals(0.5f, PerfRules.share(100f, 200f)!!, 0f); assertEquals(1f, PerfRules.share(300f, 200f)!!, 0f); assertNull(PerfRules.share(null, 200f)); assertNull(PerfRules.share(1f, null))
+    }
+
     @Test fun `timed runs give the middle of what the readings allow`() {
         // 10 km/h gained each second, read twice a second, moving off at t = 2.2 s: 60 mph (96.56) comes 9.656 s later
         fun run(s: Sprint, lift: Double? = null, gap: Double? = null): SprintResult? {
