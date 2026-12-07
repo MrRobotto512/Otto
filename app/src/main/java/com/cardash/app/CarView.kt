@@ -148,8 +148,8 @@ fun VehicleOverlay(onClose: () -> Unit) {
     // buttons and switches inside every section are neutral: colour on this page is kept for warnings (docs/CHECKS.md 5j, Look)
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme.copy(primary = Look.Soft, onPrimary = tc(0xFF0E1114), outline = tc(0xFF3A414B))
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
-        Row(Modifier.fillMaxSize()) {
-            Rail(tab, items) { if (it == null) { Ui.vehicleTab = VehicleTab.OVERVIEW; onClose() } else Ui.vehicleTab = it }
+        val pick: (VehicleTab?) -> Unit = { if (it == null) { Ui.vehicleTab = VehicleTab.OVERVIEW; onClose() } else Ui.vehicleTab = it }
+        val body: @Composable (Modifier) -> Unit = { bm ->
             val page: @Composable (VehicleTab) -> Unit = { shown ->
                 when (shown) {
                     VehicleTab.OVERVIEW -> Overview(items)
@@ -161,14 +161,42 @@ fun VehicleOverlay(onClose: () -> Unit) {
                 }
             }
             // Animation overload slides the next section in from the side it sits on the rail; otherwise it just changes
-            if (Prefs.overload) androidx.compose.animation.AnimatedContent(tab, Modifier.weight(1f).fillMaxHeight(), transitionSpec = {
+            if (Prefs.overload) androidx.compose.animation.AnimatedContent(tab, bm, transitionSpec = {
                 val down = targetState.ordinal > initialState.ordinal
                 (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { if (down) it / 4 else -it / 4 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)))
                     .togetherWith(androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(240)) { if (down) -it / 4 else it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)))
             }, label = "section") { page(it) }
-            else Box(Modifier.weight(1f).fillMaxHeight()) { page(tab) }
+            else Box(bm) { page(tab) }
         }
+        // the Green theme names the sections in a row of pills along the top; the others keep the rail down the side
+        if (Theme.blocks) Column(Modifier.fillMaxSize()) { PillTabs(tab, items, pick); body(Modifier.weight(1f).fillMaxWidth()) }
+        else Row(Modifier.fillMaxSize()) { Rail(tab, items, pick); body(Modifier.weight(1f).fillMaxHeight()) }
     } }
+}
+
+/** The sections as a row of pills: the chosen one filled, a count beside a name when something there is waiting, close at the end. */
+@Composable
+private fun PillTabs(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) -> Unit) {
+    val counts = VehicleRules.counts(items)
+    val worst = VehicleRules.worst(items)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        VehicleTab.values().forEach { t ->
+            val on = t == tab
+            val n = counts[t] ?: 0
+            val shape = RoundedCornerShape(50)
+            Row(
+                Modifier.height(44.dp).clip(shape).then(if (on) Modifier.background(Theme.Green) else Modifier.vborder(shape)).clickable { pick(t) }.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(t.title, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = Theme.Text, maxLines = 1)
+                if (n > 0) Box(Modifier.padding(start = 8.dp).size(22.dp).clip(CircleShape).background(when (worst[t]) { 2 -> Bad; 0 -> Dim; else -> Warn }), contentAlignment = Alignment.Center) {
+                    Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        RoundIcon(Icons.Filled.Close, "Close", 48) { pick(null) }
+    }
 }
 
 /** The section rail: close at the top, then the six sections by name, each with a count when something there is waiting. */

@@ -173,7 +173,7 @@ object Favorites {
     }
 }
 
-private val Glass: Color get() = tc(0x1FFFFFFF)
+private val Glass: Color get() = if (Theme.alt) Theme.Surf else Color(0x1FFFFFFF)
 
 /**
  * Audio: what is playing, large; big controls that can be found at a glance while driving; which app plays;
@@ -187,8 +187,9 @@ fun AudioOverlay(onClose: () -> Unit) {
     var note by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<Favorites.Item?>(null) }
     val art = Media.art
-    val wash = remember(art) {
-        art?.let { a -> runCatching { Color(AudioRules.wash(android.graphics.Bitmap.createScaledBitmap(a.asAndroidBitmap(), 1, 1, true).getPixel(0, 0))) }.getOrNull() } ?: tc(0xFF0A0C10)
+    val wash = remember(art, Prefs.look) {
+        // a theme other than Classic keeps its own ground; Classic washes the page in the album art's colour
+        if (Theme.alt) Theme.Bg else art?.let { a -> runCatching { Color(AudioRules.wash(android.graphics.Bitmap.createScaledBitmap(a.asAndroidBitmap(), 1, 1, true).getPixel(0, 0))) }.getOrNull() } ?: tc(0xFF0A0C10)
     }
     val bg by animateColorAsState(wash, tween(700), label = "wash")
     Surface(Modifier.fillMaxSize(), color = bg, contentColor = Color.White) {
@@ -249,7 +250,7 @@ fun AudioOverlay(onClose: () -> Unit) {
                         val on = Media.pkg == a.pkg
                         val shape = RoundedCornerShape(18.dp)
                         Row(
-                            Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) tc(0x40FFFFFF) else Glass).then(if (on) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
+                            Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) (if (Theme.alt) Theme.Green else Color(0x40FFFFFF)) else Glass).then(if (on && !Theme.blocks) Modifier.border(1.5.dp, if (Theme.alt) Theme.Mint else Color.White, shape) else Modifier)
                                 .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -283,7 +284,7 @@ fun AudioOverlay(onClose: () -> Unit) {
 @Composable
 private fun RowScope.Big(icon: ImageVector, label: String, strong: Boolean = false, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (strong) tc(0x59FFFFFF) else Glass).clickable(onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (strong) (if (Theme.alt) Theme.Line else Color(0x59FFFFFF)) else Glass).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(46.dp), tint = tint) }
 }

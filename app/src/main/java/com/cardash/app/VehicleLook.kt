@@ -40,6 +40,9 @@ object Look {
     val Shape: RoundedCornerShape get() = RoundedCornerShape(when (Prefs.look) { 1 -> 20.dp; 2 -> 6.dp; else -> 12.dp })
 }
 
+/** A thin outline in the theme's line colour. */
+fun Modifier.vborder(shape: androidx.compose.ui.graphics.Shape): Modifier = border(1.5.dp, Theme.Line, shape)
+
 fun Modifier.vpanel(edge: Color = Look.Edge): Modifier =
     // the Green theme uses filled blocks: an outline only where a check has coloured it. Olive keeps thin outlines.
     if (Theme.blocks && edge == Look.Edge) clip(Look.Shape).background(Look.Panel)
