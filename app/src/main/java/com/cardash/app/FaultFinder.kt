@@ -65,7 +65,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                     Text(
                         when {
                             Diag.scanning -> "Scanning: ${Diag.scanStep}"
-                            !Obd.live -> "Connect the adapter (or turn on demo mode) to scan"
+                            !Obd.live -> "${VehicleRules.OFFLINE}  ·  demo mode in Settings lets you try a scan"
                             scan == null -> "Not scanned yet"
                             else -> "${Obd.vehicleName ?: Cars.current.name}  ·  scanned ${clock(scan.at)}  ·  MIL ${if (scan.milOn) "on" else "off"}"
                         },
@@ -221,7 +221,7 @@ private fun TestsView() {
                 }
                 else -> {
                     Text(kind.blurb, fontSize = 15.sp, color = Color(0xFFD5DAE1), lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
-                    if (!Obd.live) Text("Connect the adapter first (or turn on demo mode to try it).", fontSize = 14.sp, color = Warn)
+                    if (!Obd.live) Text("Tests run once connected.", fontSize = 14.sp, color = Dim)
                     else if (Obd.status == ObdStatus.DEMO) Text("Demo mode: the readings will be made up.", fontSize = 14.sp, color = Warn)
                     if (kind == TestKind.BATTERY || kind == TestKind.ALTERNATOR) PartArt(R.drawable.part_charging_lines, R.drawable.part_charging_fill, 1500f / 660f, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
                 }
@@ -442,8 +442,8 @@ private fun Overview(scan: ScanResult?) {
         Column(Modifier.weight(0.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Fuel control  ·  live", fontSize = 12.sp, color = Dim)
-                if (Obd.live) LiveFuel(d) else Text("No vehicle data.", fontSize = 14.sp, color = Dim)
-                Text("Total trim within ±8% is normal; beyond ±15% a lean or rich code is close.", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                if (Obd.live) LiveFuel(d) else Text("—", fontSize = 14.sp, color = Dim)
+                Text("Total trim within ±8% is normal; beyond ±15% a lean or rich code is close.", fontSize = 12.sp, lineHeight = 16.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
             }
             Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Repair watch", fontSize = 12.sp, color = Dim)
@@ -469,7 +469,7 @@ private fun Overview(scan: ScanResult?) {
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 val mons = scan?.monitors.orEmpty()
                 Text("Readiness monitors" + if (mons.isNotEmpty()) "  ·  ${mons.count { it.complete }} of ${mons.size} complete" else "", fontSize = 12.sp, color = Dim)
-                if (mons.isEmpty()) Text(if (scan == null) "Scan to read them." else "Not reported.", fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                if (mons.isEmpty()) Text(if (scan == null) "Scan to read them." else "Not reported.", fontSize = 14.sp, lineHeight = 19.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                 mons.chunked(2).take(5).forEach { pair ->
                     Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
                         pair.forEach { m ->
@@ -485,7 +485,7 @@ private fun Overview(scan: ScanResult?) {
             Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Modules asked", fontSize = 12.sp, color = Dim)
                 val mods = scan?.modules.orEmpty()
-                if (mods.isEmpty()) Text("Scan to see which control modules answer.", fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                if (mods.isEmpty()) Text("Scan to see which control modules answer.", fontSize = 14.sp, lineHeight = 19.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                 mods.take(10).forEach { (name, state) ->
                     KV(name, state, when { state == "No codes" -> Good; state == "No answer" -> Dim; else -> Warn })
                 }

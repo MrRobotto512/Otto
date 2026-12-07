@@ -221,7 +221,7 @@ fun MisfireWatchView() {
         Spacer(Modifier.height(6.dp))
         val hit = cur?.counts?.filterValues { it > 0 }?.keys?.sorted().orEmpty()
         when {
-            cur == null -> Text(if (Obd.live) "No reading yet. The first comes within half a minute of the engine running." else "Connect the adapter and start the engine.", fontSize = 15.sp, color = Dim)
+            cur == null -> Text(if (Obd.live) "No reading yet. The first comes within half a minute of the engine running." else VehicleRules.OFFLINE, fontSize = 15.sp, color = Dim)
             hit.isEmpty() -> Text("No misfires counted on any cylinder.", fontSize = 15.sp, color = Good)
             else -> {
                 WatchRow("Cylinder", "Counted", "Last half minute", "Seen building up", "Of that, cold", Dim, true)

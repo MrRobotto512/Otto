@@ -94,7 +94,7 @@ fun ReadingsPage(onClose: () -> Unit) {
                     Text(
                         when {
                             demo -> "Demo mode: these are only read from a real vehicle"
-                            !Obd.live -> "Connect the adapter to read these"
+                            !Obd.live -> VehicleRules.OFFLINE
                             Readings.note != null -> Readings.note!!
                             got.isEmpty() -> "Reading $n values from $mods module${if (mods == 1) "" else "s"}…"
                             else -> "${got.size} of $n read · asked only while this list is open · nothing is written to the vehicle"

@@ -217,7 +217,7 @@ fun PerfView(modifier: Modifier) {
         }
         Text(
             when {
-                !Obd.live -> "Connect the adapter to read torque and time runs"
+                !Obd.live -> VehicleRules.OFFLINE
                 Perf.note != null -> Perf.note!!
                 else -> "Torque is the transmission computer's own figure, not a dyno · peaks since this view opened"
             },
@@ -310,7 +310,7 @@ fun DynoView(modifier: Modifier) {
         }
         Text(
             when {
-                !Obd.live && curve.isEmpty() -> "Connect the adapter, then pull hard through one gear"
+                !Obd.live && curve.isEmpty() -> "The curve is drawn on a hard pull through one gear"
                 Perf.note != null -> Perf.note!!
                 curve.isEmpty() -> "Pull hard through one gear to draw the curve"
                 else -> "Best torque reading at each engine speed, this drive"

@@ -350,10 +350,13 @@ private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Co
 
 @Composable
 private fun Line(label: String, value: String, color: Color = Color.White, spec: String? = null) {
+    // the note sits beside the name, so every value ends at the same right edge
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 15.sp, color = Dim, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, color = color, maxLines = 1)
-        if (spec != null) Text(spec, fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 10.dp).width(128.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (!spec.isNullOrEmpty()) Text("   $spec", fontSize = 12.sp, color = Dim, maxLines = 1)
+        }
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, color = color, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
     }
 }
 
@@ -432,7 +435,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                 Column(Modifier.weight(1f)) {
                     Text("Drivetrain", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${Cars.current.name}  ·  ${box?.name ?: "no gear data"}  ·  ${if (Trans.direct) "read from the transmission computer" else "calculated from engine speed and road speed"}",
+                        "${box?.name?.replaceFirstChar { it.uppercase() } ?: "No gear data"}  ·  gear ${if (Trans.direct) "read from the transmission computer" else "calculated from engine speed and road speed"}",
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -456,7 +459,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                         Text(if (n == null) "—" else if (n.gear < 0) "–" else ordinal(n.gear), fontSize = if (shiftPage != null) 44.sp else 64.sp, fontWeight = FontWeight.Bold, lineHeight = if (shiftPage != null) 46.sp else 66.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            when { !Obd.live -> "No vehicle data"; n == null -> "Waiting for speed"; else -> n.state },
+                            when { !Obd.live -> "Not connected"; n == null -> "Waiting for speed"; else -> n.state },
                             fontSize = 18.sp, color = if (n?.locked == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = if (shiftPage != null) 8.dp else 14.dp), maxLines = 1,
                         )
                     }

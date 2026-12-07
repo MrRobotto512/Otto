@@ -155,7 +155,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
             when {
                 any -> "Misfires this drive, counted by the engine computer" + (if (rate.isNotEmpty()) "  ·  + last half minute" else "") + if (cyl.any { it.coded }) "  ·  red: a code is stored" else ""
                 Diag.mode06Busy -> "Reading the engine computer's misfire counters…"
-                !Obd.live -> "Connect the adapter to read the misfire counters"
+                !Obd.live -> "No misfire counts yet"
                 else -> "This engine computer did not report misfire counters"
             },
             fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(top = 2.dp),

@@ -19,7 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,4 +97,10 @@ fun VSwitch(options: List<String>, chosen: Int, pick: (Int) -> Unit) {
             }
         }
     }
+}
+
+/** An engine in outline, for the rail: the icon set has none, and a gear there repeated the dock's Settings. */
+val EngineIcon: ImageVector by lazy {
+    val nodes = PathParser().parsePathString("M7,4V6H10V8H7L5,10V13H3V10H1V18H3V15H5V18H8L10,20H18V16H20V19H23V9H20V12H18V8H12V6H15V4H7Z").toNodes()
+    ImageVector.Builder("Engine", 24.dp, 24.dp, 24f, 24f).addPath(nodes, fill = SolidColor(Color.White)).build()
 }

@@ -87,6 +87,9 @@ object VehicleRules {
     /** Trip time and average mean something only once the trip has moved. */
     fun tripMoved(km: Double) = km >= 0.05
 
+    /** The one way every section says there is no link to the vehicle. */
+    const val OFFLINE = "Not connected to the vehicle"
+
     /** The Engine section's nine tiles, in reading order (docs/CHECKS.md 5j, Look). */
     fun engineTiles(turbo: Boolean) = listOf("rpm", "load", "throttle", "trim1", "trim2", "maf", "coolant", if (turbo) "boost" else "intake", "volt")
 }
@@ -164,7 +167,7 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         when (t) {
-                            VehicleTab.OVERVIEW -> Icons.Filled.Dashboard; VehicleTab.ENGINE -> Icons.Filled.Settings; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
+                            VehicleTab.OVERVIEW -> Icons.Filled.Dashboard; VehicleTab.ENGINE -> EngineIcon; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
                             VehicleTab.PERFORMANCE -> Icons.Filled.Speed; VehicleTab.FAULTS -> Icons.Filled.Warning; VehicleTab.HISTORY -> Icons.Filled.History
                         },
                         null, Modifier.size(26.dp), tint = if (on) Color.White else Color(0xFFAEB6C2),
@@ -308,7 +311,7 @@ private fun EngineSection() {
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  connect the adapter to read the engine")
+                SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  ${VehicleRules.OFFLINE.replaceFirstChar { it.lowercase() }}")
             }
             VSwitch(listOf("Now", "Misfires"), if (misfires) 1 else 0) { misfires = it == 1 }
         }

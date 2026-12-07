@@ -573,6 +573,12 @@ every reading has one home, at most two taps from the dock. No check was added o
     on a turbo vehicle) and battery, each with its last minute as a plain line. Road speed and oil temperature are
     no longer tiles; both are still in the readings lists where the vehicle reports them. The trims are read every
     tenth round, as before.
+- **Not connected** is said one way, "Not connected to the vehicle", once per section (the Drivetrain's large
+  state line shortens it to "Not connected"). Sections no longer each word their own "connect the adapter" line.
+- **Checks and shift lines** put the note beside the name on the left and the value at the right edge, so the
+  values line up.
+- **Voltage findings** end with one short sentence on where the figure is read ("Read at the diagnostic port; a
+  meter at the battery confirms it."), kept short so the next finding stays in view.
 - **Part drawings**: the Drivetrain section shows a line drawing of a rear-wheel-drive driveline while two or
   fewer shifts are listed (there is no drawing of the transmission itself: the panel beside it is about shifting, 4a); the battery and alternator tests show an
   alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this

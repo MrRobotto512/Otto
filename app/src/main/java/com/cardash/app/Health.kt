@@ -637,13 +637,13 @@ object Health {
             when {
                 c < 13.3f && peak != null && peak >= 13.8f -> out += HealthNote(0, "Charging runs low, and the alternator is working", "Usually ${v(c)} with the engine running, reaching ${v(peak)} on recent drives. This truck lowers its charging voltage on purpose when little power is needed. Nothing to do; noted here for whoever looks after the truck.")
                 c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
-                c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested. The voltage is read at the diagnostic port and can be a few tenths under the battery itself; a meter at the battery confirms it.")
+                c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested. Read at the diagnostic port; a meter at the battery confirms it.")
                 c < 13.3f -> out += HealthNote(0, "Charging voltage is low; the alternator is not judged yet", "Usually ${v(c)} with the engine running on recent drives. This truck lowers its charging voltage on purpose when little power is needed, so this can be normal. The highest voltage on each drive is now recorded: a working alternator reaches about 14 V. After a few more drives this note becomes either all clear or a warning. Until then, slow cranking or dimming lights mean have it tested.")
                 c > 15.1f -> out += HealthNote(0, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
         recent(list) { it.restV }?.let { r ->
-            if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. It may not start the truck on a cold morning; have the battery tested. The voltage is read at the diagnostic port and can be a few tenths under the battery itself; a meter at the battery confirms it.")
+            if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. It may not start the truck on a cold morning; have the battery tested. Read at the diagnostic port; a meter at the battery confirms it.")
             else if (r < 12.2f) out += HealthNote(0, "The battery is a little low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. Short trips can cause this; a battery test will tell.")
         }
         recent(list) { it.warmC }?.let { w ->
@@ -717,10 +717,10 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                     Text("History", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     val learned = (list.size - 3).coerceAtLeast(0)
                     Text(
-                        (if (Prefs.demo) "Demo mode: made-up history  ·  " else "${Cars.current.name}  ·  ") + when {
-                            list.isEmpty() -> "no drives recorded yet. A drive counts once the engine has run for five minutes"
-                            learned < Health.LEARN -> "${list.size} drive${if (list.size == 1) "" else "s"} recorded. Fixed limits are checked now; comparing against this truck's own normal starts after ${Health.LEARN + 3} drives"
-                            else -> "normal learned from ${list.size} drives, compared with the last three"
+                        (if (Prefs.demo) "Demo mode: made-up history  ·  " else "") + when {
+                            list.isEmpty() -> "No drives yet  ·  a drive counts after five minutes running"
+                            learned < Health.LEARN -> "${list.size} drive${if (list.size == 1) "" else "s"} recorded  ·  its own normal is learned after ${Health.LEARN + 3}"
+                            else -> "Normal learned from ${list.size} drives, compared with the last three"
                         },
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
