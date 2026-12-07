@@ -80,7 +80,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what was found
-                Column(Modifier.weight(0.31f).fillMaxHeight().panel().padding(10.dp)) {
+                Column(Modifier.weight(0.37f).fillMaxHeight().panel().padding(10.dp)) {
                     val faults = scan?.faults.orEmpty()
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06 && !tests && !watch, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false; watch = false }
@@ -127,7 +127,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                     }
                 }
                 // ---- evidence
-                Box(Modifier.weight(0.69f).fillMaxHeight()) {
+                Box(Modifier.weight(0.63f).fillMaxHeight()) {
                     val f = fault; val s = snap
                     when {
                         f != null -> FaultDetail(f, scan) { confirmClear = true }

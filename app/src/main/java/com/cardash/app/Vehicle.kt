@@ -215,8 +215,6 @@ fun TripPanel(modifier: Modifier) {
             TripStat(Fmt.tripDist(Obd.tripKm), "distance")
             TripStat(Fmt.duration(hours * 3600), "time")
             TripStat("${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}", "average")
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TripStat(Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—", "economy")
             TripStat(
                 if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—",

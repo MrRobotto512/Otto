@@ -374,7 +374,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(0.4f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Column(Modifier.weight(0.36f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("NOW", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
                     if (Trans.direct) DirectNow(box) else {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -406,7 +406,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                     )
                     }
                 }
-                Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(0.64f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Text(if (Trans.direct) "CHECKS  ·  paused while direct readings are on" else "CHECKS  ·  since the app started", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
                         val f = Trans.findings()
