@@ -191,7 +191,7 @@ private fun SectionHead(title: String, sub: String) {
 @Composable
 private fun AttentionBar(items: List<Attention>) {
     val live = Obd.live
-    Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (items.isEmpty()) Row(
             Modifier.weight(1f).fillMaxHeight().vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -280,7 +280,7 @@ private fun Overview(items: List<Attention>) {
                     VTile("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, half, tone = checkTone(d, "Cooling"), series = Obd.hist["coolant"], onClick = toEngine)
                     VTile("Engine speed", d.rpm.takeIf { live }?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm", half, series = Obd.hist["rpm"], onClick = toEngine)
                 }
-                TripPanel(Modifier.fillMaxWidth().height(84.dp))
+                TripPanel(Modifier.fillMaxWidth().height(104.dp))
                 SectionReadings(car, VehicleTab.OVERVIEW)
             }
         }
@@ -292,7 +292,7 @@ private fun Overview(items: List<Attention>) {
 private fun ColumnScope.SectionReadings(car: Car, tab: VehicleTab) {
     val (n, mods) = Readings.count(Readings.jobs(Packs.forCar(car), tab))
     if (n > 0) VLink(
-        VehicleRules.readingsTitle(tab), "$n value${if (n == 1) "" else "s"}" + (if (mods > 1) " from $mods modules" else "") + "  ·  sensors, solenoids, temperatures",
+        VehicleRules.readingsTitle(tab), "$n value${if (n == 1) "" else "s"}" + (if (mods > 1) " from $mods modules" else ""),
         Modifier.fillMaxWidth().height(52.dp),
     ) { Readings.only = tab; Readings.open = true }
 }
