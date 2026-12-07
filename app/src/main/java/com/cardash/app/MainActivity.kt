@@ -147,13 +147,14 @@ private fun Root() {
     // Layouts with no separate music box (Default, Tesla) keep a small map inset over the big music view.
     val inset = Prefs.theme == 7
     // Tesla (7), Trio (8) and Glass (9) have no music/map swap.
-    val swappable = Prefs.theme != 7 && Prefs.theme != 8 && Prefs.theme != 9 && Prefs.theme != 10
-    androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
+    val swappable = !Theme.alt && Prefs.theme != 7 && Prefs.theme != 8 && Prefs.theme != 9 && Prefs.theme != 10
+    androidx.compose.runtime.LaunchedEffect(Prefs.theme, Prefs.look) { if (!swappable) Ui.mediaFocus = false }
     val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
 
-    Column(Modifier.fillMaxSize().background(if (Theme.alt) Theme.Bg else Color.Black)) {
-        Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
+    // everything above the dock: the home screen, then the pages and pop-ups over it
+    val stage: @Composable (Modifier) -> Unit = { sm ->
+        Box(sm.onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { if (Prefs.look == 1) GreenLayout(rawMap) else if (Prefs.look == 2) OliveLayout(rawMap) else when (Prefs.theme) {
                 2 -> FancyLayout(map)
                 6 -> AeroLayout(map)
                 7 -> TeslaLayout(map)
@@ -191,6 +192,13 @@ private fun Root() {
             if (!Health.open) OttoWarning()
             if (Otto.open) OttoPanel(Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 12.dp))
         }
+    }
+    // the Green theme keeps its dock down the left side; the others along the bottom
+    if (Prefs.look == 1) Row(Modifier.fillMaxSize().background(Theme.Bg)) {
+        SideDock(overlay) { overlay = it }
+        stage(Modifier.weight(1f).fillMaxHeight())
+    } else Column(Modifier.fillMaxSize().background(if (Theme.alt) Theme.Bg else Color.Black)) {
+        stage(Modifier.weight(1f))
         Dock(overlay) { overlay = it }
     }
 }

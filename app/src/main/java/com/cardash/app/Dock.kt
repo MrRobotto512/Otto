@@ -250,7 +250,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                                 else OutlinedButton({ Prefs.look = i; Prefs.save() }) { Text(n, fontSize = 16.sp) }
                             }
                         }
-                        Text("Dashboard style", fontSize = 16.sp, color = Dim)
+                        Text(if (Theme.alt) "Dashboard style  ·  used with the Classic theme" else "Dashboard style", fontSize = 16.sp, color = Dim)
                         FlowRow(Modifier.padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             THEMES.forEach { i ->
                                 val n = THEME_NAMES[i]
