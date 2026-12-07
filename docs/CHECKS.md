@@ -483,7 +483,7 @@ limit of 43). The watch itself has not yet run on a drive.
 
 ### 5i. Animation overload (a setting, off unless switched on)
 
-Settings, Vehicle, "Animation overload". It changes how readings are drawn, never what is read or judged.
+Settings, Display, "Animation overload". It changes how readings are drawn, never what is read or judged.
 
 - **Figures glide** from one reading to the next over about a third of a second (power, torque, the rings on the
   graph, the bars under power and torque). While a figure is moving it is between two readings, not a reading.
