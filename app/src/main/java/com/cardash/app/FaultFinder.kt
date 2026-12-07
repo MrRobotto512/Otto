@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,7 +68,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                             Diag.scanning -> "Scanning: ${Diag.scanStep}"
                             !Obd.live -> "${VehicleRules.OFFLINE}  ·  demo mode in Settings lets you try a scan"
                             scan == null -> "Not scanned yet"
-                            else -> "${Obd.vehicleName ?: Cars.current.name}  ·  scanned ${clock(scan.at)}  ·  MIL ${if (scan.milOn) "on" else "off"}"
+                            else -> "${Obd.vehicleName ?: Cars.current.name}  ·  scanned ${clock(scan.at)}  ·  check-engine light ${if (scan.milOn) "on" else "off"}"
                         },
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -81,54 +82,58 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                 // ---- what was found
                 Column(Modifier.weight(0.37f).fillMaxHeight().vpanel().padding(10.dp)) {
                     val faults = scan?.faults.orEmpty()
+                    val home = fault == null && snap == null && !m06 && !tests
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06 && !tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false }
+                        MiniTab("Overview", "Live data", home, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false }
                         val bad = Diag.mode06.count { !it.pass }
-                        Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
+                        MiniTab("Monitors", when { Diag.mode06.isEmpty() -> "Self-tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
+                        MiniTab("Tests", "Any time", tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = true }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Tab("Tests", "No code needed", Icons.Filled.BatteryChargingFull, tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = true }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Label("Codes (${faults.size})") }
+                        if (Diag.snapshots.isNotEmpty()) Text(
+                            "Captured events (${Diag.snapshots.size})", fontSize = 13.sp, color = Look.Soft, maxLines = 1,
+                            modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(if (snap != null) Look.Chosen else Row0)
+                                .clickable { snap = Diag.snapshots.first(); fault = null; m06 = false; tests = false }.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
                     }
-                    // the list scrolls rather than squeezing: with a pager and captured events below, a share of the
-                    // leftover height came to nothing and the codes vanished
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    Label("Codes (${faults.size})")
-                    val per = if (Diag.snapshots.isEmpty()) 3 else 2
+                    // three codes to a page, each with room for its whole description; nothing here scrolls
+                    val per = 3
                     val pages = (faults.size + per - 1) / per
                     val pg = page.coerceIn(0, (pages - 1).coerceAtLeast(0))
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         if (faults.isEmpty()) Text(if (scan == null) "Run a scan to list codes from the engine and the other modules." else "No codes in any module that answered.", fontSize = 14.sp, color = Dim, lineHeight = 19.sp)
-                        faults.drop(pg * per).take(per).forEach { f ->
+                        val shown = faults.drop(pg * per).take(per)
+                        shown.forEach { f ->
                             Column(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (f == fault) Look.Chosen else Row0)
-                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (f == fault) Look.Chosen else Row0)
+                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.Center,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(f.code, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(f.state.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = stateColor(f.state))
+                                    Text(f.state, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = stateColor(f.state), maxLines = 1)
                                     Spacer(Modifier.weight(1f))
                                     Text(f.module, fontSize = 12.sp, color = Dim, maxLines = 1)
                                 }
-                                Text(faultMeaning(f), fontSize = 13.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(faultMeaning(f), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        if (shown.isNotEmpty()) repeat(per - shown.size) { Spacer(Modifier.weight(1f)) }
                     }
                     if (pages > 1) PagerBar(pg, pages) { page = it }
-                    if (Diag.snapshots.isNotEmpty()) {
-                        Label("Captured events (${Diag.snapshots.size})")
-                        Diag.snapshots.take(2).forEach { s ->
-                            Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false; tests = false }
-                        }
-                    }
-                    }
                 }
                 // ---- evidence
                 Box(Modifier.weight(0.63f).fillMaxHeight()) {
                     val f = fault; val s = snap
                     when {
                         f != null -> FaultDetail(f, scan) { confirmClear = true }
-                        s != null -> SnapshotView(s)
+                        s != null -> Column {
+                            Box(Modifier.weight(1f)) { SnapshotView(s) }
+                            val all = Diag.snapshots; val at = all.indexOf(s)
+                            if (all.size > 1 && at >= 0) PagerBar(at, all.size) { snap = all[it] }
+                        }
                         tests -> TestsView()
                         m06 -> Mode06View(scan != null)
                         else -> Overview(scan)
@@ -169,7 +174,7 @@ private fun TestsView() {
     val running = busy && Diag.testFor == key
     val d = Obd.data
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(0.36f).fillMaxHeight().vpanel().padding(10.dp)) {
+        Column(Modifier.weight(0.4f).fillMaxHeight().vpanel().padding(10.dp)) {
             Text("Tests", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 2.dp, bottom = 6.dp))
             // nine tests on one fixed page: one line each, with what it looks at shown beside the title on the right
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -185,13 +190,13 @@ private fun TestsView() {
                     ) {
                         Icon(icon, null, Modifier.size(19.dp), tint = Color(0xFFD5DAE1))
                         Spacer(Modifier.width(10.dp))
-                        Text(k.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(if (k == TestKind.READINESS) "Readiness" else k.title.removeSuffix(" test"), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (Diag.testResult != null && Diag.testFor == "TEST:" + k.name) Icon(Icons.Filled.Check, "Run", Modifier.size(16.dp), tint = Dim)
                     }
                 }
             }
         }
-        Column(Modifier.weight(0.64f).fillMaxHeight().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Column(Modifier.weight(0.6f).fillMaxHeight().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(kind.title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -233,18 +238,12 @@ private fun TestsView() {
 @Composable
 private fun Label(text: String) = Text(text, fontSize = 12.sp, color = Dim, modifier = Modifier.padding(start = 2.dp, top = 8.dp, bottom = 5.dp))
 
+/** One of the three views of the page, small enough for all three to share a row. */
 @Composable
-private fun Tab(title: String, sub: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-    Row(
-        modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) Look.Chosen else Row0).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = Color(0xFFD5DAE1))
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+private fun MiniTab(title: String, sub: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Look.Chosen else Row0).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp)) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(sub, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -258,15 +257,38 @@ private fun KV(label: String, value: String, color: Color = Color.White, spec: S
     }
 }
 
+/** Fuel trims as a small table: a row for each bank, with short-term, long-term and (live only) their sum. */
 @Composable
-private fun LiveFuel(d: VehicleData) {
+private fun TrimTable(s1: Float?, l1: Float?, s2: Float?, l2: Float?, total: Boolean) {
     fun c(v: Float?) = when { v == null -> Dim; kotlin.math.abs(v) > 15f -> Bad; kotlin.math.abs(v) > 8f -> Warn; else -> Good }
-    val t1 = Diag.total(d.stft1, d.ltft1); val t2 = Diag.total(d.stft2, d.ltft2)
-    KV("B1 ST / LT / total", "${pct(d.stft1)}  ${pct(d.ltft1)}  ${pct(t1)}", c(t1))
-    KV("B2 ST / LT / total", "${pct(d.stft2)}  ${pct(d.ltft2)}  ${pct(t2)}", c(t2))
-    KV("Rear O2 B1 / B2", "${volts(d.o2b1s2)}  ${volts(d.o2b2s2)}")
-    KV("RPM / MAF / load", "${d.rpm?.toInt() ?: "—"}  ${d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—"}  ${d.loadPct?.toInt()?.let { "$it%" } ?: "—"}")
-    Text("B1 = ${bankSide(1)}  ·  B2 = ${bankSide(2)}", fontSize = 12.sp, color = Dim, maxLines = 1)
+    @Composable fun Cell(t: String, color: Color, head: Boolean = false) = Text(
+        t, fontSize = if (head) 11.sp else 14.sp, color = color, fontWeight = if (head) FontWeight.Normal else FontWeight.Medium,
+        fontFamily = if (head) FontFamily.Default else FontFamily.Monospace, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(54.dp),
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
+        Text("Fuel trim", fontSize = 11.sp, color = Dim, modifier = Modifier.weight(1f), maxLines = 1)
+        Cell("short", Dim, true); Cell("long", Dim, true); if (total) Cell("total", Dim, true)
+    }
+    listOf(Triple(1, s1, l1), Triple(2, s2, l2)).forEach { (bank, st, lt) ->
+        val sum = Diag.total(st, lt)
+        Row(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bank $bank", fontSize = 14.sp, color = Dim, modifier = Modifier.weight(1f), maxLines = 1)
+            Cell(pct(st), if (total) Color.White else c(st)); Cell(pct(lt), if (total) Color.White else c(lt)); if (total) Cell(pct(sum), c(sum))
+        }
+    }
+}
+
+/** Live fuel control. [full] adds engine speed, air flow and load, for the Overview where there is room. */
+@Composable
+private fun LiveFuel(d: VehicleData, full: Boolean = false) {
+    TrimTable(d.stft1, d.ltft1, d.stft2, d.ltft2, total = true)
+    KV("Rear O2 sensors", "${d.o2b1s2?.let { String.format(Locale.US, "%.2f", it) } ?: "—"}  ${volts(d.o2b2s2)}")
+    if (full) {
+        KV("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
+        KV("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) } ?: "—")
+        KV("Load", d.loadPct?.toInt()?.let { "$it%" } ?: "—")
+    }
+    Text("Bank 1 is the ${bankSide(1)}", fontSize = 12.sp, color = Dim, maxLines = 1)
 }
 
 @Composable
@@ -276,14 +298,17 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
     val result = Diag.testResult.takeIf { Diag.testFor == f.code }
     val running = Diag.testFor == f.code && Diag.testPhase.isNotEmpty()
     val d = Obd.data
+    val kind = guide.test?.takeIf { f.engine || it.anyModule }
+    val ff = scan?.freeze?.takeIf { f.engine }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(f.code, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(faultMeaning(f), fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${f.module}  ·  ${f.state}", fontSize = 13.sp, color = Dim, maxLines = 1)
+            Column {
+                Text(f.code, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text("${f.module}  ·  ${f.state}", fontSize = 12.sp, color = Dim, maxLines = 1)
             }
+            Spacer(Modifier.width(14.dp))
+            Text(faultMeaning(f), fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
             Cars.current.manualUrl(f.code)?.let { url ->
                 OutlinedButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp)) { Text("Manual", fontSize = 14.sp) }
                 Spacer(Modifier.width(8.dp))
@@ -296,40 +321,27 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(0.47f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val ff = scan?.freeze?.takeIf { f.engine }
-                if (ff != null) Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text("Freeze frame" + (if (ff.code != null && ff.code != f.code) "  ·  captured for ${ff.code}" else ""), fontSize = 12.sp, color = if (ff.code == f.code) Dim else Warn)
-                    KV("At", "${ff.rpm?.let { "${it.toInt()} rpm" } ?: "—"}  ${ff.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—"}  load ${ff.loadPct?.toInt()?.let { "$it%" } ?: "—"}")
-                    if (false) KV("", "${ff.rpm?.toInt() ?: "—"}  ${ff.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—"}  ${ff.loadPct?.toInt()?.let { "$it%" } ?: "—"}")
-                    KV("Coolant / loop", "${ff.coolantC?.let { Fmt.temp(it) + Fmt.tempUnit } ?: "—"}  ${ff.fuelStatus ?: "—"}")
-                    KV("B1 ST / LT", "${pct(ff.stft1)}  ${pct(ff.ltft1)}")
-                    KV("B2 ST / LT", "${pct(ff.stft2)}  ${pct(ff.ltft2)}")
-                }
-                Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    Text(if (result != null && result.ranked.isNotEmpty()) "Likely causes  ·  ranked by the test" else "Likely causes", fontSize = 12.sp, color = Dim)
-                    val order = result?.ranked?.takeIf { it.isNotEmpty() } ?: guide.causes.indices.toList()
-                    val room = if (ff != null) 2 else 4
-                    if (guide.causes.isEmpty()) Text(
-                        "No cause list for this code yet. Open the factory procedure if there is one, or ask Otto with the data shown here.",
-                        fontSize = 14.sp, color = Dim, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
-                    )
-                    order.take(room).forEachIndexed { n, i ->
-                        val c = guide.causes.getOrNull(i) ?: return@forEachIndexed
-                        Row(Modifier.padding(top = 6.dp)) {
-                            Text("${n + 1}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (n == 0 && result != null) Warn else Dim, modifier = Modifier.width(20.dp))
-                            Column {
-                                Text(c.what, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(c.check, fontSize = 13.sp, color = Dim, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
+            // ---- the evidence: test readings once there are some, live values while a test runs, otherwise what was kept
+            Column(Modifier.weight(if (result != null && !running) 0.6f else 0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                when {
+                    running -> { Text(if (f.engine) "Live" else "From the scan", fontSize = 12.sp, color = Dim); if (f.engine) LiveFuel(d) else ModuleInfo(f, scan) }
+                    result != null -> { Text("Test readings", fontSize = 12.sp, color = Dim); result.findings.forEach { KV(it.label, it.value, levelColor(it.level), it.spec) } }
+                    ff != null -> {
+                        // the computer keeps one freeze frame; when it belongs to another code, say which, without alarm
+                        Text("Freeze frame" + (if (ff.code != null && ff.code != f.code) "  ·  saved for ${ff.code}" else ""), fontSize = 12.sp, color = Dim, maxLines = 1)
+                        KV("At", "${ff.rpm?.let { "${it.toInt()} rpm" } ?: "—"}  ${ff.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—"}")
+                        KV("Load / coolant", "${ff.loadPct?.toInt()?.let { "$it%" } ?: "—"}  ${ff.coolantC?.let { Fmt.temp(it) + Fmt.tempUnit } ?: "—"}")
+                        ff.fuelStatus?.takeIf { !it.startsWith("Closed") }?.let { KV("Fuel control", it) }
+                        TrimTable(ff.stft1, ff.ltft1, ff.stft2, ff.ltft2, total = false)
                     }
+                    f.engine -> { Text("Live", fontSize = 12.sp, color = Dim); LiveFuel(d, full = true) }
+                    else -> { Text("From the scan", fontSize = 12.sp, color = Dim); ModuleInfo(f, scan) }
                 }
             }
-            Column(Modifier.weight(0.53f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                val kind = guide.test?.takeIf { f.engine || it.anyModule }
+            // ---- the test for this code
+            Column(Modifier.weight(if (result != null && !running) 0.4f else 0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((kind?.title ?: "Live data"), fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+                    Text((kind?.title ?: "No guided test"), fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
                     if (kind != null) {
                         if (running) OutlinedButton({ Diag.stopTest() }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Stop", fontSize = 14.sp) }
                         else Button({ Diag.runTest(f.code, kind) }, enabled = Obd.live, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) { Text(if (result != null) "Run again" else "Run test", fontSize = 14.sp) }
@@ -337,29 +349,51 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
                 }
                 when {
                     running -> {
-                        Text(Diag.testPhase, fontSize = 18.sp, fontWeight = FontWeight.Medium, lineHeight = 23.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                        Text(Diag.testPhase, fontSize = 17.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
                         LinearProgressIndicator(progress = { Diag.testProgress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
-                        Text("Samples are only taken while the engine is in the requested range.", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-                        if (f.engine) LiveFuel(d) else ModuleInfo(f, scan)
+                        Text("Samples are only taken while the engine is in the requested range.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, modifier = Modifier.padding(top = 6.dp))
                     }
-                    result != null -> {
-                        Spacer(Modifier.height(4.dp))
-                        result.findings.forEach { KV(it.label, it.value, levelColor(it.level), it.spec) }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            result.conclusion, fontSize = 13.5.sp, lineHeight = 18.sp, color = Look.Soft,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Look.Chosen).padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                    else -> {
-                        Text(
-                            kind?.blurb ?: if (f.engine) "There is no guided test for this code. The live values below, the freeze frame and the factory procedure are the evidence to work from." else "There is no guided test for this code. What the scan found around it is below; the factory procedure has the circuit checks.",
-                            fontSize = 14.sp, color = Color(0xFFD5DAE1), lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
-                        )
-                        Text(if (f.engine) "Live" else "From the scan", fontSize = 12.sp, color = Dim)
-                        if (f.engine) LiveFuel(d) else ModuleInfo(f, scan)
+                    result != null -> Text(result.conclusion, fontSize = 13.5.sp, lineHeight = 18.sp, color = Look.Soft, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    else -> Text(
+                        kind?.blurb ?: if (f.engine) "The freeze frame, the live values on the Overview and the factory procedure are the evidence to work from." else "What the scan found around this code is alongside; the factory procedure has the circuit checks.",
+                        fontSize = 13.5.sp, color = Color(0xFFD5DAE1), lineHeight = 18.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        // ---- likely causes, two at a time across the full width so each check reads in full
+        Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val order = result?.ranked?.takeIf { it.isNotEmpty() } ?: guide.causes.indices.toList()
+            val ranked = result != null && result.ranked.isNotEmpty()
+            var from by remember(f.code, ranked) { mutableIntStateOf(0) }
+            val at = if (from < order.size) from else 0
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (ranked) "Likely causes  ·  ranked by the test" else "Likely causes", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+                if (order.size > 2) Text(
+                    "${at + 1}–${minOf(at + 2, order.size)} of ${order.size}   Next ›", fontSize = 13.sp, color = Look.Soft, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Row0).clickable { from = if (at + 2 >= order.size) 0 else at + 2 }.padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
+            if (guide.causes.isEmpty()) Text(
+                "No cause list for this code yet. Open the factory procedure if there is one, or ask Otto with the data shown here.",
+                fontSize = 14.sp, color = Dim, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                val pair = order.drop(at).take(2)
+                pair.forEachIndexed { k, i ->
+                    val c = guide.causes.getOrNull(i)
+                    Row(Modifier.weight(1f)) {
+                        if (c != null) {
+                            Text("${at + k + 1}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (at + k == 0 && ranked) Warn else Dim, modifier = Modifier.width(20.dp))
+                            Column {
+                                Text(c.what, fontSize = 15.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(c.check, fontSize = 13.sp, color = Dim, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -375,7 +409,7 @@ private fun Mode06View(scanned: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Monitor test results  ·  OBD mode 06", fontSize = 12.sp, color = Dim)
-                Text("What the engine computer measured the last time each monitor ran, against its own limits.", fontSize = 13.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("What the engine computer measured the last time each monitor ran, against its own limits.", fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (Diag.mode06Busy) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
             OutlinedButton({ Diag.requestMode06() }, enabled = Obd.live && !Diag.mode06Busy && !Diag.scanning, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Read again", fontSize = 14.sp) }
@@ -392,25 +426,28 @@ private fun Mode06View(scanned: Boolean) {
             val size = if (head) 11.sp else 14.sp
             val tint = if (head) Dim else Color.White
             Row(Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(8.dp)).background(if (head) Color.Transparent else Row0).padding(horizontal = 8.dp, vertical = if (head) 2.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(a, fontSize = size, color = tint, fontWeight = if (head) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1.25f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(b, fontSize = if (head) size else 13.sp, color = Dim, fontWeight = if (head) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.weight(1.1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(c, fontSize = size, color = if (head) Dim else color, fontWeight = if (head) FontWeight.Bold else FontWeight.Medium, fontFamily = if (head) FontFamily.Default else FontFamily.Monospace, modifier = Modifier.width(104.dp), maxLines = 1)
-                Text(d, fontSize = if (head) size else 13.sp, color = Dim, fontWeight = if (head) FontWeight.Bold else FontWeight.Normal, fontFamily = if (head) FontFamily.Default else FontFamily.Monospace, modifier = Modifier.width(128.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(e, fontSize = if (head) size else 12.sp, color = if (head) Dim else color, fontWeight = FontWeight.Bold, modifier = Modifier.width(52.dp), maxLines = 1)
+                // the monitor's name is never cut; the test beside it gives way first
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(a, fontSize = size, color = tint, fontWeight = FontWeight.Medium, maxLines = 1)
+                    if (b.isNotEmpty()) Text("  ·  $b", fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(c, fontSize = size, color = if (head) Dim else color, fontWeight = FontWeight.Medium, fontFamily = if (head) FontFamily.Default else FontFamily.Monospace, modifier = Modifier.width(76.dp), maxLines = 1)
+                Text(d, fontSize = if (head) size else 13.sp, color = Dim, fontFamily = if (head) FontFamily.Default else FontFamily.Monospace, modifier = Modifier.width(86.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e, fontSize = if (head) size else 13.sp, color = if (head) Dim else color, fontWeight = FontWeight.Medium, modifier = Modifier.width(46.dp), maxLines = 1)
             }
         }
-        Line("MONITOR", "TEST", "MEASURED", "LIMIT", "RESULT", Dim, head = true)
+        Line("Monitor and test", "", "Measured", "Limit", "Result", Dim, head = true)
         val pages = (all.size + per - 1) / per
         val pg = page.coerceIn(0, pages - 1)
         all.drop(pg * per).take(per).forEach { r ->
             val misses = r.cylinder != null && r.raw > 0
-            val (word, color) = when { !r.pass -> "FAIL" to Bad; misses -> "COUNT" to Warn; nearLimit(r) -> "NEAR" to Warn; else -> "PASS" to Good }
+            val (word, color) = when { !r.pass -> "Fail" to Bad; misses -> "Count" to Warn; nearLimit(r) -> "Near" to Warn; else -> "Pass" to Good }
             Line(r.name, r.test, r.valueText, r.limitText, word, color)
         }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             val bad = all.count { !it.pass }; val near = all.count { it.pass && nearLimit(it) }
-            Text("${all.size} results  ·  $bad failed  ·  $near within 20% of a limit  ·  B1 = ${bankSide(1)}", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+            Text("${all.size} results  ·  $bad failed  ·  $near within 20% of a limit  ·  B1 is bank 1, the ${bankSide(1)}", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
         }
         if (pages > 1) PagerBar(pg, pages) { page = it }
     }
@@ -439,24 +476,25 @@ private fun ModuleInfo(f: Fault, scan: ScanResult?) {
 private fun Overview(scan: ScanResult?) {
     val d = Obd.data
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.weight(0.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Fuel control  ·  live", fontSize = 12.sp, color = Dim)
-                if (Obd.live) LiveFuel(d) else Text("—", fontSize = 14.sp, color = Dim)
-                Text("Total trim within ±8% is normal; beyond ±15% a lean or rich code is close.", fontSize = 12.sp, lineHeight = 16.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
+                if (Obd.live) LiveFuel(d, full = true) else Text("—", fontSize = 14.sp, color = Dim)
+                Text("A total within ±8% is normal; past ±15% a lean or rich code is close.", fontSize = 12.sp, lineHeight = 16.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
             }
-            Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            val r = Diag.repairStatus()
+            // a short note while nothing is watched; the rest of the column once a repair is
+            Column((if (r == null) Modifier else Modifier.weight(1f)).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text("Repair watch", fontSize = 12.sp, color = Dim)
-                val r = Diag.repairStatus()
                 if (r == null) Text(
-                    "Nothing being watched. After a repair, select the code and use Clear: Otto then tracks the readiness monitors and tells you whether the fix held.",
-                    fontSize = 14.sp, color = Dim, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
+                    "Nothing is being watched. Clear a code after a repair and Otto tracks whether the fix held.",
+                    fontSize = 13.sp, color = Dim, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp),
                 ) else {
                     val color = when (r.third) { 1 -> Good; 2 -> Bad; else -> Look.Soft }
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(when (r.third) { 1 -> Icons.Filled.CheckCircle; 2 -> Icons.Filled.Warning; else -> Icons.Filled.Visibility }, null, Modifier.size(22.dp), tint = color)
                         Spacer(Modifier.width(8.dp))
-                        Text(r.first, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(r.first, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Text(r.second, fontSize = 14.sp, color = Color(0xFFD5DAE1), lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
                     Text("Cleared ${clock(Diag.repair!!.at)}", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
@@ -465,17 +503,18 @@ private fun Overview(scan: ScanResult?) {
                 }
             }
         }
-        Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                 val mons = scan?.monitors.orEmpty()
-                Text("Readiness monitors" + if (mons.isNotEmpty()) "  ·  ${mons.count { it.complete }} of ${mons.size} complete" else "", fontSize = 12.sp, color = Dim)
+                Text("Readiness" + if (mons.isNotEmpty()) "  ·  ${mons.count { it.complete }} of ${mons.size} complete" else "", fontSize = 12.sp, color = Dim, maxLines = 1)
                 if (mons.isEmpty()) Text(if (scan == null) "Scan to read them." else "Not reported.", fontSize = 14.sp, lineHeight = 19.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                 mons.chunked(2).take(5).forEach { pair ->
-                    Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         pair.forEach { m ->
                             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(if (m.complete) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty, null, Modifier.size(16.dp), tint = if (m.complete) Good else Warn)
-                                Text("  ${m.name}", fontSize = 14.sp, color = if (m.complete) Color(0xFFD5DAE1) else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Icon(if (m.complete) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty, null, Modifier.size(15.dp), tint = if (m.complete) Good else Warn)
+                                Spacer(Modifier.width(6.dp))
+                                Text(m.name, fontSize = 13.sp, lineHeight = 16.sp, color = if (m.complete) Color(0xFFD5DAE1) else Warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
@@ -487,7 +526,10 @@ private fun Overview(scan: ScanResult?) {
                 val mods = scan?.modules.orEmpty()
                 if (mods.isEmpty()) Text("Scan to see which control modules answer.", fontSize = 14.sp, lineHeight = 19.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                 mods.take(10).forEach { (name, state) ->
-                    KV(name, state, when { state == "No codes" -> Good; state == "No answer" -> Dim; else -> Warn })
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontSize = 14.sp, color = Dim, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(state, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = when { state == "No codes" -> Good; state == "No answer" -> Dim; else -> Warn }, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
         }

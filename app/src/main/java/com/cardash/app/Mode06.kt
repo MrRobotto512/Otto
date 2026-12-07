@@ -114,7 +114,7 @@ object Mode06 {
         0x41 -> "A/F heater B1 S1"; 0x42 -> "O2 heater B1 S2"; 0x43 -> "O2 heater B1 S3"
         0x45 -> "A/F heater B2 S1"; 0x46 -> "O2 heater B2 S2"; 0x47 -> "O2 heater B2 S3"
         0x71 -> "Secondary air"; 0x81 -> "Fuel system B1"; 0x82 -> "Fuel system B2"
-        0xA1 -> "Misfire, all cylinders"
+        0xA1 -> "Misfire, all"
         in 0xA2..0xAD -> "Misfire cyl ${mid - 0xA1}"
         else -> String.format(Locale.US, "Monitor \$%02X", mid)
     }
@@ -126,7 +126,7 @@ object Mode06 {
         tid == 0x05 -> "rich→lean time"; tid == 0x06 -> "lean→rich time"
         tid == 0x07 -> "minimum voltage"; tid == 0x08 -> "maximum voltage"
         tid == 0x09 -> "time between switches"; tid == 0x0A -> "sensor period"
-        else -> String.format(Locale.US, "test \$%02X", tid)
+        else -> String.format(Locale.US, "test %02X", tid)
     }
 
     /** Monitor ids flagged in a "supported" answer (4 bitmask bytes for ids [base]+1 … [base]+32). */

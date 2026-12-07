@@ -625,6 +625,16 @@ every reading has one home, at most two taps from the dock. No check was added o
   suspension, lamps, radar and the rest) under Body and chassis on the Overview. Only the modules of the list on
   screen are asked, and only while it is open.
 
+**Faults page (2026-12-06).** Layout and wording only; no check, limit or request changed. The three views
+(Overview, Monitors, Tests) share one row; "Monitors" is the OBD mode 06 list. Codes are three to a page with the
+whole description, and captured events open from one button and page on the right. Fuel trims are a table (bank
+rows; short, long, total), in the freeze frame too; the freeze frame's fuel-control line is shown only when it was
+not closed loop. The computer keeps one freeze frame, so on another code it reads "saved for Pxxxx" in grey, not
+amber. A code shows the kept evidence and its test side by side with the likely causes beneath, two at a time and
+"Next" for the rest; live values replace the freeze frame while a test runs, and its readings afterwards. A monitor
+test the standard does not name is shown by its number ("test 80"), never given a guessed name. Small capitals are
+gone ("Stored", "Pass", "Fail", "Near"), and "MIL" reads "check-engine light".
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |
