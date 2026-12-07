@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -133,8 +134,8 @@ internal object Chrome {
     val dim get() = pick(0xFF8B94A1, 0xFF6E97A8)
     val locate get() = pick(0xFF3D8BFF, 0xFF63E6FF)
     val strong get() = pick(0xFF1456C8, 0xFF0F6F8F)
-    /** What is written on [strong]: the themes' fill is light, so dark there. */
-    val onStrong: Color get() = if (Theme.alt) Theme.Bg else Color.White
+    /** What is written on [strong]: dark where a theme's fill is light. */
+    val onStrong: Color get() = if (Theme.alt && Theme.Green.luminance() > 0.4f) Theme.Bg else Color.White
     val selected get() = pick(0xFF16284A, 0xFF0C3444)
 }
 
@@ -852,11 +853,11 @@ internal fun SearchBox() {
                 CATEGORIES.take(shown).forEach { (label, q, icon) ->
                     Row(
                         Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Chrome.chip).clickable { showOnMap(q) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .padding(horizontal = 5.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
                     ) {
                         Icon(icon, null, Modifier.size(18.dp), tint = Chrome.accent)
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(label, fontSize = 15.sp, maxLines = 1)
                     }
                 }

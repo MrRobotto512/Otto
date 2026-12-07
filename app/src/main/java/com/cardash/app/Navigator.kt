@@ -84,7 +84,9 @@ private val NightPal = Pal(Color(0xFF1A1F27), Color(0xFF10141A), Color.White, Co
 
 /** Night colours now: the Map colours setting, or the sun when that is on automatic. */
 internal val navNight get() = when (Prefs.mapMode) { 1 -> false; 2 -> true; else -> DayNight.night }
-private val pal get() = if (navNight) NightPal else DayPal
+/** In the Green and Olive themes the panels take the theme's own colours, day and night alike. */
+private val pal get() = if (Theme.alt) Pal(Theme.Surf, Theme.Bg, Theme.Text, tc(0xFFB6BEC9), Theme.Line, Theme.Bg, Theme.Green, androidx.compose.ui.graphics.lerp(Theme.Green, Color.Black, 0.22f)) else if (navNight) NightPal else DayPal
+private val onBar get() = Chrome.onStrong
 
 private val Corner = RoundedCornerShape(10.dp)
 
@@ -99,7 +101,7 @@ private fun Hud(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 private fun RailButton(icon: ImageVector?, label: String, on: Boolean = false, tint: Color? = null, onClick: () -> Unit) {
     Surface(
         Modifier.size(62.dp).clip(Corner).clickable(onClick = onClick), shape = Corner,
-        color = if (on) pal.bar else pal.panel, contentColor = if (on) Color.White else pal.text,
+        color = if (on) pal.bar else pal.panel, contentColor = if (on) onBar else pal.text,
         border = BorderStroke(1.dp, pal.line), shadowElevation = 6.dp,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -312,7 +314,7 @@ private fun TurnBar() {
     if (Nav.offRoute) { NoticeBar("Off route", if (Nav.rerouteFailed) "No connection for a new route. Trying again…" else "Finding a new way…"); return }
     val step = Nav.nextStep
     val d = Nav.nextDistM
-    Surface(Modifier.fillMaxWidth(), shape = Corner, color = pal.bar, contentColor = Color.White, shadowElevation = 8.dp) {
+    Surface(Modifier.fillMaxWidth(), shape = Corner, color = pal.bar, contentColor = onBar, shadowElevation = 8.dp) {
         Column {
             Row(Modifier.height(74.dp).stepIn(step), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.fillMaxHeight().background(pal.barDeep).padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -363,7 +365,7 @@ private fun LaneStrip() {
                     Modifier.size(width = 42.dp, height = 50.dp).clip(RoundedCornerShape(6.dp)).background(if (l.go) pal.bar else pal.panel2),
                     contentAlignment = Alignment.Center,
                 ) {
-                    l.arrows(Nav.nextStep?.modifier).distinct().take(3).forEach { Icon(laneIcon(it), null, Modifier.size(36.dp), tint = if (l.go) Color.White else pal.soft.copy(alpha = 0.55f)) }
+                    l.arrows(Nav.nextStep?.modifier).distinct().take(3).forEach { Icon(laneIcon(it), null, Modifier.size(36.dp), tint = if (l.go) onBar else pal.soft.copy(alpha = 0.55f)) }
                 }
             }
         }
@@ -527,9 +529,9 @@ private fun BottomBar(ctl: MapCtl, aheadOpen: Boolean, onAhead: () -> Unit) {
             // the middle: the current road, or the way back to the car when the map has been moved
             if (!ctl.following && Nav.results.isEmpty()) {
                 Row(Modifier.weight(1f).fillMaxHeight().background(pal.bar).clickable { ctl.recenter() }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    Icon(Icons.Filled.MyLocation, null, Modifier.size(30.dp), tint = Color.White)
+                    Icon(Icons.Filled.MyLocation, null, Modifier.size(30.dp), tint = onBar)
                     Spacer(Modifier.width(10.dp))
-                    Text("Recenter", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = Color.White)
+                    Text("Recenter", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 28.sp, color = onBar)
                 }
             } else Box(Modifier.weight(1f).fillMaxHeight().background(pal.panel2).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 Text(SpeedLimit.street ?: Weather.place ?: "—", fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 30.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
