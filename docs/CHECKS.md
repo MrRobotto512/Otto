@@ -618,7 +618,8 @@ every reading has one home, at most two taps from the dock. No check was added o
   fewer shifts are listed (there is no drawing of the transmission itself: the panel beside it is about shifting, 4a); the battery and alternator tests show an
   alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this
   vehicle's own parts, and nothing on them is a reading. The driveline drawing appears only for the rear-drive
-  V8 trucks.
+  V8 trucks. Its front end is deliberately bare (two tires and a tie rod): the trucks are two-wheel drive, so
+  nothing is drawn between the engine and the front wheels that could be read as a drive shaft.
 - **Readings by section**: the All readings list (5e) is split by the module each value comes from. Engine module
   values are under Engine, transmission and driveline modules under Drivetrain, every other module (body, climate,
   suspension, lamps, radar and the rest) under Body and chassis on the Overview. Only the modules of the list on
