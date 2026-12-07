@@ -512,7 +512,7 @@ private fun Overview(scan: ScanResult?) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text("Fuel control  ·  live", fontSize = 12.sp, color = Dim)
+                Text(if (Obd.live) "Fuel control  ·  live" else "Fuel control", fontSize = 12.sp, color = Dim)
                 if (Obd.live) LiveFuel(d, full = true) else Text("—", fontSize = 14.sp, color = Dim)
                 Text("A total within ±8% is normal; past ±15% a lean or rich code is close.", fontSize = 12.sp, lineHeight = 16.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
             }

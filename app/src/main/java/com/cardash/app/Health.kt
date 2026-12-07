@@ -760,7 +760,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
             Spacer(Modifier.height(10.dp))
             if (tab == 2) Logbook(list) else if (tab == 1) Drives(list) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what it has noticed
-                Column(Modifier.weight(0.42f).fillMaxHeight().vpanel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(0.42f).fillMaxHeight().vpanel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("What it has noticed", fontSize = 12.sp, color = Dim)
                     if (finds.any { Health.aboutVolts(it.title) }) Text(if (Health.voltsFromEcu(list)) Health.VOLT_NOTE_ECU else Health.VOLT_NOTE, fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
                     if (finds.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -770,7 +770,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                     }
                     Health.group(finds).forEach { (f, with) ->
                         val c = LEVEL_COLOR[f.level]
-                        Column(Modifier.fillMaxWidth().vpanel(if (f.level == 0) Look.Edge else c.copy(alpha = 0.6f)).padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().vpanel(if (f.level == 0) Look.Edge else c.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 9.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(if (f.level == 0) Icons.Filled.Visibility else Icons.Filled.Warning, null, Modifier.size(20.dp), tint = c)
                                 Spacer(Modifier.width(8.dp))
@@ -786,7 +786,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                             }
                         }
                     }
-                    Text("An early warning from what the engine computer reports, not a diagnosis. A warning light or a gauge in the red always comes first.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
+                    Text("An early warning, not a diagnosis. A warning light or a gauge in the red always comes first.", fontSize = 12.sp, lineHeight = 15.sp, color = Dim)
                 }
                 // ---- the figures it tracks
                 // two columns of four, so every figure is in view without scrolling

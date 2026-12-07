@@ -534,10 +534,12 @@ private fun ColumnScope.ThemedTrans(box: Trans.Box?, n: Trans.Now?) {
                 Modifier.fillMaxWidth().clip(shape).then(if (Theme.blocks) Modifier.background(Theme.Green) else Modifier.background(Look.Panel).vborder(shape)).padding(horizontal = 18.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(if (n == null) "—" else if (n.gear < 0) "–" else "${n.gear + 1}", fontSize = 80.sp, lineHeight = 82.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                // no gear to show: a light dash, not an 80-point bar
+                val known = n != null && n.gear >= 0
+                Text(if (known) "${n!!.gear + 1}" else "—", fontSize = if (known) 80.sp else 44.sp, lineHeight = 82.sp, fontWeight = if (known) FontWeight.Bold else FontWeight.Normal, color = if (known) Color.White else Theme.Text.copy(alpha = 0.5f), maxLines = 1)
                 Column(Modifier.padding(start = 18.dp)) {
                     Text("Gear", fontSize = 13.sp, color = Theme.Text.copy(alpha = 0.7f))
-                    Text(if (n != null && n.gear >= 0 && box != null) "${ordinal(n.gear)} of ${box.ratios.size}" else "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (n != null && n.gear >= 0 && box != null) Text("${ordinal(n.gear)} of ${box.ratios.size}", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(when { !live -> "Not connected"; n == null -> "Waiting for speed"; else -> n.state }, fontSize = 15.sp, color = if (n?.locked == true) Good else Theme.Text.copy(alpha = 0.85f), maxLines = 1)
                 }
             }
@@ -554,14 +556,14 @@ private fun ColumnScope.ThemedTrans(box: Trans.Box?, n: Trans.Now?) {
         Column(Modifier.weight(0.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val cell = Modifier.weight(1f).fillMaxHeight()
             Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VBig("Engine speed", d.rpm.takeIf { live }?.let { String.format(java.util.Locale.US, "%,d", it.toInt()) }, "rpm", cell)
-                VBig("Road speed", d.speedKmh.takeIf { live }?.let { "${Fmt.speed(it)}" }, Fmt.speedUnit, cell)
-                VBig("Throttle", d.throttlePct.takeIf { live }?.let { "${it.toInt()}" }, "%", cell)
+                VBig("Engine speed", d.rpm.takeIf { live }?.let { String.format(java.util.Locale.US, "%,d", it.toInt()) }, "rpm", cell, size = 26)
+                VBig("Road speed", d.speedKmh.takeIf { live }?.let { "${Fmt.speed(it)}" }, Fmt.speedUnit, cell, size = 26)
+                VBig("Throttle", d.throttlePct.takeIf { live }?.let { "${it.toInt()}" }, "%", cell, size = 26)
             }
             Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VBig("Converter slip", if (live && n != null && n.gear >= 0) "${n.slipRpm}" else null, "rpm", cell, tone = if (n?.locked == true) Good else Color.White)
-                VBig("Locked speed", if (live && n != null && n.gear >= 0) "${n.lockedRpm}" else null, "rpm", cell)
-                VBig("Fluid temperature", null, Fmt.tempUnit, cell)
+                VBig("Converter slip", if (live && n != null && n.gear >= 0) "${n.slipRpm}" else null, "rpm", cell, tone = if (n?.locked == true) Good else Color.White, size = 26)
+                VBig("Locked speed", if (live && n != null && n.gear >= 0) "${n.lockedRpm}" else null, "rpm", cell, size = 26)
+                VBig("Fluid temperature", null, Fmt.tempUnit, cell, size = 26)
             }
             Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 8.dp)) {
                 val f = Trans.findings()

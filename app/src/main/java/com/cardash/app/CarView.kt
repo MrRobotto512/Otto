@@ -517,7 +517,7 @@ private fun ThemedOverview(items: List<Attention>) {
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
                         }
                     }
-                    Text("Checked against the limits in the checks list. An early warning, not a diagnosis.", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("An early warning from the checks list, not a diagnosis.", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     // key off: the other things waiting, then what the last recorded drive kept
                     items.drop(1).take(2).forEach { a ->
@@ -607,7 +607,7 @@ private fun ThemedEngine() {
                         VBig("Throttle", d.throttlePct.takeIf { live }?.let { "${it.roundToInt()}" }, "%", cell)
                     }
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VBig("Air flow", d.mafGs.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "g/s", cell)
+                        VBig("Air flow", d.mafGs.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "g/s", cell, note = " ") // an empty note line keeps it level with the two tiles beside it
                         VBig("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, cell, tone = checkTone(d, "Cooling"), note = VehicleRules.tileLimit("coolant"))
                         VBig("Battery", d.battV.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", cell, tone = checkTone(d, "Charging", "Battery"), note = VehicleRules.tileLimit("volt"))
                     }

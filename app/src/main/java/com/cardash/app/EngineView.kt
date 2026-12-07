@@ -116,6 +116,8 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier, trims: Boolean = tr
             Box(Modifier.size(w, h)) {
                 Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tc(0xFFD3DCE9)), alpha = 0.55f)
                 val dot = h * 0.085f
+                // the number is sized to its ring, so a small drawing does not cut it off
+                val numSize = with(androidx.compose.ui.platform.LocalDensity.current) { minOf((dot * 0.58f).toSp().value, 15f).sp }
                 for (c in cyl) {
                     val (x, y, right) = art.place(c.number)
                     val tone = when (c.level) { 3 -> Bad; 2 -> Warn; 1 -> Good; else -> tc(0xFF5A6372) }
@@ -130,7 +132,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier, trims: Boolean = tr
                         Modifier.offset(w * x - dot / 2, h * y - dot / 2).size(dot).clip(CircleShape)
                             .background(if (c.level >= 2) tone.copy(alpha = 0.92f) else tc(0xFF12161D)).border(2.dp, tone, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Text(c.number.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.level >= 2) tc(0xFF12161D) else tone) }
+                    ) { Text(c.number.toString(), fontSize = numSize, lineHeight = numSize, fontWeight = FontWeight.Bold, color = if (c.level >= 2) tc(0xFF12161D) else tone, maxLines = 1) }
                     // the count sits outboard of the coil, over the exhaust side
                     val label = (c.drive?.toString() ?: if (c.average != null) "0" else "") + (rate[c.number]?.let { " +$it" } ?: "")
                     val lw = w * 0.16f

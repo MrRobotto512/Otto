@@ -56,10 +56,10 @@ fun checkTone(d: VehicleData, vararg names: String): Color =
 @Composable
 fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, labelLines: Int = 1, share: Float? = null, series: Series? = null, limit: String? = null, onClick: (() -> Unit)? = null) {
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Text(label, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
-            Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, minLines = labelLines, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
+        Row {
+            Text(value ?: "—", fontSize = 24.sp, fontWeight = if (value == null) FontWeight.Normal else FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1, modifier = Modifier.alignByBaseline())
+            Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.alignByBaseline(), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (limit != null) Text(limit, fontSize = 11.sp, color = tc(0xFF6C7582), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (series != null) {
@@ -114,12 +114,13 @@ val EngineIcon: ImageVector by lazy {
 
 /** A reading as the themes' mockups draw it: its name, then the figure large, with a line under it when there is something to add. */
 @Composable
-fun VBig(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, note: String? = null, onClick: (() -> Unit)? = null) {
+fun VBig(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, note: String? = null, size: Int = 32, onClick: (() -> Unit)? = null) {
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         Text(label, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Type.numerals, color = if (value == null) Dim else tone, maxLines = 1)
-            Text(" $unit", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
+        // the unit sits on the figure's own baseline, whatever the size; a missing figure is a light dash, not a heavy bar
+        Row {
+            Text(value ?: "—", fontSize = size.sp, lineHeight = (size + 2).sp, fontWeight = if (value == null) FontWeight.Normal else FontWeight.Bold, fontFamily = Type.numerals, color = if (value == null) Dim else tone, maxLines = 1, modifier = Modifier.alignByBaseline())
+            Text(" $unit", fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.alignByBaseline())
         }
         if (note != null) Text(note, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

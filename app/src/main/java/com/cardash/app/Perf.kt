@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -219,9 +220,9 @@ fun PerfView(modifier: Modifier) {
             when {
                 !Obd.live -> VehicleRules.OFFLINE
                 Perf.note != null -> Perf.note!!
-                else -> "Torque is the transmission computer's own figure, not a dyno · peaks since this view opened"
+                else -> if (Theme.alt) "The transmission computer's torque, not a dyno" else "Torque is the transmission computer's own figure, not a dyno · peaks since this view opened"
             },
-            fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally),
+            fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }
 }
@@ -230,10 +231,10 @@ fun PerfView(modifier: Modifier) {
 private fun Big(title: String, value: String?, unit: String, share: Float?, under: String?, modifier: Modifier) {
     Column(modifier.vpanel().padding(horizontal = 16.dp, vertical = 7.dp)) {
         Text(title, fontSize = 14.sp, color = Dim)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value ?: "—", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White, maxLines = 1)
+        Row {
+            Text(value ?: "—", fontSize = if (value == null) 26.sp else 42.sp, fontWeight = if (value == null) FontWeight.Light else FontWeight.Bold, fontFamily = Type.numerals, color = if (value == null) Dim.copy(alpha = 0.6f) else Color.White, maxLines = 1, modifier = Modifier.alignByBaseline())
             Spacer(Modifier.width(8.dp))
-            Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.padding(bottom = 7.dp))
+            Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.alignByBaseline())
         }
         if (Prefs.overload) Box(Modifier.fillMaxWidth().padding(bottom = 3.dp).size(0.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(tc(0xFF242A34))) {
             // the figure now as a share of this drive's peak
