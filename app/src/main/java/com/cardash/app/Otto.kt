@@ -46,8 +46,8 @@ object Ui {
      * While this holds the map has the whole screen above the dock, and the other panels are away.
      */
     val mapFull get() = MapRules.full(searchOpen, Nav.results.isNotEmpty(), Nav.route != null, mediaFocus)
-    /** Vehicle screen: false = overview, true = diagnostics page. */
-    var vehicleDiag by mutableStateOf(false)
+    /** Vehicle screen: which of its sections is showing. */
+    var vehicleTab by mutableStateOf(VehicleTab.OVERVIEW)
 }
 
 /**
@@ -193,7 +193,7 @@ object Otto {
     private fun alertAnswer(text: String): String? {
         if (Health.alert == null || Health.open || (Health.alertDemo && !Prefs.demo)) return null
         return when (Alerts.answer(text)) {
-            Alerts.DETAILS -> { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true; Health.open = true; "Here are the details." }
+            Alerts.DETAILS -> { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleTab = VehicleTab.HISTORY; "Here are the details." }
             Alerts.DISMISS -> { Health.alert = null; "Okay, hidden." }
             else -> null
         }
@@ -517,7 +517,7 @@ object OttoActions {
 
     private suspend fun scanCodes(): String {
         if (!Obd.live) return "Not connected to the car, so codes can't be read."
-        Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true
+        Ui.overlay = Overlay.VEHICLE; Ui.vehicleTab = VehicleTab.FAULTS
         Obd.readDtcs()
         var waited = 0
         while (Obd.dtcBusy && waited < 9000) { delay(150); waited += 150 }

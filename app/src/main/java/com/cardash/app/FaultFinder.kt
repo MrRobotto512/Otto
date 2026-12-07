@@ -42,7 +42,7 @@ private fun volts(v: Float?) = v?.let { String.format(Locale.US, "%.2f V", it) }
  * ranked causes, and a watch that confirms the repair after the codes are cleared.
  */
 @Composable
-fun FaultFinder(onClose: () -> Unit) {
+fun FaultFinder(onClose: (() -> Unit)? = null) {
     val scan = Diag.scan
     var fault by remember { mutableStateOf<Fault?>(null) }
     var snap by remember { mutableStateOf<Snapshot?>(null) }
@@ -59,7 +59,7 @@ fun FaultFinder(onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
+                if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Fault finder", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)

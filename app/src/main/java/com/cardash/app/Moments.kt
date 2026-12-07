@@ -79,7 +79,7 @@ fun MomentLayer(modifier: Modifier) {
             else if (b != null) {
                 // the Vehicle page already shows every door and lamp on the drawing and in its rows, so no card over it.
                 // The door-open-on-the-move warning below is a banner, and is shown everywhere.
-                val onVehiclePage = Ui.overlay == Overlay.VEHICLE && !Ui.vehicleDiag
+                val onVehiclePage = Ui.overlay == Overlay.VEHICLE && Ui.vehicleTab == VehicleTab.OVERVIEW
                 last?.let { old -> Moments.diff(old, b)?.let { if (!onVehiclePage && !Diag.testing) shown = it } }; last = b
             }
         }

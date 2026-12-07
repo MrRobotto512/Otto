@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,19 +34,168 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Vehicle screen: an at-a-glance overview first, with the detailed diagnostics one tap away. */
+/** The sections of the Vehicle page, in the order they sit on the rail. Each thing the page shows lives in one of them. */
+enum class VehicleTab(val title: String) {
+    OVERVIEW("Overview"), ENGINE("Engine"), DRIVETRAIN("Drivetrain"), PERFORMANCE("Performance"), FAULTS("Faults"), HISTORY("History")
+}
+
+/** Something that wants looking at: how serious (1 worth a look, 2 act on it), what it is, and the section that explains it. */
+class Attention(val level: Int, val text: String, val tab: VehicleTab)
+
+object VehicleRules {
+    /** Where a line of the health check is explained. */
+    fun checkTab(name: String) = when (name) {
+        "Engine computer" -> VehicleTab.FAULTS
+        "Cooling", "Oil", "Intake" -> VehicleTab.ENGINE
+        else -> VehicleTab.OVERVIEW
+    }
+
+    /** Most serious first, each thing once, in the order found otherwise. Anything below "worth a look" is left out. */
+    fun order(items: List<Attention>): List<Attention> =
+        items.filter { it.level >= 1 }.distinctBy { it.text }.sortedByDescending { it.level.coerceAtMost(2) }
+
+    /** How many things each section has waiting, for the rail. The Overview carries no count: it is where they are listed. */
+    fun counts(items: List<Attention>): Map<VehicleTab, Int> =
+        order(items).filter { it.tab != VehicleTab.OVERVIEW }.groupingBy { it.tab }.eachCount()
+
+    /** The worst level waiting in each section, for the colour of its count. */
+    fun worst(items: List<Attention>): Map<VehicleTab, Int> =
+        order(items).groupBy { it.tab }.mapValues { e -> e.value.maxOf { it.level.coerceAtMost(2) } }
+}
+
+/** Everything that wants looking at right now, from the checks the app already runs. Nothing here is a new check. */
+private fun attention(d: VehicleData, body: BodyData?): List<Attention> {
+    val out = ArrayList<Attention>()
+    if (Obd.live) checks(d).filter { !it.ok }.forEach {
+        out += Attention(if (it.color == Bad) 2 else 1, if (it.name == "Engine computer") it.state.replaceFirstChar { c -> c.uppercase() } else "${it.name}: ${it.state.replaceFirstChar { c -> c.lowercase() }}", VehicleRules.checkTab(it.name))
+    }
+    MisfireWatch.failing?.let { out += Attention(2, "Misfire test failing", VehicleTab.ENGINE) }
+    if (Obd.live && !Trans.direct) Trans.findings().filter { it.level == 1 || it.level == 2 }.forEach { out += Attention(it.level, "${it.label}: ${it.value}", VehicleTab.DRIVETRAIN) }
+    Health.findings(Health.shown()).forEach { out += Attention(it.level.coerceAtLeast(1), it.title, VehicleTab.HISTORY) }
+    if (body?.open?.isNotEmpty() == true) out += Attention(1, body.open.joinToString(", ") + " open", VehicleTab.OVERVIEW)
+    return VehicleRules.order(out)
+}
+
+/**
+ * Vehicle screen: a rail of named sections down the left, and the chosen section beside it. The Overview comes first
+ * and leads with whatever needs attention; every other reading has one home, at most two taps away.
+ */
 @Composable
 fun VehicleOverlay(onClose: () -> Unit) {
-    if (Readings.open) ReadingsPage(onClose = { Readings.open = false })
-    else if (Ui.vehicleDiag && Diag.open) FaultFinder(onClose = { Diag.open = false })
-    else if (Ui.vehicleDiag && Health.open) HealthPage(onClose = { Health.open = false })
-    else if (Ui.vehicleDiag && Trans.open) TransPage(onClose = { Trans.open = false })
-    else if (Ui.vehicleDiag) DiagnosticsOverlay(onClose = { Ui.vehicleDiag = false })
-    else CarOverview(onClose)
+    val tab = Ui.vehicleTab
+    // the parts of the app that ask "is that page open?" are told from the section showing
+    androidx.compose.runtime.DisposableEffect(tab) {
+        Diag.open = tab == VehicleTab.FAULTS; Health.open = tab == VehicleTab.HISTORY; Trans.open = tab == VehicleTab.DRIVETRAIN
+        onDispose { Diag.open = false; Health.open = false; Trans.open = false }
+    }
+    if (Readings.open) { ReadingsPage(onClose = { Readings.open = false }); return }
+    val items = attention(Obd.data, Body.data)
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+        Row(Modifier.fillMaxSize()) {
+            Rail(tab, items) { if (it == null) { Ui.vehicleTab = VehicleTab.OVERVIEW; onClose() } else Ui.vehicleTab = it }
+            val page: @Composable (VehicleTab) -> Unit = { shown ->
+                when (shown) {
+                    VehicleTab.OVERVIEW -> Overview(items)
+                    VehicleTab.ENGINE -> EngineSection()
+                    VehicleTab.DRIVETRAIN -> TransPage()
+                    VehicleTab.PERFORMANCE -> PerformanceSection()
+                    VehicleTab.FAULTS -> FaultFinder()
+                    VehicleTab.HISTORY -> HealthPage()
+                }
+            }
+            // Animation overload slides the next section in from the side it sits on the rail; otherwise it just changes
+            if (Prefs.overload) androidx.compose.animation.AnimatedContent(tab, Modifier.weight(1f).fillMaxHeight(), transitionSpec = {
+                val down = targetState.ordinal > initialState.ordinal
+                (androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(300)) { if (down) it / 4 else -it / 4 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)))
+                    .togetherWith(androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(240)) { if (down) -it / 4 else it / 4 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)))
+            }, label = "section") { page(it) }
+            else Box(Modifier.weight(1f).fillMaxHeight()) { page(tab) }
+        }
+    }
+}
+
+/** The section rail: close at the top, then the six sections by name, each with a count when something there is waiting. */
+@Composable
+private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) -> Unit) {
+    val counts = VehicleRules.counts(items)
+    val worst = VehicleRules.worst(items)
+    Column(
+        Modifier.width(112.dp).fillMaxHeight().background(Color(0xFF10141A)).padding(horizontal = 8.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        RoundIcon(Icons.Filled.Close, "Close", 48) { pick(null) }
+        VehicleTab.values().forEach { t ->
+            val on = t == tab
+            val n = counts[t] ?: 0
+            Box(
+                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (on) Accent.copy(alpha = 0.22f) else Color.Transparent).clickable { pick(t) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        when (t) {
+                            VehicleTab.OVERVIEW -> Icons.Filled.DirectionsCar; VehicleTab.ENGINE -> Icons.Filled.Settings; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
+                            VehicleTab.PERFORMANCE -> Icons.Filled.Speed; VehicleTab.FAULTS -> Icons.Filled.Warning; VehicleTab.HISTORY -> Icons.Filled.History
+                        },
+                        null, Modifier.size(26.dp), tint = if (on) Color.White else Color(0xFFAEB6C2),
+                    )
+                    Text(t.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else Color(0xFFAEB6C2), maxLines = 1)
+                }
+                if (n > 0) Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(if (worst[t] == 2) Bad else Warn),
+                    contentAlignment = Alignment.Center,
+                ) { Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            }
+        }
+    }
+}
+
+/** The heading a section made here carries, matching the pages that were built before the rail. */
+@Composable
+private fun SectionHead(title: String, sub: String) {
+    Column(Modifier.padding(bottom = 10.dp)) {
+        Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        Text(sub, fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** What needs attention, most serious first. A line that has a section of its own goes there when tapped. */
+@Composable
+private fun AttentionBar(items: List<Attention>) {
+    val live = Obd.live
+    Row(Modifier.fillMaxWidth().height(50.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (items.isEmpty()) Row(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Color(0xFF14181E)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(if (live) Icons.Filled.CheckCircle else Icons.Filled.LinkOff, null, Modifier.size(24.dp), tint = if (live) Good else Color(0xFF4A515C))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                if (live) "Nothing needs attention" else "Not connected to the vehicle, so nothing is being checked right now",
+                fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (live) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        items.take(2).forEach { a ->
+            val c = if (a.level >= 2) Bad else Warn
+            val goes = a.tab != VehicleTab.OVERVIEW
+            Row(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.15f)).clickable(enabled = goes) { Ui.vehicleTab = a.tab }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Warning, null, Modifier.size(22.dp), tint = c)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(a.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (goes) Text(a.tab.title, fontSize = 12.sp, color = Dim, maxLines = 1)
+                }
+                if (goes) Icon(Icons.Filled.ChevronRight, null, tint = Dim)
+            }
+        }
+        if (items.size > 2) Text("+${items.size - 2} more", fontSize = 14.sp, color = Dim, modifier = Modifier.padding(horizontal = 4.dp))
+    }
 }
 
 @Composable
-private fun CarOverview(onClose: () -> Unit) {
+private fun Overview(items: List<Attention>) {
     val d = Obd.data
     val car = Cars.current
     val live = Obd.live
@@ -59,25 +209,25 @@ private fun CarOverview(onClose: () -> Unit) {
     val fault = d.milOn || d.dtcCount > 0
     val body = Body.data
 
-    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            // ---- the car
-            Column(Modifier.weight(0.46f).fillMaxHeight()) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(car.name.substringAfter(' '), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RoundIcon(Icons.Filled.Close, "Close", 48, onClick = onClose)
-                    Spacer(Modifier.width(6.dp))
-                    Column {
-                        Text(car.name.substringAfter(' '), fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.LocalGasStation, null, Modifier.size(16.dp), tint = Dim)
-                            Text(
-                                "  " + (range?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "— mi"),
-                                fontSize = 16.sp, color = Color(0xFFD5DAE1),
-                            )
-                            Text("   ·   $state", fontSize = 16.sp, color = Dim)
-                        }
-                    }
+                    Icon(Icons.Filled.LocalGasStation, null, Modifier.size(16.dp), tint = Dim)
+                    Text(
+                        "  " + (range?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "— mi"),
+                        fontSize = 15.sp, color = Color(0xFFD5DAE1),
+                    )
+                    Text("   ·   $state", fontSize = 15.sp, color = Dim)
                 }
+            }
+            ObdChip()
+        }
+        AttentionBar(items)
+        Row(Modifier.weight(1f).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // ---- the car
+            Column(Modifier.weight(0.44f).fillMaxHeight()) {
                 TruckDrawing(car, body, Modifier.weight(1f).fillMaxWidth())
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Glance(Icons.Filled.Lock, "Locks", null)
@@ -86,9 +236,8 @@ private fun CarOverview(onClose: () -> Unit) {
                     Glance(Icons.Filled.SensorDoor, if (body?.open?.isNotEmpty() == true) "Door open" else "Doors", body?.let { if (it.open.isNotEmpty()) Warn else Good })
                 }
             }
-            // ---- status rows
-            Column(Modifier.weight(0.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // every line here is a reading from the vehicle right now, or says that there is none
+            // ---- status rows: every line is a reading from the vehicle right now, or says that there is none
+            Column(Modifier.weight(0.56f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (body != null) StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     listOfNotNull(
@@ -99,15 +248,6 @@ private fun CarOverview(onClose: () -> Unit) {
                 ) else StatusRow(
                     Icons.Filled.Lightbulb, "Lights & doors",
                     if (Body.readable(car)) "Not read yet · needs the adapter connected" else "Not mapped for this vehicle yet", muted = true,
-                )
-                ClimateCard(
-                    car,
-                    listOfNotNull(
-                        body?.ac?.let { if (it) "A/C compressor on" else "A/C compressor off" }, body?.fan?.let { if (it) "Fan on" else "Fan off" },
-                        Weather.tempC?.let { "Outside ${Fmt.temp(it)}${Fmt.tempUnit}" },
-                        if (body == null) "A/C and fan need the adapter" else null,
-                    ).joinToString(" · "),
-                    muted = body == null,
                 )
                 val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)
                 StatusRow(
@@ -121,57 +261,57 @@ private fun CarOverview(onClose: () -> Unit) {
                     if (live) (if ((d.rpm ?: 0f) > 400f) "Running" else "Key on, engine off") else null,
                     d.coolantC?.let { "Coolant ${Fmt.temp(it)}${Fmt.tempUnit}" },
                     d.voltage?.let { "Battery ${String.format(Locale.US, "%.1f", it)} V" + (d.ecuVolts?.let { e -> String.format(Locale.US, " (computer %.1f)", e) } ?: "") },
-                    if (fault) "${d.dtcCount.coerceAtLeast(1)} fault code(s)" else null,
                 )
                 StatusRow(
                     Icons.Filled.Speed, "Engine & battery",
                     if (engine.isEmpty()) "Not read yet · needs the adapter connected" else engine.joinToString(" · "),
-                    muted = engine.isEmpty(),
+                    muted = engine.isEmpty(), onClick = { Ui.vehicleTab = VehicleTab.ENGINE },
                 )
-                val more = Readings.count(Readings.jobs(Packs.forCar(car)))
-                if (more.first > 1) StatusRow(Icons.Filled.Sensors, "More readings", "${more.first} values from ${more.second} modules · sensors, solenoids, temperatures", onClick = { Readings.open = true })
-                StatusRow(Icons.Filled.Build, "Diagnostics", "Health check · fault finder · transmission · trip", onClick = { Ui.vehicleDiag = true })
+                TripPanel(Modifier.weight(1.5f).fillMaxWidth())
+                AllReadings(car)
             }
         }
     }
 }
 
-/**
- * Climate, as the three zones both trucks have: driver, passenger, rear. A zone shows its set temperature only when
- * that has been read from the truck; until then it shows a dash and the card says why.
- */
+/** The way to every value the vehicle's pack can read, a module at a time. */
 @Composable
-private fun ColumnScope.ClimateCard(car: Car, line: String, muted: Boolean) {
-    val c = Climate.shown()
-    val demo = Obd.status == ObdStatus.DEMO
-    Column(Modifier.weight(1.9f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF14181E)).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.AcUnit, null, Modifier.size(28.dp), tint = if (muted) Color(0xFF4A515C) else Color(0xFFD5DAE1))
-            Spacer(Modifier.width(16.dp))
-            Text("Climate", fontSize = 19.sp, fontWeight = FontWeight.Medium, color = if (muted) Dim else Color.White)
-            Spacer(Modifier.width(12.dp))
-            Text(listOfNotNull(c?.fan?.let { "Fan $it" }, line).joinToString(" · "), fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+private fun ColumnScope.AllReadings(car: Car) {
+    val more = Readings.count(Readings.jobs(Packs.forCar(car)))
+    if (more.first > 1) StatusRow(Icons.Filled.Sensors, "All readings", "${more.first} values from ${more.second} modules · sensors, solenoids, temperatures", onClick = { Readings.open = true })
+}
+
+/** Engine: the engine itself with its cylinders on the left, its readings over the last minute on the right. */
+@Composable
+private fun EngineSection() {
+    val car = Cars.current
+    val art = EngineRules.art(car)
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  connect the adapter to read the engine")
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (art != null) EngineView(car, art, Modifier.weight(0.45f).fillMaxHeight())
+            Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LiveGrid(Modifier.weight(5f).fillMaxWidth())
+                AllReadings(car)
+            }
         }
-        Row(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Zone("Driver", c?.driverC, null)
-            Zone("Passenger", c?.passengerC, null)
-            if (car.rearClimate) Zone("Rear", c?.rearC, Climate.rearNote(car.id))
-        }
-        Text(
-            when { demo -> "Demo mode: made-up settings"; c == null -> "Set temperatures are not read from this vehicle yet"; else -> "Set temperatures, as the vehicle reports them" },
-            fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
-        )
     }
 }
 
+/** Performance: the figures and timed runs on the left, the torque and power curve on the right. */
 @Composable
-private fun RowScope.Zone(name: String, setC: Float?, note: String?) {
-    Column(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2129)).padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        Text(name + (note?.let { "  ·  $it" } ?: ""), fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(setC?.let { "${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (setC == null) Color(0xFF4A515C) else Color.White, maxLines = 1)
+private fun PerformanceSection() {
+    val car = Cars.current
+    val has = PerfRules.torqueJob(Packs.forCar(car)) != null
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+        SectionHead("Performance", if (has) "${car.name}  ·  torque as the transmission computer reports it, read only while this is open" else car.name)
+        if (has) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            PerfView(Modifier.weight(1f).fillMaxHeight())
+            DynoView(Modifier.weight(1f).fillMaxHeight())
+        } else Text(
+            "This vehicle's pack has no confirmed torque reading yet, so there is nothing exact to show here.",
+            fontSize = 16.sp, color = Dim, modifier = Modifier.padding(top = 8.dp),
+        )
     }
 }
 

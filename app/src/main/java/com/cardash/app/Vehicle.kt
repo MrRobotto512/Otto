@@ -35,11 +35,11 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** One line of the health check: what was looked at, what it says, and how worried to be. */
-private class Check(val icon: ImageVector, val name: String, val state: String, val detail: String, val color: Color) {
+class Check(val icon: ImageVector, val name: String, val state: String, val detail: String, val color: Color) {
     val ok get() = color == Good || color == Accent
 }
 
-private fun checks(d: VehicleData): List<Check> {
+fun checks(d: VehicleData): List<Check> {
     val running = (d.rpm ?: 0f) > 400f
     val out = ArrayList<Check>()
     out += when {
@@ -172,181 +172,59 @@ private val DTC_TEXT = mapOf(
     "U0121" to "Lost communication with the ABS module",
 )
 
+/** The engine's readings with the last minute drawn under each. */
 @Composable
-fun DiagnosticsOverlay(onClose: () -> Unit) {
-    var confirmClear by remember { mutableStateOf(false) }
-    var codePage by remember { mutableIntStateOf(0) }
+fun LiveGrid(modifier: Modifier) {
     val d = Obd.data
-    val list = if (Obd.live) checks(d) else emptyList()
-    val bad = list.count { !it.ok }
-
-    Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            // ---- identity bar
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
-                Spacer(Modifier.width(6.dp))
-                Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.DirectionsCar, null, Modifier.size(28.dp), tint = Accent)
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(Obd.vehicleName ?: Cars.current.name, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        listOfNotNull(Obd.vin?.let { "VIN $it" }, Obd.protocol.takeIf { it.isNotBlank() && Obd.live }, Prefs.obdName?.takeIf { Obd.status == ObdStatus.CONNECTED }?.let { "via $it" })
-                            .joinToString("  ·  ").ifEmpty { if (Prefs.obdMac == null) "No adapter picked · Settings, OBD adapter" else "Not connected to the vehicle" },
-                        fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OutlinedButton({ Health.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Health trends", fontSize = 16.sp) }
-                Spacer(Modifier.width(10.dp))
-                OutlinedButton({ Trans.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Transmission", fontSize = 16.sp) }
-                Spacer(Modifier.width(10.dp))
-                Button({ Diag.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Fault finder", fontSize = 16.sp) }
-                Spacer(Modifier.width(10.dp))
-                ObdChip()
-                Spacer(Modifier.width(6.dp))
-            }
-            Spacer(Modifier.height(10.dp))
-
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // ---- health
-                Column(Modifier.weight(0.29f).fillMaxHeight().panel().padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val ringColor = if (!Obd.live) Dim else if (bad == 0) Good else if (list.any { it.color == Bad }) Bad else Warn
-                        Box(Modifier.size(78.dp).clip(RoundedCornerShape(18.dp)).background(ringColor.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                            Text(if (list.isEmpty()) "—" else "${list.size - bad}/${list.size}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = ringColor)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                when { !Obd.live -> "No data"; bad == 0 -> "All systems normal"; bad == 1 -> "1 thing needs attention"; else -> "$bad things need attention" },
-                                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp,
-                            )
-                            Text("Health check", fontSize = 13.sp, color = Dim)
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        list.take(5).forEach { c ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(c.icon, null, Modifier.size(22.dp), tint = c.color)
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(c.name, fontSize = 12.sp, color = Dim, maxLines = 1)
-                                    Text(c.state, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (c.ok) Color.White else c.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Box(Modifier.size(9.dp).clip(CircleShape).background(c.color))
-                            }
-                        }
-                        if (list.isEmpty()) Text("Health checks appear once the car is sending data.", fontSize = 14.sp, color = Dim)
-                    }
-                }
-
-                // ---- live data with history
-                Column(Modifier.weight(0.42f).fillMaxHeight()) {
-                    Text("LIVE DATA  ·  last minute", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-                    val tiles = listOf(
-                        Triple("Engine speed", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) } to "rpm", "rpm" to Accent),
-                        Triple("Speed", d.speedKmh?.let { Fmt.speed(it).toString() } to Fmt.speedUnit, "speed" to Color(0xFF36D6C3)),
-                        Triple("Throttle", d.throttlePct?.let { "${it.roundToInt()}" } to "%", "throttle" to Color(0xFFFFB02E)),
-                        Triple("Engine load", d.loadPct?.let { "${it.roundToInt()}" } to "%", "load" to Color(0xFFB68CFF)),
-                        Triple("Coolant", d.coolantC?.let { Fmt.temp(it) } to Fmt.tempUnit, "coolant" to Color(0xFFFF6B5E)),
-                        Triple(if ((d.boostPsi ?: 0f) < 0f) "Vacuum" else "Boost", d.boostPsi?.let { String.format(Locale.US, "%.1f", kotlin.math.abs(it)) } to "psi", "boost" to Color(0xFFFF8A3D)),
-                        Triple("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f", it) } to "g/s", "maf" to Color(0xFF5DE4F0)),
-                        Triple("Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) } to "V", "volt" to Good),
-                        Triple("Intake air", d.intakeC?.let { Fmt.temp(it) } to Fmt.tempUnit, "intake" to Color(0xFF8FB8FF)),
-                        Triple("Oil", d.oilC?.let { Fmt.temp(it) } to Fmt.tempUnit, "oil" to Color(0xFFE7C57C)),
-                    ).filter { Prefs.turbo || it.third.first != "boost" }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tiles.chunked(3).take(3).forEach { line ->
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                line.forEach { (label, vu, sc) -> LiveTile(label, vu.first, vu.second, Obd.hist[sc.first], sc.second, Modifier.weight(1f).fillMaxHeight()) }
-                                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                }
-
-                // ---- diagnostics + trip
-                Column(Modifier.weight(0.29f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f).fillMaxWidth().panel().padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("TROUBLE CODES", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.weight(1f))
-                            if (Obd.dtcBusy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        val codes = Obd.dtcs
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            when {
-                                !Obd.live -> Text("Connect to the car to scan for codes.", fontSize = 14.sp, color = Dim)
-                                codes == null -> Text(
-                                    if (d.milOn || d.dtcCount > 0) "The car reports ${d.dtcCount.coerceAtLeast(1)} stored code${if (d.dtcCount > 1) "s" else ""}. Scan to see what ${if (d.dtcCount > 1) "they are" else "it is"}."
-                                    else "No faults reported. You can still scan to double-check.",
-                                    fontSize = 14.sp, color = Dim, lineHeight = 19.sp,
-                                )
-                                codes.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.CheckCircle, null, tint = Good)
-                                    Spacer(Modifier.width(8.dp)); Text("No stored trouble codes", fontSize = 16.sp)
-                                }
-                                else -> codes.drop(codePage.coerceIn(0, (codes.size - 1) / 2) * 2).take(2).forEach { c ->
-                                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x1AFFB02E)).padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Filled.Warning, null, Modifier.size(18.dp), tint = Warn)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(c, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                                        }
-                                        Text(dtcMeaning(c), fontSize = 13.sp, color = Color(0xFFE6D9C2), lineHeight = 17.sp)
-                                    }
-                                }
-                            }
-                        }
-                        if ((codes?.size ?: 0) > 2) PagerBar(codePage.coerceIn(0, (codes!!.size - 1) / 2), (codes.size + 1) / 2) { codePage = it }
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button({ Obd.readDtcs() }, enabled = Obd.live && !Obd.dtcBusy, modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 11.dp)) {
-                                Text("Scan", fontSize = 16.sp)
-                            }
-                            OutlinedButton({ confirmClear = true }, enabled = Obd.live && !Obd.dtcBusy && !codes.isNullOrEmpty(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(vertical = 11.dp)) {
-                                Text("Clear", fontSize = 16.sp)
-                            }
-                        }
-                    }
-                    // trip computer
-                    Column(Modifier.fillMaxWidth().panel().padding(12.dp)) {
-                        val now = ticker(5000)
-                        val hours = ((now - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("TRIP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.weight(1f))
-                            Text("Reset", fontSize = 13.sp, color = Accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Obd.resetTrip() }.padding(horizontal = 8.dp, vertical = 2.dp))
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TripStat(Fmt.tripDist(Obd.tripKm), "distance")
-                            TripStat(Fmt.duration(hours * 3600), "time")
-                            TripStat("${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}", "average")
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TripStat(Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—", "economy")
-                            TripStat(
-                                if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—",
-                                "fuel used",
-                            )
-                            TripStat(Cars.rangeKm()?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "—", "est. range")
-                        }
-                    }
-                }
+    Column(modifier) {
+    Text("LIVE DATA  ·  last minute", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+    val tiles = listOf(
+        Triple("Engine speed", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) } to "rpm", "rpm" to Accent),
+        Triple("Speed", d.speedKmh?.let { Fmt.speed(it).toString() } to Fmt.speedUnit, "speed" to Color(0xFF36D6C3)),
+        Triple("Throttle", d.throttlePct?.let { "${it.roundToInt()}" } to "%", "throttle" to Color(0xFFFFB02E)),
+        Triple("Engine load", d.loadPct?.let { "${it.roundToInt()}" } to "%", "load" to Color(0xFFB68CFF)),
+        Triple("Coolant", d.coolantC?.let { Fmt.temp(it) } to Fmt.tempUnit, "coolant" to Color(0xFFFF6B5E)),
+        Triple(if ((d.boostPsi ?: 0f) < 0f) "Vacuum" else "Boost", d.boostPsi?.let { String.format(Locale.US, "%.1f", kotlin.math.abs(it)) } to "psi", "boost" to Color(0xFFFF8A3D)),
+        Triple("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f", it) } to "g/s", "maf" to Color(0xFF5DE4F0)),
+        Triple("Battery", d.voltage?.let { String.format(Locale.US, "%.1f", it) } to "V", "volt" to Good),
+        Triple("Intake air", d.intakeC?.let { Fmt.temp(it) } to Fmt.tempUnit, "intake" to Color(0xFF8FB8FF)),
+        Triple("Oil", d.oilC?.let { Fmt.temp(it) } to Fmt.tempUnit, "oil" to Color(0xFFE7C57C)),
+    ).filter { Prefs.turbo || it.third.first != "boost" }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tiles.chunked(3).take(3).forEach { line ->
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { (label, vu, sc) -> LiveTile(label, vu.first, vu.second, Obd.hist[sc.first], sc.second, Modifier.weight(1f).fillMaxHeight()) }
+                repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
-    if (confirmClear) AlertDialog(
-        onDismissRequest = { confirmClear = false },
-        title = { Text("Clear trouble codes?") },
-        text = { Text("This turns off the check-engine light and resets the emissions readiness monitors. If the fault is still present the code will come back.") },
-        confirmButton = { TextButton({ confirmClear = false; Obd.clearDtcs() }) { Text("Clear") } },
-        dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
-    )
+    }
+}
+
+/** The trip computer: distance, time, average, economy and fuel since the last reset. */
+@Composable
+fun TripPanel(modifier: Modifier) {
+    Column(modifier.panel(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+        val now = ticker(5000)
+        val hours = ((now - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("TRIP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.weight(1f))
+            Text("Reset", fontSize = 13.sp, color = Accent, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Obd.resetTrip() }.padding(horizontal = 8.dp, vertical = 2.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TripStat(Fmt.tripDist(Obd.tripKm), "distance")
+            TripStat(Fmt.duration(hours * 3600), "time")
+            TripStat("${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}", "average")
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            TripStat(Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—", "economy")
+            TripStat(
+                if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—",
+                "fuel used",
+            )
+            TripStat(Cars.rangeKm()?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "—", "est. range")
+        }
+    }
 }
 
 @Composable

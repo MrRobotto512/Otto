@@ -85,7 +85,7 @@ fun ReadingsPage(onClose: () -> Unit) {
                 RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column {
-                    Text("More readings", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text("All readings", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
                             demo -> "Demo mode: these are only read from a real vehicle"

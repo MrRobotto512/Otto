@@ -350,14 +350,14 @@ private fun ColumnScope.DirectNow(box: Trans.Box?) {
 }
 
 @Composable
-fun TransPage(onClose: () -> Unit) {
+fun TransPage(onClose: (() -> Unit)? = null) {
     val box = Trans.box(Cars.current)
     val n = Trans.now
     val d = Obd.data
     Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
+                if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Transmission", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)

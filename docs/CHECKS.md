@@ -387,9 +387,9 @@ request is not known yet.
     2,000 rpm) should show about 14 V if the adapter is honest; if it shows about 13 V, the adapter reads roughly
     a volt low and every charging limit needs that allowance on this truck. No limit has been changed yet.
 
-### 5e. More readings (Vehicle page) and the QX56 climate sensors
+### 5e. All readings (Vehicle page) and the QX56 climate sensors
 
-The **More readings** list shows every measured value a vehicle's pack marks confirmed: sensor voltages, solenoid
+The **All readings** list (called More readings before the page was reworked) shows every measured value a vehicle's pack marks confirmed: sensor voltages, solenoid
 currents, temperatures. It draws no conclusions and raises no warnings; no check in this document uses these values
 yet. The modules are asked only while the list is open (the QX56's climate module is the one exception: its page is
 read every few seconds so the Climate page can show outside, cabin and sunlight). Every request is a read (service 21
@@ -401,7 +401,7 @@ the adapter link dropped about every 30 seconds, which fits the engine computer 
 rpm requests while that session is open. A module that stays silent three rounds running (the pedal actuator did) is
 not asked again until the next connection.
 
-### 5f. Engine view (Vehicle page, third drawing)
+### 5f. Engine view (Vehicle page, Engine section)
 
 On the Armada, QX56 and QX80 the Vehicle page's drawing has a third view: the V8 from above, front up. Each coil
 carries its cylinder number and the misfires the engine computer itself has counted on that cylinder this drive (OBD
@@ -423,7 +423,7 @@ pressure) are in the pack but not marked confirmed, so they are not shown.
 The scan tool labels several QX56 values with the wrong unit (Fahrenheit shown as "deg C", pound-feet as "Nm", psi as
 "kPa"). The pack stores what the truck sends: Celsius, newton-metres, kilopascals.
 
-### 5g. Performance view (Vehicle page, drawing after the engine)
+### 5g. Performance view (Vehicle page, Performance section)
 
 Offered on a vehicle whose pack has a confirmed "Engine torque" reading in Nm (today the QX56 only). It raises no
 warning and judges nothing; every figure is a reading or plain arithmetic on readings.
@@ -492,9 +492,32 @@ Settings, Display, "Animation overload". It changes how readings are drawn, neve
   on the 5.6 V8) at one eighth of the true rate for the engine speed read, capped at four rounds a second. It is a
   picture of engine speed, not a reading of each spark. A cylinder whose misfire count rose in the last half
   minute does not take its turn; it shows a slow amber pulse.
-- **Changing view** slides the new drawing in from the side.
+- **Changing view** slides the new drawing in from the side, and a Vehicle page section in from above or below.
 
 With the setting off, everything is drawn as before: figures change at once and nothing keeps moving.
+
+### 5j. Vehicle page layout (where each thing lives)
+
+The page has a rail of six named sections down the left and the chosen section beside it. Nothing scrolls, and
+every reading has one home, at most two taps from the dock. No check was added or changed by this layout.
+
+| Section | What is there |
+|---|---|
+| Overview | What needs attention, the vehicle drawing (side and above), lights and doors, fuel, engine and battery, trip, All readings |
+| Engine | Engine view with misfire counts (5f), the engine's readings over the last minute, All readings |
+| Drivetrain | Transmission page (section 4) |
+| Performance | Figures and timed runs beside the graph (5g). The torque page is asked for only while this section is open |
+| Faults | Fault finder (section 5): codes, the computer's own tests, parked tests, misfire watch, captured events |
+| History | Health trends and the logbook (sections 2 and 3) |
+
+- **Needs attention** (top of the Overview) lists what the existing checks already say, most serious first: health-check
+  lines that are not normal (section 1), a failing misfire test (5h), transmission findings (section 4), start-up
+  findings (sections 2 and 3), and anything open. It shows two and counts the rest. Tapping one opens its section.
+  With no adapter connected it says nothing is being checked, rather than that all is well.
+- **Counts on the rail** are how many of those lines belong to each section, amber, or red when one is serious.
+- The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
+  no longer reached by tapping the drawing.
+- Still to move: misfire history into Engine, All readings split by section, trips and last drives into History.
 
 ## 8. Per-vehicle status
 

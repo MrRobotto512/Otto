@@ -159,7 +159,7 @@ private val AMBER = Color(0xFFFFA726)
  * Lamps and doors are only lit or marked from readings; with nothing read the drawings stay plain.
  */
 @Composable
-fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
+fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier, all: Boolean = false) {
     val art = artFor(car.shape)
     val needsTop = body != null && (body.open.isNotEmpty() || body.leftTurn || body.rightTurn)
     var auto by remember(car.id) { mutableStateOf(false) }
@@ -168,7 +168,8 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier) {
     val engine = EngineRules.art(car)
     // the views in order: side, above, then the engine and the performance figures where the vehicle has them
     val hasTorque = PerfRules.torqueJob(Packs.forCar(car)) != null
-    val kinds = listOfNotNull("side", "above", if (engine != null) "engine" else null, if (hasTorque) "perf" else null, if (hasTorque) "dyno" else null)
+    // the engine and the performance figures have their own sections now; a caller that wants them here says so
+    val kinds = listOfNotNull("side", "above", if (all && engine != null) "engine" else null, if (all && hasTorque) "perf" else null, if (all && hasTorque) "dyno" else null)
     val views = kinds.size
     LaunchedEffect(needsTop) {
         if (needsTop) { byHand = null; auto = true } else { delay(3000); auto = false }

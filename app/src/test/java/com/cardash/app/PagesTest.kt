@@ -812,4 +812,30 @@ class CodeWordsTest {
         assertNull(run(Sprint(0f, 60 * PerfRules.MILE), lift = 8.0))   // lifted off before the target
         assertNull(run(Sprint(0f, 60 * PerfRules.MILE), gap = 6.0))    // readings missing for three seconds
     }
+
+    @Test fun vehiclePageSections() {
+        val items = listOf(
+            Attention(1, "Fuel: low fuel", VehicleTab.OVERVIEW),
+            Attention(0, "Just a note", VehicleTab.ENGINE),
+            Attention(2, "Cooling: running hot", VehicleTab.ENGINE),
+            Attention(1, "2 fault codes stored", VehicleTab.FAULTS),
+            Attention(2, "Misfire test failing", VehicleTab.ENGINE),
+            Attention(2, "Misfire test failing", VehicleTab.ENGINE),
+        )
+        val o = VehicleRules.order(items)
+        // most serious first, in the order found; the repeat and the note below "worth a look" are gone
+        assertEquals(listOf("Cooling: running hot", "Misfire test failing", "Fuel: low fuel", "2 fault codes stored"), o.map { it.text })
+        // the rail counts what waits in each section, and the Overview, where they are listed, has none
+        assertEquals(mapOf(VehicleTab.ENGINE to 2, VehicleTab.FAULTS to 1), VehicleRules.counts(items))
+        assertEquals(2, VehicleRules.worst(items)[VehicleTab.ENGINE])
+        assertEquals(1, VehicleRules.worst(items)[VehicleTab.FAULTS])
+        assertTrue(VehicleRules.counts(emptyList()).isEmpty())
+        // each health-check line is explained in one section
+        assertEquals(VehicleTab.FAULTS, VehicleRules.checkTab("Engine computer"))
+        assertEquals(VehicleTab.ENGINE, VehicleRules.checkTab("Cooling"))
+        assertEquals(VehicleTab.OVERVIEW, VehicleRules.checkTab("Battery"))
+        // six sections, Overview first
+        assertEquals(6, VehicleTab.values().size)
+        assertEquals(VehicleTab.OVERVIEW, VehicleTab.values().first())
+    }
 }

@@ -703,14 +703,14 @@ private val LEVEL_COLOR = listOf(Accent, Warn, Bad)
 private val LEVEL_NAME = listOf("KEEP AN EYE ON IT", "HAVE IT CHECKED THIS WEEK", "DEAL WITH THIS BEFORE DRIVING FAR")
 
 @Composable
-fun HealthPage(onClose: () -> Unit) {
+fun HealthPage(onClose: (() -> Unit)? = null) {
     val list = Health.shown()
     val finds = Health.findings(list)
     var tab by remember { mutableIntStateOf(0) }
     Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
+                if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Health trends", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -1018,7 +1018,7 @@ fun OttoWarning() {
             }
             Spacer(Modifier.width(10.dp))
             androidx.compose.material3.OutlinedButton(
-                { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleDiag = true; Health.open = true },
+                { Health.alert = null; Ui.overlay = Overlay.VEHICLE; Ui.vehicleTab = VehicleTab.HISTORY },
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
             ) { Text("Details", fontSize = 18.sp) }
             Spacer(Modifier.width(4.dp))
