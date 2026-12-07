@@ -48,11 +48,11 @@ enum class Overlay { NONE, APPS, VEHICLE, SETTINGS, CLIMATE, AUDIO }
 fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
     val ctx = LocalContext.current
     // The bar takes its background and highlight from the style above it, so it reads as part of the same screen.
-    val (bg, accent) = when (Prefs.theme) {
-        9 -> tc(0xFF0A0F17) to tc(0xFF7FD4FF)
-        10 -> tc(0xFF03080F) to tc(0xFF63E6FF)
-        6 -> tc(0xFF05090D) to tc(0xFF35E0FF)
-        else -> tc(0xFF0C0E12) to Accent
+    val (bg, accent) = if (Theme.green) Theme.Bg to Theme.Mint else when (Prefs.theme) {
+        9 -> Color(0xFF0A0F17) to Color(0xFF7FD4FF)
+        10 -> Color(0xFF03080F) to Color(0xFF63E6FF)
+        6 -> Color(0xFF05090D) to Color(0xFF35E0FF)
+        else -> Color(0xFF0C0E12) to Accent
     }
     Row(
         Modifier.fillMaxWidth().height(84.dp).background(bg).padding(horizontal = 12.dp),
