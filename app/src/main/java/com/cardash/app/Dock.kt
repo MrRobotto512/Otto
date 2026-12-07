@@ -227,14 +227,15 @@ fun SettingsOverlay(onClose: () -> Unit) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
             Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SetTab.entries.forEach { t ->
+                    // every tab stays on screen: on a shorter display or with larger text the rows share the height instead of the last ones falling off the bottom
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (tab == t) tc(0xFF12305E) else Color.Transparent)
-                            .clickable { tab = t }.padding(horizontal = 14.dp, vertical = 7.dp),
+                        Modifier.weight(1f, fill = false).fillMaxWidth().height(38.dp).clip(RoundedCornerShape(14.dp)).background(if (tab == t) tc(0xFF12305E) else Color.Transparent)
+                            .clickable { tab = t }.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(t.icon, null, Modifier.size(24.dp), tint = if (tab == t) Accent else tc(0xFFD5DAE1))
                         Spacer(Modifier.width(12.dp))
-                        Text(t.label, fontSize = 18.sp, color = if (tab == t) Color.White else tc(0xFFD5DAE1))
+                        Text(t.label, fontSize = 18.sp, maxLines = 1, color = if (tab == t) Color.White else tc(0xFFD5DAE1))
                     }
                 }
             }

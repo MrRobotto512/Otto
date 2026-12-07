@@ -464,6 +464,19 @@ class MapCtl {
         if (!hasFix) { dispLat = fixLat; dispLon = fixLon; dispBearing = fixBearing; hasFix = true }
     }
 
+    // What the map was last told, so a parked car does not make it redraw the same picture many times a second.
+    private var sentStyle: Style? = null
+    private var sentLat = 0.0; private var sentLon = 0.0; private var sentBearing = -1.0
+    private var sentPos: CameraPosition? = null
+    private var sentAt = 0L
+
+    /** Moves the camera only when the view changes; the same view is repeated once a second in case something else moved the map. */
+    private fun aim(m: MapLibreMap, pos: CameraPosition, now: Long) {
+        if (pos == sentPos && now - sentAt < 1000) return
+        sentPos = pos; sentAt = now
+        m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+    }
+
     /** Called every screen frame: glides the marker and camera towards where the car is now. */
     fun frame() {
         val s = style ?: return
@@ -487,15 +500,21 @@ class MapCtl {
         // per-frame easing; in the Navigator layout it is worked out from the time since the last frame, so it looks the same at any frame rate
         val kp = if (nav) 1 - Math.exp(-dtF / 0.15) else 0.22
         val kb = if (nav) 1 - Math.exp(-dtF / 0.30) else 0.12
-        if (gap > 300) { dispLat = tLat; dispLon = tLon } else { dispLat += (tLat - dispLat) * kp; dispLon += (tLon - dispLon) * kp }
+        // the last few centimetres and hundredths of a degree are taken in one step, so the glide ends instead of creeping for ever
+        if (gap > 300 || gap < 0.03) { dispLat = tLat; dispLon = tLon } else { dispLat += (tLat - dispLat) * kp; dispLon += (tLon - dispLon) * kp }
         var dB = (fixBearing - dispBearing) % 360.0
         if (dB > 180) dB -= 360.0 else if (dB < -180) dB += 360.0
-        dispBearing = (dispBearing + dB * kb + 360.0) % 360.0
+        dispBearing = if (Math.abs(dB) < 0.03) (fixBearing + 360.0) % 360.0 else (dispBearing + dB * kb + 360.0) % 360.0
 
-        s.getSourceAs<GeoJsonSource>("puck-src")?.setGeoJson(
-            Feature.fromGeometry(Point.fromLngLat(dispLon, dispLat)).apply { addNumberProperty("bearing", dispBearing) }
-        )
+        if (s !== sentStyle) { sentStyle = s; sentBearing = -1.0; sentPos = null }
+        if (dispLat != sentLat || dispLon != sentLon || dispBearing != sentBearing) {
+            sentLat = dispLat; sentLon = dispLon; sentBearing = dispBearing
+            s.getSourceAs<GeoJsonSource>("puck-src")?.setGeoJson(
+                Feature.fromGeometry(Point.fromLngLat(dispLon, dispLat)).apply { addNumberProperty("bearing", dispBearing) }
+            )
+        }
         if (!following) {
+            sentPos = null
             // Navigator: a panned or overview map goes back to following after 8 quiet seconds (not while search pins are up)
             if (nav && Nav.results.isEmpty() && now - maxOf(touchedAt, idleFrom) > 8000) following = true else return
         }
@@ -505,7 +524,7 @@ class MapCtl {
             var z = 17.6 - ((mph - 25.0) / 30.0).coerceIn(0.0, 1.0) * 2.4
             if (Nav.route != null && Nav.nextStep != null && Nav.nextDistM < 150) z = maxOf(z, 17.8)
             if (!is3d) z -= 0.8
-            dispZoom = if (first) z else dispZoom + (z - dispZoom) * (1 - Math.exp(-dtF / 1.1))
+            dispZoom = if (first || Math.abs(z - dispZoom) < 0.002) z else dispZoom + (z - dispZoom) * (1 - Math.exp(-dtF / 1.1))
             val left = MapPad.start.value * density.toDouble()
             val bottom = 92.0 * density
             // the car sits in the lower third, clear of the trip bar, so most of the screen is road ahead
@@ -513,7 +532,7 @@ class MapCtl {
             val pos = (if (is3d) b.bearing(dispBearing).tilt(50.0).padding(left, m.height * 0.40 + bottom, 0.0, bottom)
                 else b.bearing(0.0).tilt(0.0).padding(left, m.height * 0.10 + bottom, 0.0, bottom)).build()
             first = false
-            m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+            aim(m, pos, now)
             return
         }
         val v = fixSpeed
@@ -522,14 +541,14 @@ class MapCtl {
         } else when {
             v > 28 -> 14.3; v > 18 -> 15.2; v > 8 -> 16.0; else -> 16.8
         }
-        dispZoom = if (first) zoom else dispZoom + (zoom - dispZoom) * 0.04
+        dispZoom = if (first || Math.abs(zoom - dispZoom) < 0.002) zoom else dispZoom + (zoom - dispZoom) * 0.04
         val pos = CameraPosition.Builder()
             .target(LatLng(dispLat, dispLon))
             .zoom(dispZoom).bearing(dispBearing).tilt(if (is3d) 60.0 else if (Nav.route != null) 30.0 else if (Prefs.theme == 6 || Prefs.theme >= 9) 58.0 else 40.0)
             .padding(MapPad.start.value * density.toDouble(), m.height * (if (is3d) 0.4 else 0.35), 0.0, 0.0)
             .build()
         first = false
-        m.moveCamera(CameraUpdateFactory.newCameraPosition(pos))
+        aim(m, pos, now)
     }
     fun setRoute(r: Route?) {
         val s = style ?: return
@@ -614,6 +633,8 @@ fun MapPanel(modifier: Modifier = Modifier) {
         MapLibre.getInstance(ctx)
         MapView(ctx, MapLibreMapOptions.createFromAttributes(ctx).textureMode(true)).apply {
             onCreate(null)
+            // a small processor (four cores or fewer) draws the map at half rate, which leaves it room for everything else
+            if (Runtime.getRuntime().availableProcessors() <= 4) setMaximumFps(30)
             getMapAsync { ctl.attach(it) }
             // Any touch on the map brings the zoom buttons up for a few seconds; the touch itself is left to the map.
             @Suppress("ClickableViewAccessibility")
