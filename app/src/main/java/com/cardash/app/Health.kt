@@ -619,7 +619,7 @@ object Health {
         Metric("Coolant, warm", "Once fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
         Metric("Fuel trim, bank 1", "Fuel added or removed", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
         Metric("Fuel trim, bank 2", "The other side of the engine", { it.ltft2 }) { String.format(Locale.US, "%+.0f%%", it) },
-        Metric("Warm idle speed", "Stopped, foot off, engine warm", { it.idleRpm }) { "${it.roundToInt()} rpm" },
+        Metric("Warm idle", "Stopped, foot off, engine warm", { it.idleRpm }) { "${it.roundToInt()} rpm" },
         Metric("Warm-up time", "Cold start to 80°C / 176°F", { it.warmUpS }) { String.format(Locale.US, "%.0f min", it / 60f) },
     )
 
@@ -769,7 +769,8 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                             if (with != null) {
                                 Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Look.Edge))
                                 Text("Seen with it: ${with.title.replaceFirstChar { it.lowercase() }}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
-                                Text(with.detail, fontSize = 13.sp, lineHeight = 17.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
+                                // its own advice is covered by the finding it sits in, so only the reading is repeated
+                                Text(with.detail.substringBefore(". ").trimEnd('.') + ".", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
                             }
                         }
                     }

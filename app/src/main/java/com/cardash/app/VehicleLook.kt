@@ -50,14 +50,12 @@ fun checkTone(d: VehicleData, vararg names: String): Color =
 @Composable
 fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, share: Float? = null, series: Series? = null, limit: String? = null, onClick: (() -> Unit)? = null) {
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Row {
-            Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (limit != null) Text(limit, fontSize = 11.sp, color = Color(0xFF6C7582), maxLines = 1, softWrap = false)
-        }
+        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
             Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (limit != null) Text(limit, fontSize = 11.sp, color = Color(0xFF6C7582), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (series != null) {
             val tick = Obd.histTick
             Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp)) {
