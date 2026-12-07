@@ -54,7 +54,7 @@ fun checks(d: VehicleData): List<Check> {
             else -> Check(Icons.Filled.Thermostat, "Cooling", "Normal", "$t — at operating temperature", Good)
         }
     }
-    d.voltage?.let { v ->
+    d.battV?.let { v ->
         val t = String.format(Locale.US, "%.1f V", v)
         out += when {
             running && v < 13.0f -> Check(Icons.Filled.BatteryChargingFull, "Charging", "Not charging", "$t with the engine running — alternator?", Warn)
@@ -193,7 +193,7 @@ fun LiveGrid(modifier: Modifier) {
                         "coolant" -> Triple("Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit)
                         "boost" -> Triple(if ((d.boostPsi ?: 0f) < 0f) "Vacuum" else "Boost", d.boostPsi?.let { f1(kotlin.math.abs(it)) }, "psi")
                         "intake" -> Triple("Intake air", d.intakeC?.let { Fmt.temp(it) }, Fmt.tempUnit)
-                        else -> Triple("Battery", f1(d.voltage), "V")
+                        else -> Triple("Battery", f1(d.battV), "V")
                     }
                     val tone = when (key) { "coolant" -> checkTone(d, "Cooling"); "volt" -> checkTone(d, "Charging", "Battery"); else -> Color.White }
                     VTile(label, value.takeIf { live }, unit, Modifier.weight(1f).fillMaxHeight(), tone = tone, series = Obd.hist[key], limit = VehicleRules.tileLimit(key))

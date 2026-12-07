@@ -835,6 +835,19 @@ class CodeWordsTest {
         assertEquals("Last drive: no codes held", VehicleRules.keptCodes(TripRec(0L, "x")))
     }
 
+    @Test fun voltageComesFromTheEngineComputer() {
+        assertEquals(13.84f, VehicleData(voltage = 13.1f, ecuVolts = 13.84f).battV)
+        assertEquals(13.1f, VehicleData(voltage = 13.1f).battV)
+        val port = TripRec(1L, "x").apply { chargeV = 13.1f; peakV = 13.2f }
+        val ecu = TripRec(2L, "x").apply { chargeV = 13.8f; peakV = 14.0f; ecuV = true }
+        // adapter-only drives are judged as before; one engine-computer drive replaces them
+        assertEquals(2, Health.voltDrives(listOf(port, port)).size)
+        assertEquals(listOf(ecu), Health.voltDrives(listOf(port, port, ecu)))
+        assertTrue(Health.findings(listOf(port, port, port)).any { it.title == "Charging is weak" })
+        assertFalse(Health.findings(listOf(port, port, port, ecu)).any { it.title == "Charging is weak" })
+        assertTrue(TripRec.from(ecu.json()).ecuV); assertFalse(TripRec.from(port.json()).ecuV)
+    }
+
     @Test fun vehiclePageSections() {
         val items = listOf(
             Attention(1, "Fuel: low fuel", VehicleTab.OVERVIEW),

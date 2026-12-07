@@ -84,16 +84,18 @@ class TripRec(val start: Long, val car: String) {
     var idleRpm: Float? = null
     var warmUpS: Float? = null
     var startC: Float? = null
+    /** True when this drive's voltages are the engine computer's own figure, not the adapter's reading at the plug. */
+    var ecuV = false
 
     fun json() = JSONObject().apply {
-        put("start", start); put("car", car); put("runS", runS); put("codes", codes); put("flares", flares); put("slips", slips)
+        put("start", start); put("car", car); put("runS", runS); put("codes", codes); put("flares", flares); put("slips", slips); if (ecuV) put("ecuV", true)
         fun p(k: String, v: Float?) { if (v != null) put(k, v.toDouble()) }
         p("chargeV", chargeV); p("peakV", peakV); p("restV", restV); p("warmC", warmC); p("ltft1", ltft1); p("ltft2", ltft2); p("idleRpm", idleRpm); p("warmUpS", warmUpS); p("startC", startC)
     }
 
     companion object {
         fun from(o: JSONObject) = TripRec(o.optLong("start"), o.optString("car")).apply {
-            runS = o.optInt("runS"); codes = o.optInt("codes"); flares = o.optInt("flares"); slips = o.optInt("slips")
+            runS = o.optInt("runS"); codes = o.optInt("codes"); flares = o.optInt("flares"); slips = o.optInt("slips"); ecuV = o.optBoolean("ecuV")
             fun g(k: String) = if (o.has(k)) o.optDouble(k).toFloat() else null
             chargeV = g("chargeV"); peakV = g("peakV"); restV = g("restV"); warmC = g("warmC"); ltft1 = g("ltft1"); ltft2 = g("ltft2"); idleRpm = g("idleRpm"); warmUpS = g("warmUpS"); startC = g("startC")
         }
@@ -213,6 +215,7 @@ object Health {
         val volts = ArrayList<Float>(); val cool = ArrayList<Float>(); val l1 = ArrayList<Float>(); val l2 = ArrayList<Float>(); val idle = ArrayList<Float>()
         var minThrottle = Float.MAX_VALUE
         var savedAt = 0L
+        var ecuN = 0; var portN = 0
     }
 
     private var acc: Acc? = null
@@ -238,7 +241,7 @@ object Health {
         val running = (d.rpm ?: 0f) > 400f
         if (!running) {
             // key on, engine off: the battery on its own
-            if (acc == null) d.voltage?.let { restV = it; restAt = now }
+            if (acc == null) d.battV?.let { restV = it; restAt = now }
             return
         }
         val a = acc ?: Acc(TripRec(Clock.wall(), Cars.current.id)).also {
@@ -264,7 +267,7 @@ object Health {
             if (a.rec.warmUpS == null && (a.rec.startC ?: 99f) <= 45f && c >= 80f) a.rec.warmUpS = engineS
             if (engineS > 900f) { a.cool += c; thin(a.cool) }
         }
-        if (engineS > 60f) d.voltage?.let { a.volts += it; thin(a.volts) }
+        if (engineS > 60f) d.battV?.let { a.volts += it; thin(a.volts); if (d.ecuVolts != null) a.ecuN++ else a.portN++ }
         if (c != null && c >= 75f) {
             d.ltft1?.let { a.l1 += it; thin(a.l1) }
             d.ltft2?.let { a.l2 += it; thin(a.l2) }
@@ -283,6 +286,7 @@ object Health {
         val r = a.rec
         r.runS = (a.runMs / 1000).toInt()
         r.codes = lastCodes
+        r.ecuV = a.ecuN > a.portN
         if (r.runS < 300) { save(); return } // too short to say anything about, but the counters are kept
         r.chargeV = median(a.volts); r.peakV = if (a.volts.size < 20) null else a.volts.sorted()[(a.volts.size * 95) / 100]; r.warmC = median(a.cool); r.ltft1 = median(a.l1); r.ltft2 = median(a.l2); r.idleRpm = median(a.idle)
         trips = (trips.filter { it.start != r.start } + r).takeLast(KEEP)
@@ -540,7 +544,7 @@ object Health {
             note("warn", n.title, listOfNotNull(
                 if (d.milOn || d.dtcCount > 0) "${d.dtcCount.coerceAtLeast(1)} fault code${if (d.dtcCount > 1) "s" else ""} stored" else null,
                 d.coolantC?.let { if (Prefs.imperial) "coolant ${(it * 1.8f + 32).roundToInt()}°F" else "coolant ${it.roundToInt()}°C" },
-                d.voltage?.let { String.format(Locale.US, "%.1f V", it) },
+                d.battV?.let { String.format(Locale.US, "%.1f V", it) },
                 d.speedKmh?.let { if (Prefs.imperial) "${(it * 0.621371f).roundToInt()} mph" else "${it.roundToInt()} km/h" },
             ).joinToString(" · "))
         }
@@ -563,7 +567,7 @@ object Health {
         )
         // not charging: two full minutes under 12.5 V with the engine running, after the first minute. The limit sits below
         // what the truck's own charging control settles at when it is resting the alternator (about 12.8 to 13.2 V).
-        val v = d.voltage
+        val v = d.battV
         if (running && v != null && v < 12.5f && (d.runtimeS ?: 0f) > 60f) { if (lowSince == 0L) lowSince = now } else lowSince = 0
         if (lowSince != 0L && now - lowSince > 120_000) raise(
             HealthNote(2, "The battery is not charging", "The truck is running off the battery and will stop when it is empty. Switch off what you do not need and head somewhere safe."),
@@ -601,6 +605,13 @@ object Health {
 
     /** Said once above the findings instead of at the end of each one. */
     const val VOLT_NOTE = "Voltages are read at the diagnostic port; a meter at the battery confirms them."
+    const val VOLT_NOTE_ECU = "Voltages are the engine computer's own reading; a meter at the battery confirms them."
+    private val VOLT_METRICS = setOf("Charging voltage", "Charging peak", "Battery, key on")
+    fun isVolt(m: Metric) = m.name in VOLT_METRICS
+    /** The drives a voltage figure is judged from: once any drive has the engine computer's voltage, only those, so the
+     *  adapter's lower reading on older drives is not mixed in. Until then, all of them. */
+    fun voltDrives(list: List<TripRec>): List<TripRec> = list.filter { it.ecuV }.ifEmpty { list }
+    fun voltsFromEcu(list: List<TripRec>) = list.any { it.ecuV }
     fun aboutVolts(title: String) = title.contains("harging") || title.contains("attery")
 
     /** A charging fault and a low battery are shown as one finding: the second is listed inside the first. */
@@ -643,10 +654,11 @@ object Health {
 
         // ---- fixed limits. docs/CHECKS.md is the reference: a limit that is general practice and not yet proven for the
         // vehicle stays at level 0 (a note and a history entry, no banner)
-        recent(list) { it.chargeV }?.let { c ->
+        val vl = voltDrives(list)
+        recent(vl) { it.chargeV }?.let { c ->
             // this truck's computer lowers the charging voltage on purpose when little power is needed, so a low typical
             // figure is only a fault when the alternator also never reaches full voltage during the drive
-            val peak = recent(list) { it.peakV }
+            val peak = recent(vl) { it.peakV }
             when {
                 c < 13.3f && peak != null && peak >= 13.8f -> out += HealthNote(0, "Charging runs low, and the alternator is working", "Usually ${v(c)} with the engine running, reaching ${v(peak)} on recent drives. This truck lowers its charging voltage on purpose when little power is needed. Nothing to do; noted here for whoever looks after the truck.")
                 c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
@@ -655,7 +667,7 @@ object Health {
                 c > 15.1f -> out += HealthNote(0, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
-        recent(list) { it.restV }?.let { r ->
+        recent(vl) { it.restV }?.let { r ->
             if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the key on and the engine off, which reads lower than a rested battery. It may not start on a cold morning; have the battery tested.")
             else if (r < 12.2f) out += HealthNote(0, "The battery is a little low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. Short trips can cause this; a battery test will tell.")
         }
@@ -750,7 +762,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                 // ---- what it has noticed
                 Column(Modifier.weight(0.42f).fillMaxHeight().vpanel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("What it has noticed", fontSize = 12.sp, color = Dim)
-                    if (finds.any { Health.aboutVolts(it.title) }) Text(Health.VOLT_NOTE, fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
+                    if (finds.any { Health.aboutVolts(it.title) }) Text(if (Health.voltsFromEcu(list)) Health.VOLT_NOTE_ECU else Health.VOLT_NOTE, fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
                     if (finds.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.CheckCircle, null, Modifier.size(34.dp), tint = if (list.isEmpty()) Dim else Good)
                         Spacer(Modifier.width(10.dp))
@@ -782,15 +794,16 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                     Health.metrics.chunked(2).forEach { pair ->
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { m ->
-                                val now = Health.recent(list, m.get)
-                                val was = Health.normal(list, m.get)
-                                val series = list.takeLast(30).mapNotNull(m.get)
+                                val from = if (Health.isVolt(m)) Health.voltDrives(list) else list
+                                val now = Health.recent(from, m.get)
+                                val was = Health.normal(from, m.get)
+                                val series = from.takeLast(30).mapNotNull(m.get)
                                 Column(Modifier.weight(1f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(m.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         Text(now?.let(m.show) ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (now == null) Dim else Color.White, maxLines = 1)
                                     }
-                                    Text(m.about, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (Health.isVolt(m) && Health.voltsFromEcu(list)) m.about.replace("diagnostic port", "engine computer") else m.about, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(Modifier.weight(1f).padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
                                         Spark(series, Modifier.weight(1f).fillMaxHeight())
                                         Spacer(Modifier.width(10.dp))

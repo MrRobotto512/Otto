@@ -65,6 +65,9 @@ data class VehicleData(
 ) {
     /** Manifold pressure relative to atmosphere: positive = boost, negative = vacuum. */
     val boostPsi: Float? get() = mapKpa?.let { (it - (baroKpa ?: 101.3f)) * 0.145038f }
+    /** The battery voltage the checks and tiles use: the engine computer's own figure when it gives one, otherwise the
+     *  adapter's reading at the plug (which sat about 0.75 V lower on both trucks; docs/CHECKS.md section 2). */
+    val battV: Float? get() = ecuVolts ?: voltage
 }
 
 enum class ObdStatus { OFF, CONNECTING, CONNECTED, DEMO, ERROR }
@@ -113,7 +116,7 @@ object Obd {
         fun put(k: String, x: Float?) { if (x != null) hist[k]?.add(x) }
         put("rpm", d.rpm); put("speed", d.speedKmh?.let { if (Prefs.imperial) it * 0.621371f else it }); put("throttle", d.throttlePct); put("load", d.loadPct)
         Diag.watch(d); Trans.watch(d)
-        put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.voltage); put("intake", d.intakeC); put("oil", d.oilC); put("trim1", d.ltft1); put("trim2", d.ltft2)
+        put("coolant", d.coolantC); put("boost", d.boostPsi); put("maf", d.mafGs); put("volt", d.battV); put("intake", d.intakeC); put("oil", d.oilC); put("trim1", d.ltft1); put("trim2", d.ltft2)
         histTick++
     }
 

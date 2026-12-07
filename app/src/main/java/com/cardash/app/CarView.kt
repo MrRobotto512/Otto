@@ -307,7 +307,7 @@ private fun Overview(items: List<Attention>) {
                         "%" + (range?.takeIf { fuel != null }?.let { "  ·  " + Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: ""),
                         half, tone = checkTone(d, "Fuel"), share = fuel?.div(100f),
                     )
-                    VTile("Battery", d.voltage.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", half, tone = checkTone(d, "Charging", "Battery"), series = Obd.hist["volt"], onClick = toEngine)
+                    VTile("Battery", d.battV.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", half, tone = checkTone(d, "Charging", "Battery"), series = Obd.hist["volt"], onClick = toEngine)
                 }
                 if (last == null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VTile("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, half, tone = checkTone(d, "Cooling"), series = Obd.hist["coolant"], onClick = toEngine)

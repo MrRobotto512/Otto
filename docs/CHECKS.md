@@ -111,9 +111,26 @@ How the figures are worked out:
 | Service overdue / due soon | Logbook, tablet's distance and hours | 110% / 90% of the interval used | 0 / 0 (overdue was 1) | Intervals are Generic, not from each vehicle's maintenance schedule |
 | Check-engine light is on | Light state at start-up | On, or codes stored | 1 | Exact reading |
 
-**Where voltage is read.** Every voltage in these checks is the adapter's own reading at the diagnostic port, not
-at the battery posts. Wiring between the two can make it read a few tenths of a volt under the battery itself, so
-the charging and battery findings say where the figure was read and ask for a meter at the battery to confirm.
+**Where voltage is read.** The charging and battery checks, the Battery tiles and each drive's kept voltages use
+the engine computer's own battery voltage (standard reading 42) whenever it answers, and fall back to the adapter's
+reading at the diagnostic port only when it does not. Reason, measured 2026-12-06 from the recordings, engine
+running, both figures on the same row:
+
+| Vehicle | Drives | Adapter, typical | Engine computer, typical | Difference |
+|---|---|---|---|---|
+| 2009 Armada | 9 | 12.6 to 13.3 V | 13.4 to 14.0 V | +0.72 to +0.86 V |
+| 2012 QX56 | 3 | 13.1 to 13.2 V | 13.8 to 13.9 V | +0.72 to +0.74 V |
+
+The adapter read about three quarters of a volt low on every drive of both trucks, which is what made a normally
+charging QX56 (13.8 V, peaks of 14.0 V) show as "Charging is weak" at 13.1 V. The limits themselves are unchanged.
+The "Battery not charging" alarm of 2026-12-04 fired at 12.1 V on the adapter, before the engine computer's figure
+was recorded; by this difference it was probably near 12.9 V and a false alarm, but that drive cannot prove it.
+Each drive record says which source its voltages came from. Once a vehicle has any drive with the engine
+computer's voltage, the charging and battery findings and the three voltage trends use only those drives, so the
+two sources are never averaged together; the older drives stay in the Drives list as recorded. History says
+"engine computer" or "diagnostic port" to match. The battery and alternator tests in Faults still use the
+adapter's reading, because the engine computer may not answer while the starter turns. A meter at the battery
+is still the confirmation either way.
 "Battery, key on" is the reading with the key on before the engine starts; it was called "Battery at rest", which
 it is not.
 
@@ -519,7 +536,7 @@ Settings, Display, "Animation overload". It changes how readings are drawn, neve
   graph, the bars under power and torque). While a figure is moving it is between two readings, not a reading.
 - **Bars under power and torque** show the figure now as a share of the peak kept for this drive.
 - **Engine view**: with the engine running, the coils light one after another in the firing order (1-8-7-3-6-5-4-2
-  on the 5.6 V8) at one eighth of the true rate for the engine speed read, capped at four rounds a second. It is a
+  on the 5.6 V8, confirmed by the owner 2026-12-06) at one eighth of the true rate for the engine speed read, capped at four rounds a second. It is a
   picture of engine speed, not a reading of each spark. A cylinder whose misfire count rose in the last half
   minute does not take its turn; it shows a slow amber pulse.
 - **Changing view** slides the new drawing in from the side, and a Vehicle page section in from above or below.
