@@ -599,9 +599,9 @@ object Health {
     // ------------------------------------------------------------ what it has learned
 
     val metrics = listOf(
-        Metric("Charging voltage", "Typical with the engine running", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging voltage", "Engine running; read at the diagnostic port", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Charging peak", "Highest held on each drive; about 14 V when working", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
-        Metric("Battery at rest", "Key on, engine not yet started", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Battery, key on", "Before starting; read at the diagnostic port", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
         Metric("Running temperature", "Coolant once fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
         Metric("Fuel trim, bank 1", "Fuel the computer adds or removes", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
         Metric("Fuel trim, bank 2", "The other side of the engine", { it.ltft2 }) { String.format(Locale.US, "%+.0f%%", it) },
@@ -636,14 +636,14 @@ object Health {
             when {
                 c < 13.3f && peak != null && peak >= 13.8f -> out += HealthNote(0, "Charging runs low, and the alternator is working", "Usually ${v(c)} with the engine running, reaching ${v(peak)} on recent drives. This truck lowers its charging voltage on purpose when little power is needed. Nothing to do; noted here for whoever looks after the truck.")
                 c < 12.8f && (peak == null || peak < 13.3f) -> out += HealthNote(2, "The battery is not being charged", "Only ${v(c)} with the engine running on recent drives. The truck is running off the battery and will stop when it is empty. Have the alternator and belt checked before the next trip.")
-                c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested.")
+                c < 13.3f && peak != null -> out += HealthNote(1, "Charging is weak", "Usually ${v(c)} with the engine running and never above ${v(peak)} on recent drives; a healthy alternator reaches about 14 V at some point in a drive. Have the alternator and battery connections tested. The voltage is read at the diagnostic port and can be a few tenths under the battery itself; a meter at the battery confirms it.")
                 c < 13.3f -> out += HealthNote(0, "Charging voltage is low; the alternator is not judged yet", "Usually ${v(c)} with the engine running on recent drives. This truck lowers its charging voltage on purpose when little power is needed, so this can be normal. The highest voltage on each drive is now recorded: a working alternator reaches about 14 V. After a few more drives this note becomes either all clear or a warning. Until then, slow cranking or dimming lights mean have it tested.")
                 c > 15.1f -> out += HealthNote(0, "Charging voltage is too high", "${v(c)} with the engine running. Overcharging damages the battery and electronics; have the voltage regulator checked.")
             }
         }
         recent(list) { it.restV }?.let { r ->
-            if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the engine off. It may not start the truck on a cold morning; have the battery tested.")
-            else if (r < 12.2f) out += HealthNote(0, "The battery is a little low before starting", "${v(r)} with the engine off. Short trips can cause this; a battery test will tell.")
+            if (r < 11.9f) out += HealthNote(0, "The battery is low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. It may not start the truck on a cold morning; have the battery tested. The voltage is read at the diagnostic port and can be a few tenths under the battery itself; a meter at the battery confirms it.")
+            else if (r < 12.2f) out += HealthNote(0, "The battery is a little low before starting", "${v(r)} with the key on and the engine off, which reads lower than a battery left to rest. Short trips can cause this; a battery test will tell.")
         }
         recent(list) { it.warmC }?.let { w ->
             if (w > 106f) out += HealthNote(0, "The engine is running hot", "About ${t(w)} once warm on recent drives. Check the coolant level with the engine cold and have the cooling system looked at before a long trip.")
@@ -787,7 +787,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
 @Composable
 private fun ColumnScope.Drives(trips: List<TripRec>) {
     val fmt = remember { java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US) }
-    val heads = listOf("Charging", "Peak", "At rest", "Warm", "Trim 1", "Trim 2", "Idle rpm", "Warm-up")
+    val heads = listOf("Charging", "Peak", "Key on", "Warm", "Trim 1", "Trim 2", "Idle rpm", "Warm-up")
     Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
             Text("Started", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(2.2f))

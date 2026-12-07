@@ -100,7 +100,7 @@ How the figures are worked out:
 | Charging low, not judged | Same | Typical under 13.3 V, highest not recorded yet | 0 | n/a (a holding note) |
 | Charging low, alternator working | Same | Typical under 13.3 V, highest 13.8 V or more | 0 | Generic |
 | Charging too high | Typical running voltage | Over 15.1 V | 0 (was 1) | Generic. Nissan gives a control range up to 15.6 V for one model; needs this truck's figure |
-| Battery low before starting | Voltage, key on, engine off | Under 11.9 V | 0 (was 1) | Generic |
+| Battery low before starting | Voltage, key on, engine off (shown as "Battery, key on"; it is not a resting voltage, the key-on loads are drawing) | Under 11.9 V | 0 (was 1) | Generic |
 | Battery a little low | Same | Under 12.2 V | 0 | Generic |
 | Engine running hot | Typical coolant once warm (after 15 min) | Over 106 °C | 0 (was 2) | Generic |
 | Engine never warms up | Same | Under 74 °C | 0 (was 1) | Generic |
@@ -110,6 +110,12 @@ How the figures are worked out:
 | Transmission slipped or flared | Events from section 1 | Any in the last 3 drives; 3 or more | 0; 1 | Generic |
 | Service overdue / due soon | Logbook, tablet's distance and hours | 110% / 90% of the interval used | 0 / 0 (overdue was 1) | Intervals are Generic, not from each vehicle's maintenance schedule |
 | Check-engine light is on | Light state at start-up | On, or codes stored | 1 | Exact reading |
+
+**Where voltage is read.** Every voltage in these checks is the adapter's own reading at the diagnostic port, not
+at the battery posts. Wiring between the two can make it read a few tenths of a volt under the battery itself, so
+the charging and battery findings say where the figure was read and ask for a meter at the battery to confirm.
+"Battery, key on" is the reading with the key on before the engine starts; it was called "Battery at rest", which
+it is not.
 
 ## 3. Start-up checks against the vehicle's own normal
 
@@ -538,7 +544,16 @@ every reading has one home, at most two taps from the dock. No check was added o
   lines that are not normal (section 1), a failing misfire test (5h), transmission findings (section 4), start-up
   findings (sections 2 and 3), and anything open. It shows two and counts the rest. Tapping one opens its section.
   With no adapter connected it says nothing is being checked, rather than that all is well.
-- **Counts on the rail** are how many of those lines belong to each section, amber, or red when one is serious.
+  A start-up finding of the lowest kind ("keep an eye on it") is drawn in blue and says so, as on the History
+  page; amber is kept for "have it checked" and red for serious. Blue lines come after amber ones.
+- **Nothing is claimed that was not read.** The header says "Driving" from road speed, "Engine running" or
+  "Engine off" only while the adapter is connected, "Stopped" when only the tablet's own GPS speed is known, and
+  nothing otherwise (it used to say "Parked"). The codes mark under the drawing reads "No codes" or "Codes stored"
+  only while connected (the engine computer's own count), and is a grey "Codes" otherwise; it used to say "No
+  faults", which is more than a code count can tell. Trip time and average speed are dashes until the trip has
+  covered some distance (0.05 km), so a parked tablet does not show "0 mph average".
+- **Counts on the rail** are how many of those lines belong to each section: red when one is serious, amber when
+  one should be checked, blue when all of them are "keep an eye on it".
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
 - **Part drawings**: the Drivetrain section shows a line drawing of a rear-wheel-drive driveline while two or

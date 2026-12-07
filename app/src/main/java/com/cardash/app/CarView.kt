@@ -40,7 +40,8 @@ enum class VehicleTab(val title: String) {
 }
 
 /** Something that wants looking at: how serious (1 worth a look, 2 act on it), what it is, and the section that explains it. */
-class Attention(val level: Int, val text: String, val tab: VehicleTab)
+/** [watch]: the lowest kind of start-up finding, "keep an eye on it", drawn in blue rather than amber. */
+class Attention(val level: Int, val text: String, val tab: VehicleTab, val watch: Boolean = false)
 
 object VehicleRules {
     /** Where a line of the health check is explained. */
@@ -65,15 +66,26 @@ object VehicleRules {
 
     /** Most serious first, each thing once, in the order found otherwise. Anything below "worth a look" is left out. */
     fun order(items: List<Attention>): List<Attention> =
-        items.filter { it.level >= 1 }.distinctBy { it.text }.sortedByDescending { it.level.coerceAtMost(2) }
+        items.filter { it.level >= 1 }.distinctBy { it.text }.sortedByDescending { if (it.watch) 0 else it.level.coerceAtMost(2) }
 
     /** How many things each section has waiting, for the rail. The Overview carries no count: it is where they are listed. */
     fun counts(items: List<Attention>): Map<VehicleTab, Int> =
         order(items).filter { it.tab != VehicleTab.OVERVIEW }.groupingBy { it.tab }.eachCount()
 
-    /** The worst level waiting in each section, for the colour of its count. */
+    /** The worst level waiting in each section, for the colour of its count: 2 serious, 1 have it checked, 0 when all are "keep an eye on it". */
     fun worst(items: List<Attention>): Map<VehicleTab, Int> =
-        order(items).groupBy { it.tab }.mapValues { e -> e.value.maxOf { it.level.coerceAtMost(2) } }
+        order(items).groupBy { it.tab }.mapValues { e -> e.value.maxOf { if (it.watch) 0 else it.level.coerceAtMost(2) } }
+
+    /** The header's one word about what the vehicle is doing; nothing when neither the vehicle nor GPS says (docs/CHECKS.md 5j). */
+    fun state(kmh: Float?, live: Boolean, rpm: Float?): String? = when {
+        (kmh ?: 0f) > 2f -> "Driving"
+        live && rpm != null -> if (rpm > 400f) "Engine running" else "Engine off"
+        kmh != null -> "Stopped"
+        else -> null
+    }
+
+    /** Trip time and average mean something only once the trip has moved. */
+    fun tripMoved(km: Double) = km >= 0.05
 }
 
 /** Everything that wants looking at right now, from the checks the app already runs. Nothing here is a new check. */
@@ -84,7 +96,7 @@ private fun attention(d: VehicleData, body: BodyData?): List<Attention> {
     }
     MisfireWatch.failing?.let { out += Attention(2, "Misfire test failing", VehicleTab.ENGINE) }
     if (Obd.live && !Trans.direct) Trans.findings().filter { it.level == 1 || it.level == 2 }.forEach { out += Attention(it.level, "${it.label}: ${it.value}", VehicleTab.DRIVETRAIN) }
-    Health.findings(Health.shown()).forEach { out += Attention(it.level.coerceAtLeast(1), it.title, VehicleTab.HISTORY) }
+    Health.findings(Health.shown()).forEach { out += Attention(it.level.coerceAtLeast(1), it.title, VehicleTab.HISTORY, watch = it.level <= 0) }
     if (body?.open?.isNotEmpty() == true) out += Attention(1, body.open.joinToString(", ") + " open", VehicleTab.OVERVIEW)
     return VehicleRules.order(out)
 }
@@ -155,7 +167,7 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
                     Text(t.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else Color(0xFFAEB6C2), maxLines = 1)
                 }
                 if (n > 0) Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(if (worst[t] == 2) Bad else Warn),
+                    Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(when (worst[t]) { 2 -> Bad; 0 -> Accent; else -> Warn }),
                     contentAlignment = Alignment.Center,
                 ) { Text("$n", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
             }
@@ -188,7 +200,7 @@ private fun AttentionBar(items: List<Attention>) {
             )
         }
         items.take(2).forEach { a ->
-            val c = if (a.level >= 2) Bad else Warn
+            val c = if (a.watch) Accent else if (a.level >= 2) Bad else Warn
             val goes = a.tab != VehicleTab.OVERVIEW
             Row(
                 Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.15f)).clickable(enabled = goes) { Ui.vehicleTab = a.tab }.padding(horizontal = 14.dp),
@@ -198,7 +210,7 @@ private fun AttentionBar(items: List<Attention>) {
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(a.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (goes) Text(a.tab.title, fontSize = 12.sp, color = Dim, maxLines = 1)
+                    if (goes || a.watch) Text(listOfNotNull(if (a.watch) "Keep an eye on it" else null, if (goes) a.tab.title else null).joinToString("  ·  "), fontSize = 12.sp, color = Dim, maxLines = 1)
                 }
                 if (goes) Icon(Icons.Filled.ChevronRight, null, tint = Dim)
             }
@@ -213,11 +225,7 @@ private fun Overview(items: List<Attention>) {
     val car = Cars.current
     val live = Obd.live
     val (kmh, _) = currentSpeed()
-    val state = when {
-        (kmh ?: 0f) > 2f -> "Driving"
-        live && (d.rpm ?: 0f) > 400f -> "Engine running"
-        else -> "Parked"
-    }
+    val state = VehicleRules.state(kmh, live, d.rpm)
     val range = Cars.rangeKm()
     val fault = d.milOn || d.dtcCount > 0
     val body = Body.data
@@ -232,7 +240,7 @@ private fun Overview(items: List<Attention>) {
                         "  " + (range?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "— mi"),
                         fontSize = 15.sp, color = Color(0xFFD5DAE1),
                     )
-                    Text("   ·   $state", fontSize = 15.sp, color = Dim)
+                    if (state != null) Text("   ·   $state", fontSize = 15.sp, color = Dim)
                 }
             }
             ObdChip()
@@ -245,7 +253,8 @@ private fun Overview(items: List<Attention>) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Glance(Icons.Filled.Lock, "Locks", null)
                     Glance(Icons.Filled.PowerSettingsNew, "Ignition", if (live) Good else null)
-                    Glance(Icons.Filled.Warning, if (fault) "Fault" else "No faults", if (fault) Warn else if (live) Good else null)
+                    // the engine computer's own code count, and only while it is being read
+                    Glance(Icons.Filled.Warning, if (!live) "Codes" else if (fault) "Codes stored" else "No codes", if (!live) null else if (fault) Warn else Good)
                     Glance(Icons.Filled.SensorDoor, if (body?.open?.isNotEmpty() == true) "Door open" else "Doors", body?.let { if (it.open.isNotEmpty()) Warn else Good })
                 }
             }

@@ -830,6 +830,19 @@ class CodeWordsTest {
         assertEquals(2, VehicleRules.worst(items)[VehicleTab.ENGINE])
         assertEquals(1, VehicleRules.worst(items)[VehicleTab.FAULTS])
         assertTrue(VehicleRules.counts(emptyList()).isEmpty())
+        // "keep an eye on it" findings stay listed, after the amber ones, and a section with only those counts in blue
+        val w = listOf(Attention(1, "The battery is low before starting", VehicleTab.HISTORY, watch = true), Attention(1, "Charging is weak", VehicleTab.HISTORY), Attention(1, "Note", VehicleTab.ENGINE, watch = true))
+        assertEquals(listOf("Charging is weak", "The battery is low before starting", "Note"), VehicleRules.order(w).map { it.text })
+        assertEquals(1, VehicleRules.worst(w)[VehicleTab.HISTORY]); assertEquals(0, VehicleRules.worst(w)[VehicleTab.ENGINE])
+        // the header says only what was read
+        assertNull(VehicleRules.state(null, false, null))
+        assertNull(VehicleRules.state(null, false, 700f))
+        assertEquals("Stopped", VehicleRules.state(0f, false, null))
+        assertEquals("Driving", VehicleRules.state(40f, false, null))
+        assertEquals("Engine running", VehicleRules.state(0f, true, 650f))
+        assertEquals("Engine off", VehicleRules.state(0f, true, 0f))
+        // trip time and average wait for the trip to move
+        assertFalse(VehicleRules.tripMoved(0.0)); assertTrue(VehicleRules.tripMoved(0.2))
         // each health-check line is explained in one section
         assertEquals(VehicleTab.FAULTS, VehicleRules.checkTab("Engine computer"))
         assertEquals(VehicleTab.ENGINE, VehicleRules.checkTab("Cooling"))

@@ -105,7 +105,7 @@ object Report {
         h2("Drives", "One line per drive of five minutes or more. Typical = the middle value over the drive.")
         b.append("<div class=\"wrap\">")
         fun v(x: Float?, f: String = "%.1f") = x?.let { String.format(Locale.US, f, it) } ?: ""
-        table(listOf("Start", "Min", "Volts typical", "Volts highest", "Volts at rest", "Warm ${Fmt.tempUnit}", "Trim B1 %", "Trim B2 %", "Idle rpm", "Warm-up min", "Codes", "Flares", "Slips"),
+        table(listOf("Start", "Min", "Volts typical", "Volts highest", "Volts key on", "Warm ${Fmt.tempUnit}", "Trim B1 %", "Trim B2 %", "Idle rpm", "Warm-up min", "Codes", "Flares", "Slips"),
             trips.sortedByDescending { it.start }.map { t ->
                 listOf(stamp(t.start), (t.runS / 60).toString(), v(t.chargeV), v(t.peakV), v(t.restV), t.warmC?.let { Fmt.temp(it) } ?: "", v(t.ltft1, "%+.0f"), v(t.ltft2, "%+.0f"),
                     v(t.idleRpm, "%.0f"), t.warmUpS?.let { v(it / 60f, "%.0f") } ?: "", t.codes.toString(), t.flares.toString(), t.slips.toString()).map { "<span class=\"n\">$it</span>" }

@@ -213,8 +213,10 @@ fun TripPanel(modifier: Modifier) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TripStat(Fmt.tripDist(Obd.tripKm), "distance")
-            TripStat(Fmt.duration(hours * 3600), "time")
-            TripStat("${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}", "average")
+            // until the trip has moved, time and average are only the clock running
+            val moved = VehicleRules.tripMoved(Obd.tripKm)
+            TripStat(if (moved) Fmt.duration(hours * 3600) else "—", "time")
+            TripStat(if (moved) "${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}" else "—", "average")
             TripStat(Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—", "economy")
             TripStat(
                 if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—",
