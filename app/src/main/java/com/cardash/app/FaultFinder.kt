@@ -325,10 +325,23 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // ---- the evidence: test readings once there are some, live values while a test runs, otherwise what was kept
-            Column(Modifier.weight(if (result != null && !running) 0.6f else 0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Column(Modifier.weight(0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 when {
                     running -> { Text(if (f.engine) "Live" else "From the scan", fontSize = 12.sp, color = Dim); if (f.engine) LiveFuel(d) else ModuleInfo(f, scan) }
-                    result != null -> { Text("Test readings", fontSize = 12.sp, color = Dim); result.findings.forEach { KV(it.label, it.value, levelColor(it.level), it.spec) } }
+                    result != null -> {
+                        Text("Test readings", fontSize = 12.sp, color = Dim)
+                        // the limit sits under its label so neither is cut; with many readings the lines close up
+                        val tight = result.findings.size > 4
+                        result.findings.forEach {
+                            Row(Modifier.fillMaxWidth().padding(vertical = if (tight) 0.dp else 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(it.label, fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    it.spec?.let { sp -> Text("limit $sp", fontSize = 11.sp, lineHeight = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                }
+                                Text(it.value, fontSize = 15.sp, fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace, color = levelColor(it.level), maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
                     ff != null -> {
                         // the computer keeps one freeze frame; when it belongs to another code, say which, without alarm
                         Text("Freeze frame" + (if (ff.code != null && ff.code != f.code) "  ·  saved for ${ff.code}" else ""), fontSize = 12.sp, color = Dim, maxLines = 1)
@@ -342,9 +355,9 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
                 }
             }
             // ---- the test for this code
-            Column(Modifier.weight(if (result != null && !running) 0.4f else 0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            Column(Modifier.weight(0.5f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((kind?.title ?: "No guided test"), fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
+                    Text((kind?.title ?: "No guided test"), fontSize = 12.sp, color = Dim, maxLines = 1, modifier = Modifier.weight(1f))
                     if (kind != null) {
                         if (running) OutlinedButton({ Diag.stopTest() }, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Stop", fontSize = 14.sp) }
                         else Button({ Diag.runTest(f.code, kind) }, enabled = Obd.live, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) { Text(if (result != null) "Run again" else "Run test", fontSize = 14.sp) }
@@ -356,7 +369,7 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
                         LinearProgressIndicator(progress = { Diag.testProgress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
                         Text("Samples are only taken while the engine is in the requested range.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim, modifier = Modifier.padding(top = 6.dp))
                     }
-                    result != null -> Text(result.conclusion, fontSize = 13.5.sp, lineHeight = 18.sp, color = Look.Soft, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    result != null -> Text(result.conclusion, fontSize = 13.sp, lineHeight = 17.sp, color = Look.Soft, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     else -> Text(
                         kind?.blurb ?: if (f.engine) "The freeze frame, the live values on the Overview and the factory procedure are the evidence to work from." else "What the scan found around this code is alongside; the factory procedure has the circuit checks.",
                         fontSize = 13.sp, color = Color(0xFFD5DAE1), lineHeight = 17.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
