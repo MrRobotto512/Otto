@@ -370,6 +370,10 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                     OutlinedButton({ Trans.directError = null; Trans.direct = !Trans.direct }, enabled = Trans.direct || (Obd.live && Obd.status != ObdStatus.DEMO), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(if (Trans.direct) "Direct readings: on" else "Direct readings: off", fontSize = 16.sp, color = if (Trans.direct) Good else Color.Unspecified) }
                     Spacer(Modifier.width(10.dp))
                 }
+                if (onClose == null && Readings.count(Readings.jobs(Packs.forCar(Cars.current), VehicleTab.DRIVETRAIN)).first > 0) {
+                    OutlinedButton({ Readings.only = VehicleTab.DRIVETRAIN; Readings.open = true }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Readings", fontSize = 16.sp) }
+                    Spacer(Modifier.width(10.dp))
+                }
                 OutlinedButton({ Trans.reset() }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Reset", fontSize = 16.sp) }
             }
             Spacer(Modifier.height(10.dp))

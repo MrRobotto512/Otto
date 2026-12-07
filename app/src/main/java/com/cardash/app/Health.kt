@@ -727,15 +727,15 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 var saved by remember { mutableStateOf<String?>(null) }
                 androidx.compose.runtime.LaunchedEffect(saved) { if (saved != null) { kotlinx.coroutines.delay(8000); saved = null } }
-                OutlinedButton({ saved = Export.report(ctx)?.let { "Saved in Download/CarDash" } ?: "Could not save" }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(saved ?: "Export report", fontSize = 16.sp) }
-                listOf("Trends", "Logbook").forEachIndexed { i, name ->
+                OutlinedButton({ saved = Export.report(ctx)?.let { "Saved in Download/CarDash" } ?: "Could not save" }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(saved ?: "Export", fontSize = 16.sp) }
+                listOf("Trends", "Drives", "Logbook").forEachIndexed { i, name ->
                     Spacer(Modifier.width(10.dp))
                     if (tab == i) Button({}, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
                     else OutlinedButton({ tab = i }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (tab == 1) Logbook(list) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (tab == 2) Logbook(list) else if (tab == 1) Drives(list) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what it has noticed
                 Column(Modifier.weight(0.42f).fillMaxHeight().panel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("WHAT IT HAS NOTICED", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
@@ -781,6 +781,39 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
             }
         }
     }
+}
+
+/** The last drives side by side, newest first: what each one recorded, exactly as kept. A dash is a figure that drive never reached. */
+@Composable
+private fun ColumnScope.Drives(trips: List<TripRec>) {
+    val fmt = remember { java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US) }
+    val heads = listOf("Charging", "Peak", "At rest", "Warm", "Trim 1", "Trim 2", "Idle", "Warm-up")
+    Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Text("Started", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(2.2f))
+            Text("Ran", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
+            heads.forEach { Text(it, fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.weight(1.15f)) }
+            Text("Codes", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(0.8f))
+        }
+        if (trips.isEmpty()) Text("No drives recorded yet. A drive counts once the engine has run for five minutes.", fontSize = 15.sp, color = Dim, modifier = Modifier.padding(10.dp))
+        trips.takeLast(DriveRules.ROWS).reversed().forEach { t ->
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(fmt.format(java.util.Date(t.start)), fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.2f))
+                Text(DriveRules.ran(t.runS), fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Health.metrics.forEach { m -> val v = m.get(t); Text(v?.let(m.show) ?: "—", fontSize = 15.sp, color = if (v == null) Color(0xFF6C7582) else Color.White, maxLines = 1, modifier = Modifier.weight(1.15f)) }
+                Text(if (t.codes > 0) "${t.codes}" else "0", fontSize = 15.sp, fontWeight = if (t.codes > 0) FontWeight.Bold else FontWeight.Normal, color = if (t.codes > 0) Warn else Color(0xFF6C7582), modifier = Modifier.weight(0.8f))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text("The last ${DriveRules.ROWS} drives at most. Trends compares these against this vehicle's own normal; nothing here is judged.", fontSize = 13.sp, color = Dim)
+    }
+}
+
+object DriveRules {
+    /** As many drives as fit the page without scrolling. */
+    const val ROWS = 9
+    /** How long the engine ran, in whole minutes, or hours and minutes past an hour. */
+    fun ran(s: Int): String = (s / 60).let { m -> if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }
 }
 
 /** Service due, fill-ups and repairs: the part of the history the owner acts on. */

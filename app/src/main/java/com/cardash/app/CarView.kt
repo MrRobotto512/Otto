@@ -50,6 +50,19 @@ object VehicleRules {
         else -> VehicleTab.OVERVIEW
     }
 
+    /** The section a module's readings belong to, by the name the pack gives the module. Anything not engine or driveline is body and chassis, on the Overview. */
+    fun readingsTab(module: String): VehicleTab = module.lowercase(Locale.US).let { m ->
+        when {
+            "engine" in m -> VehicleTab.ENGINE
+            listOf("transmission", "transfer", "differential", "4wd", "awd").any { it in m } -> VehicleTab.DRIVETRAIN
+            else -> VehicleTab.OVERVIEW
+        }
+    }
+
+    fun readingsTitle(tab: VehicleTab?) = when (tab) {
+        VehicleTab.ENGINE -> "Engine readings"; VehicleTab.DRIVETRAIN -> "Drivetrain readings"; VehicleTab.OVERVIEW -> "Body and chassis readings"; else -> "All readings"
+    }
+
     /** Most serious first, each thing once, in the order found otherwise. Anything below "worth a look" is left out. */
     fun order(items: List<Attention>): List<Attention> =
         items.filter { it.level >= 1 }.distinctBy { it.text }.sortedByDescending { it.level.coerceAtMost(2) }
@@ -268,31 +281,49 @@ private fun Overview(items: List<Attention>) {
                     muted = engine.isEmpty(), onClick = { Ui.vehicleTab = VehicleTab.ENGINE },
                 )
                 TripPanel(Modifier.weight(2.1f).fillMaxWidth())
-                AllReadings(car)
+                SectionReadings(car, VehicleTab.OVERVIEW)
             }
         }
     }
 }
 
-/** The way to every value the vehicle's pack can read, a module at a time. */
+/** The way to the values this section's modules can report, beyond the ones it already shows. */
 @Composable
-private fun ColumnScope.AllReadings(car: Car) {
-    val more = Readings.count(Readings.jobs(Packs.forCar(car)))
-    if (more.first > 1) StatusRow(Icons.Filled.Sensors, "All readings", "${more.first} values from ${more.second} modules · sensors, solenoids, temperatures", onClick = { Readings.open = true })
+private fun ColumnScope.SectionReadings(car: Car, tab: VehicleTab) {
+    val (n, mods) = Readings.count(Readings.jobs(Packs.forCar(car), tab))
+    if (n > 0) StatusRow(
+        Icons.Filled.Sensors, VehicleRules.readingsTitle(tab),
+        "$n value${if (n == 1) "" else "s"}" + (if (mods > 1) " from $mods modules" else "") + " · sensors, solenoids, temperatures",
+        onClick = { Readings.only = tab; Readings.open = true },
+    )
 }
 
-/** Engine: the engine itself with its cylinders on the left, its readings over the last minute on the right. */
+/** Engine: the engine itself with its cylinders on the left; beside it its readings over the last minute, or its misfire history. */
 @Composable
 private fun EngineSection() {
     val car = Cars.current
     val art = EngineRules.art(car)
+    var misfires by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
-        SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  connect the adapter to read the engine")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  connect the adapter to read the engine")
+            }
+            listOf("Now" to false, "Misfires" to true).forEach { (name, v) ->
+                Spacer(Modifier.width(10.dp))
+                val pad = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                if (misfires == v) androidx.compose.material3.Button({}, contentPadding = pad) { Text(name, fontSize = 16.sp) }
+                else androidx.compose.material3.OutlinedButton({ misfires = v }, contentPadding = pad) { Text(name, fontSize = 16.sp) }
+            }
+        }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (art != null) EngineView(car, art, Modifier.weight(0.45f).fillMaxHeight())
             Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiveGrid(Modifier.weight(5f).fillMaxWidth())
-                AllReadings(car)
+                if (misfires) Box(Modifier.weight(1f).fillMaxWidth()) { MisfireWatchView() }
+                else {
+                    LiveGrid(Modifier.weight(5f).fillMaxWidth())
+                    SectionReadings(car, VehicleTab.ENGINE)
+                }
             }
         }
     }

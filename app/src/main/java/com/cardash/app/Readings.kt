@@ -35,6 +35,11 @@ class Reading(val module: String, val label: String, val value: Float, val unit:
  */
 object Readings {
     var open by mutableStateOf(false)
+    /** The Vehicle page section whose modules are listed and asked; null for all of them. */
+    var only by mutableStateOf<VehicleTab?>(null)
+    fun wants(module: String) = only.let { it == null || VehicleRules.readingsTab(module) == it }
+    /** The jobs of one section, or all of them. */
+    fun jobs(pack: Pack?, tab: VehicleTab?): List<Job> = jobs(pack).filter { tab == null || VehicleRules.readingsTab(it.module.name) == tab }
     /** True while the list is on screen: the adapter loop reads the pack's pages in turn. */
     @Volatile var watching = false
     /** The newest value of each signal, by module then label, in the pack's order. */
@@ -74,7 +79,7 @@ object Readings {
 @Composable
 fun ReadingsPage(onClose: () -> Unit) {
     val car = Cars.current
-    val jobs = Readings.jobs(Packs.forCar(car))
+    val jobs = Readings.jobs(Packs.forCar(car), Readings.only)
     val (n, mods) = Readings.count(jobs)
     DisposableEffect(Unit) { Readings.watching = true; onDispose { Readings.watching = false; Readings.reset() } }
     val got = Readings.values
@@ -85,13 +90,13 @@ fun ReadingsPage(onClose: () -> Unit) {
                 RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column {
-                    Text("All readings", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text(VehicleRules.readingsTitle(Readings.only), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
                             demo -> "Demo mode: these are only read from a real vehicle"
                             !Obd.live -> "Connect the adapter to read these"
                             Readings.note != null -> Readings.note!!
-                            got.isEmpty() -> "Reading $n values from $mods modules…"
+                            got.isEmpty() -> "Reading $n values from $mods module${if (mods == 1) "" else "s"}…"
                             else -> "${got.size} of $n read · asked only while this list is open · nothing is written to the vehicle"
                         },
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,

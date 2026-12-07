@@ -838,4 +838,23 @@ class CodeWordsTest {
         assertEquals(6, VehicleTab.values().size)
         assertEquals(VehicleTab.OVERVIEW, VehicleTab.values().first())
     }
+
+    @Test fun readingsBySectionAndDrives() {
+        // each module's readings have one home
+        assertEquals(VehicleTab.ENGINE, VehicleRules.readingsTab("Engine"))
+        assertEquals(VehicleTab.DRIVETRAIN, VehicleRules.readingsTab("Transmission"))
+        assertEquals(VehicleTab.DRIVETRAIN, VehicleRules.readingsTab("Transfer case"))
+        for (m in listOf("Body", "Climate", "Suspension", "Headlight aiming", "Cruise radar", "Pedal actuator", "IPDM", "Lane camera"))
+            assertEquals(m, VehicleTab.OVERVIEW, VehicleRules.readingsTab(m))
+        assertEquals("Engine readings", VehicleRules.readingsTitle(VehicleTab.ENGINE))
+        assertEquals("All readings", VehicleRules.readingsTitle(null))
+        // the QX56 pack splits with nothing lost and nothing listed twice
+        val pack = Packs.forCar(Cars.presets.first { it.id == "qx56" })
+        val all = Readings.count(Readings.jobs(pack)).first
+        val parts = listOf(VehicleTab.OVERVIEW, VehicleTab.ENGINE, VehicleTab.DRIVETRAIN).map { Readings.count(Readings.jobs(pack, it)).first }
+        assertTrue(all > 0); assertTrue(parts.all { it > 0 }); assertEquals(all, parts.sum())
+        assertEquals(all, Readings.count(Readings.jobs(pack, null)).first)
+        // how long a drive ran
+        assertEquals("7 min", DriveRules.ran(445)); assertEquals("1 h 5 min", DriveRules.ran(3900)); assertEquals("0 min", DriveRules.ran(30))
+    }
 }

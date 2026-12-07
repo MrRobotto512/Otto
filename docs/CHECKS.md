@@ -474,8 +474,8 @@ gives no per-cylinder counter three times running, the watch stops until the nex
   with it, Otto says so once per key-on ("Misfire test failing"), with the reading, the computer's limit and the
   cylinder with the most counted. The limit is the computer's own; Otto adds none. A cylinder counter that the
   computer reports with no limit raises nothing however high it is; it is only shown.
-- **Where it shows**: the Engine view adds the rise in the last half minute beside each count; Fault finder has a
-  Misfire watch tab with this drive's split and the last drives side by side, so a repair can be judged by the
+- **Where it shows**: the Engine view adds the rise in the last half minute beside each count; the Engine section's
+  Misfires button shows this drive's split and the last drives side by side, so a repair can be judged by the
   drives after it. Never recorded from demo data.
 
 Seen on the QX56 on 2026-12-06 by a manual read (cylinder 7: 1,666 this drive; the all-cylinders test 58 against a
@@ -503,12 +503,12 @@ every reading has one home, at most two taps from the dock. No check was added o
 
 | Section | What is there |
 |---|---|
-| Overview | What needs attention, the vehicle drawing (side and above), lights and doors, fuel, engine and battery, trip, All readings |
-| Engine | Engine view with misfire counts (5f), the engine's readings over the last minute, All readings |
-| Drivetrain | Transmission page (section 4) |
+| Overview | What needs attention, the vehicle drawing (side and above), lights and doors, fuel, engine and battery, trip, Body and chassis readings |
+| Engine | Engine view with misfire counts (5f); beside it either the engine's readings over the last minute and Engine readings (Now), or the misfire watch's this-drive table and last drives (Misfires, 5h) |
+| Drivetrain | Transmission page (section 4), with a Readings button for the Drivetrain readings |
 | Performance | Figures and timed runs beside the graph (5g). The torque page is asked for only while this section is open |
-| Faults | Fault finder (section 5): codes, the computer's own tests, parked tests, misfire watch, captured events |
-| History | Health trends and the logbook (sections 2 and 3) |
+| Faults | Fault finder (section 5): codes, the computer's own tests, parked tests, captured events |
+| History | Health trends, Drives and the logbook (sections 2 and 3). Drives lists the last nine drives side by side with the figures each recorded, exactly as kept; it judges nothing |
 
 - **Needs attention** (top of the Overview) lists what the existing checks already say, most serious first: health-check
   lines that are not normal (section 1), a failing misfire test (5h), transmission findings (section 4), start-up
@@ -517,7 +517,10 @@ every reading has one home, at most two taps from the dock. No check was added o
 - **Counts on the rail** are how many of those lines belong to each section, amber, or red when one is serious.
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
-- Still to move: misfire history into Engine, All readings split by section, trips and last drives into History.
+- **Readings by section**: the All readings list (5e) is split by the module each value comes from. Engine module
+  values are under Engine, transmission and driveline modules under Drivetrain, every other module (body, climate,
+  suspension, lamps, radar and the rest) under Body and chassis on the Overview. Only the modules of the list on
+  screen are asked, and only while it is open.
 
 ## 8. Per-vehicle status
 

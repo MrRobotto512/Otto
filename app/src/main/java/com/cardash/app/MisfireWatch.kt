@@ -202,7 +202,7 @@ object MisfireWatch {
     }
 }
 
-/** Fault finder's Misfire watch tab: this drive split by what the engine was doing, and the last drives side by side. */
+/** The Engine section's Misfires view: this drive split by what the engine was doing, and the last drives side by side. */
 @Composable
 fun MisfireWatchView() {
     val car = Cars.current

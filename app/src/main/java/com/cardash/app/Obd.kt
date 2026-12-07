@@ -522,8 +522,9 @@ object Obd {
         fun pollReadings() {
             // a module that stayed silent three rounds running is left alone until the next connection
             var skip = 0
-            while (skip++ < readJobs.size && (readSilent[readJobs[readAt % readJobs.size].module.request] ?: 0) >= 3) readAt++
+            while (skip++ < readJobs.size && readJobs[readAt % readJobs.size].module.let { (readSilent[it.request] ?: 0) >= 3 || !Readings.wants(it.name) }) readAt++
             val m = readJobs[readAt % readJobs.size].module
+            if (!Readings.wants(m.name)) return // nothing on screen belongs to another module
             if ((readSilent[m.request] ?: 0) >= 3) { if (++readEmpty == 20) Readings.note = "The modules are not answering on this vehicle"; return }
             var got = 0
             module(m.request, m.reply) {

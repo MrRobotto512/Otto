@@ -49,7 +49,6 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
     var page by remember { mutableIntStateOf(0) }
     var m06 by remember { mutableStateOf(false) }
     var tests by remember { mutableStateOf(false) }
-    var watch by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (Diag.scan == null && Obd.live) Diag.startScan() }
     DisposableEffect(Unit) { onDispose { Diag.stopTest() } }
@@ -83,14 +82,12 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                 Column(Modifier.weight(0.37f).fillMaxHeight().panel().padding(10.dp)) {
                     val faults = scan?.faults.orEmpty()
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06 && !tests && !watch, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false; watch = false }
+                        Tab("Overview", "Live data", Icons.Filled.Dashboard, fault == null && snap == null && !m06 && !tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false }
                         val bad = Diag.mode06.count { !it.pass }
-                        Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; watch = false; m06 = true }
+                        Tab("Mode 06", when { Diag.mode06.isEmpty() -> "Monitor tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, Icons.Filled.Checklist, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Tab("Tests", "No code needed", Icons.Filled.BatteryChargingFull, tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; watch = false; tests = true }
-                        val hit = MisfireWatch.current(Cars.current.id, System.currentTimeMillis())?.counts?.count { it.value > 0 }
-                        Tab("Misfires", when (hit) { null -> "Every drive"; 0 -> "None counted"; else -> "$hit cylinder${if (hit > 1) "s" else ""}" }, Icons.Filled.ShowChart, watch, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false; watch = true }
+                        Tab("Tests", "No code needed", Icons.Filled.BatteryChargingFull, tests, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = true }
                     }
                     // the list scrolls rather than squeezing: with a pager and captured events below, a share of the
                     // leftover height came to nothing and the codes vanished
@@ -104,7 +101,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                         faults.drop(pg * per).take(per).forEach { f ->
                             Column(
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (f == fault) Accent.copy(alpha = 0.28f) else Row0)
-                                    .clickable { fault = f; snap = null; m06 = false; tests = false; watch = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(f.code, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -121,7 +118,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                     if (Diag.snapshots.isNotEmpty()) {
                         Label("CAPTURED EVENTS (${Diag.snapshots.size})")
                         Diag.snapshots.take(2).forEach { s ->
-                            Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false; tests = false; watch = false }
+                            Tab(s.reason, clock(s.at), Icons.Filled.ShowChart, snap === s) { snap = s; fault = null; m06 = false; tests = false }
                         }
                     }
                     }
@@ -132,7 +129,6 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                     when {
                         f != null -> FaultDetail(f, scan) { confirmClear = true }
                         s != null -> SnapshotView(s)
-                        watch -> MisfireWatchView()
                         tests -> TestsView()
                         m06 -> Mode06View(scan != null)
                         else -> Overview(scan)
