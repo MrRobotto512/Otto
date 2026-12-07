@@ -140,7 +140,7 @@ On a vehicle whose pack has a Transmission page with confirmed solenoid currents
 panel is built around shifting instead of engine figures. It judges nothing and raises no warning.
 
 - **Gear, converter lock and slip** are calculated from engine speed and road speed, as in the table above.
-- **Last shift** is the newest line of Recent shifts.
+- The last shift is not repeated here: Recent shifts is the panel beside it.
 - **Solenoid current**: one straight bar per solenoid (line pressure, converter clutch, low brake, front brake,
   high/low reverse, input clutch, direct clutch, 2-3-4-6 brake). The bar and the number are the current the
   transmission computer reports as measured, in amps, on a fixed 0 to 1 A scale; a tick marks the current it

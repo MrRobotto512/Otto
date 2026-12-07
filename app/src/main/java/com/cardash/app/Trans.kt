@@ -362,9 +362,7 @@ private fun Line(label: String, value: String, color: Color = Color.White, spec:
 private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
     // values only while the link is up: a dropped connection must not leave the last answer on screen
     val v = Trans.shifting?.takeIf { Obd.live } ?: ShiftRules.view(page, null)
-    val last = Trans.shifts.firstOrNull()
     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
-    Line("Last shift", last?.let { "${ordinal(it.from)} → ${ordinal(it.to)}  ${it.rpm} rpm" } ?: "—", if (last != null && last.flareRpm > 0) Bad else Color.White)
     Text("SOLENOID AMPS  ·  tick = commanded", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp), maxLines = 1)
     v.solenoids.forEach { s ->
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -381,7 +379,7 @@ private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
     Spacer(Modifier.height(3.dp))
     Line("Line pressure target", v.lineKpa?.let { if (Prefs.imperial) "${(it * 0.145038f).toInt()} psi" else "${it.toInt()} kPa" } ?: "—")
     // degrees are not confirmed (docs/CHECKS.md 4a), so the sensor voltage is all that is shown
-    Line("Fluid temp sensor  ·  degrees not confirmed", v.fluidV?.let { "%.2f V".format(it) } ?: "—")
+    Line("Fluid sensor (no °C yet)", v.fluidV?.let { "%.2f V".format(it) } ?: "—")
     Spacer(Modifier.weight(1f))
     Trans.shiftNote?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
 }
