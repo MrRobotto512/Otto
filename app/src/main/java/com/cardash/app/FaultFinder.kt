@@ -223,6 +223,7 @@ private fun TestsView() {
                     Text(kind.blurb, fontSize = 15.sp, color = Color(0xFFD5DAE1), lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
                     if (!Obd.live) Text("Connect the adapter first (or turn on demo mode to try it).", fontSize = 14.sp, color = Warn)
                     else if (Obd.status == ObdStatus.DEMO) Text("Demo mode: the readings will be made up.", fontSize = 14.sp, color = Warn)
+                    if (kind == TestKind.BATTERY || kind == TestKind.ALTERNATOR) PartArt(R.drawable.part_charging_lines, R.drawable.part_charging_fill, 1500f / 660f, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
                 }
             }
         }

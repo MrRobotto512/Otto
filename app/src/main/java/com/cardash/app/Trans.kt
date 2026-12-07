@@ -402,7 +402,9 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                     Line("Throttle", d.throttlePct?.let { "${it.toInt()}%" } ?: "—")
                     Line("Locked speed, this gear", if (n != null && n.gear >= 0) "${n.lockedRpm} rpm" else "—")
                     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
-                    Spacer(Modifier.weight(1f))
+                    // the drawing is of a longitudinal automatic, so only the rear-drive V8 trucks get it
+                    if (EngineRules.art(Cars.current) != null) PartArt(R.drawable.part_trans_lines, R.drawable.part_trans_fill, 1500f / 735f, Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp))
+                    else Spacer(Modifier.weight(1f))
                     Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
                     Text(
                         "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
@@ -432,6 +434,8 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                                 if (s.flareRpm > 0) "flare +${s.flareRpm} rpm" else if (s.to > s.from) "clean" else "downshift",
                             )
                         }
+                        // with few shifts listed there is room for the rear-drive driveline
+                        if (Trans.shifts.size <= 2 && EngineRules.art(Cars.current) != null) PartArt(R.drawable.part_driveline_lines, R.drawable.part_driveline_fill, 1500f / 822f, Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp))
                     }
                 }
             }

@@ -517,6 +517,11 @@ every reading has one home, at most two taps from the dock. No check was added o
 - **Counts on the rail** are how many of those lines belong to each section, amber, or red when one is serious.
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
+- **Part drawings**: the Drivetrain section shows a line drawing of a longitudinal automatic transmission, and of a
+  rear-wheel-drive driveline while two or fewer shifts are listed; the battery and alternator tests show an
+  alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this
+  vehicle's own parts, and nothing on them is a reading. The two driveline drawings appear only for the rear-drive
+  V8 trucks.
 - **Readings by section**: the All readings list (5e) is split by the module each value comes from. Engine module
   values are under Engine, transmission and driveline modules under Drivetrain, every other module (body, climate,
   suspension, lamps, radar and the rest) under Body and chassis on the Overview. Only the modules of the list on

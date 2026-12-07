@@ -225,6 +225,21 @@ fun TruckFromAbove(car: Car, body: BodyData?, modifier: Modifier, psi: List<Floa
 }
 
 /** A drawing at the largest size that fits, with [marks] laid exactly over it. */
+/**
+ * A plain line drawing of a part, at the largest size that fits: outlines over a faint fill, in the same style as
+ * the vehicle drawings. It is a picture of the kind of part, not of this vehicle's own, and it shows no reading.
+ */
+@Composable
+fun PartArt(lines: Int, fill: Int, ratio: Float, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val w = minOf(maxWidth, maxHeight * ratio)
+        Box(Modifier.size(w, w / ratio)) {
+            Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0x338FA3C8)))
+            Image(painterResource(lines), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(LINE))
+        }
+    }
+}
+
 @Composable
 private fun Picture(lines: Int, fill: Int, ratio: Float, car: Car, modifier: Modifier, marks: @Composable BoxScope.() -> Unit) {
     BoxWithConstraints(modifier.fillMaxHeight(), contentAlignment = Alignment.Center) {
