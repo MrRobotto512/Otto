@@ -349,7 +349,7 @@ private fun EngineSection() {
             Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (misfires) Box(Modifier.weight(1f).fillMaxWidth()) { MisfireWatchView() }
                 else {
-                    if (last != null) KeptGrid(VehicleRules.keptEngine(last), 3, last.start, Modifier.weight(1f).fillMaxWidth(), note = "Engine speed, load, throttle, air flow and intake air appear once connected")
+                    if (last != null) KeptGrid(VehicleRules.keptEngine(last), 3, last.start, Modifier.weight(1f).fillMaxWidth(), note = "Speed, load, throttle and air flow appear once connected")
                     else LiveGrid(Modifier.weight(1f).fillMaxWidth())
                     SectionReadings(car, VehicleTab.ENGINE)
                 }

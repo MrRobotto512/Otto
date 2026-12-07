@@ -217,7 +217,7 @@ fun KeptGrid(items: List<VehicleRules.Kept>, cols: Int, start: Long, modifier: M
             }
         }
         if (note != null) Row(Modifier.fillMaxWidth().height(44.dp).vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(note, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(note, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
