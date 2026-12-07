@@ -148,6 +148,8 @@ panel is built around shifting instead of engine figures. It judges nothing and 
   current has not been confirmed on this transmission, so the panel shows the current and stops there.
 - **Line pressure target** is the computer's own target in kPa (psi with imperial units), as read. It is a target,
   not a measured pressure; this transmission reports no measured line pressure.
+- The note that gear ratios and tire size are factory figures is left off this panel for room; the page's
+  heading already says the gear is calculated from engine speed and road speed.
 - **Fluid temperature** is shown as the sensor's voltage only. The pack has a candidate for degrees but it is not
   confirmed, so no temperature is shown until a recording with the scan tool's temperature beside it (cold and
   warm) confirms the conversion.

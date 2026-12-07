@@ -847,7 +847,7 @@ class CodeWordsTest {
         assertEquals(PerfRules.torqueJob(pack)!!.second.read, page.read)
         // no answer: the eight solenoids are named and nothing has a value
         val empty = ShiftRules.view(page, null)
-        assertEquals(listOf("Line pressure", "Converter clutch", "Low brake", "Front brake", "High/low reverse clutch", "Input clutch", "Direct clutch", "2-3-4-6 brake"), empty.solenoids.map { it.name })
+        assertEquals(listOf("Line pressure", "Converter clutch", "Low brake", "Front brake", "High/low reverse", "Input clutch", "Direct clutch", "2-3-4-6 brake"), empty.solenoids.map { it.name })
         assertTrue(empty.solenoids.all { it.commanded == null && it.measured == null }); assertNull(empty.lineKpa); assertNull(empty.fluidV)
         assertTrue(ShiftRules.view(page, IntArray(40)).solenoids.all { it.measured == null })
         // a whole answer: commanded and measured pair up, also where the two labels differ

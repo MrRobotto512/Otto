@@ -332,8 +332,9 @@ object ShiftRules {
         val meas = HashMap<String, Float?>()
         for (s in page.signals) if (isAmp(s)) {
             val k = key(s)
-            if (s.label.endsWith(", measured")) meas[k] = v(s) else { cmd[k] = v(s); names[k] = title(s) }
-            names.getOrPut(k) { title(s) }
+            if (s.label.endsWith(", measured")) meas[k] = v(s) else cmd[k] = v(s)
+            // where the two labels differ the shorter one names the row
+            names[k] = names[k]?.takeIf { it.length <= title(s).length } ?: title(s)
         }
         fun one(label: String, unit: String) = page.signals.firstOrNull { it.confirmed && !it.isBit && it.unit == unit && it.label == label }?.let(::v)
         return View(names.map { (k, n) -> Solenoid(n, cmd[k], meas[k]) }, one("Line pressure target", "kPa"), one("Fluid temperature sensor", "V"))
@@ -364,23 +365,23 @@ private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
     val last = Trans.shifts.firstOrNull()
     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
     Line("Last shift", last?.let { "${ordinal(it.from)} → ${ordinal(it.to)}  ${it.rpm} rpm" } ?: "—", if (last != null && last.flareRpm > 0) Bad else Color.White)
-    Text("SOLENOID CURRENT  ·  measured, tick = commanded", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(top = 8.dp, bottom = 3.dp), maxLines = 1)
+    Text("SOLENOID AMPS  ·  tick = commanded", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp), maxLines = 1)
     v.solenoids.forEach { s ->
-        Row(Modifier.fillMaxWidth().height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(s.name, fontSize = 13.5.sp, color = Dim, modifier = Modifier.width(132.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(s.name, fontSize = 13.sp, lineHeight = 15.sp, color = Dim, modifier = Modifier.width(132.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x1AFFFFFF))) {
                 Box(Modifier.fillMaxWidth(ShiftRules.share(s.measured)).fillMaxHeight().background(Accent))
                 if (s.commanded != null) Box(Modifier.fillMaxWidth(ShiftRules.share(s.commanded)).fillMaxHeight()) {
                     Box(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight().background(Color.White))
                 }
             }
-            Text(s.measured?.let { "%.2f A".format(it) } ?: "  —   ", fontSize = 14.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
+            Text(s.measured?.let { "%.2f A".format(it) } ?: "  —   ", fontSize = 13.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(start = 8.dp), maxLines = 1)
         }
     }
-    Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(3.dp))
     Line("Line pressure target", v.lineKpa?.let { if (Prefs.imperial) "${(it * 0.145038f).toInt()} psi" else "${it.toInt()} kPa" } ?: "—")
-    Line("Fluid temp sensor", v.fluidV?.let { "%.2f V".format(it) } ?: "—")
-    Text("Fluid temperature in degrees is not confirmed yet, so it is not shown.", fontSize = 12.sp, color = Dim, lineHeight = 16.sp)
+    // degrees are not confirmed (docs/CHECKS.md 4a), so the sensor voltage is all that is shown
+    Line("Fluid temp sensor  ·  degrees not confirmed", v.fluidV?.let { "%.2f V".format(it) } ?: "—")
     Spacer(Modifier.weight(1f))
     Trans.shiftNote?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
 }
@@ -451,16 +452,17 @@ fun TransPage(onClose: (() -> Unit)? = null) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(0.36f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("NOW", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                    val shiftPage = ShiftRules.job(Packs.forCar(Cars.current))?.second
                     if (Trans.direct) DirectNow(box) else {
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(if (n == null) "—" else if (n.gear < 0) "–" else ordinal(n.gear), fontSize = 64.sp, fontWeight = FontWeight.Bold, lineHeight = 66.sp)
+                        Text(if (n == null) "—" else if (n.gear < 0) "–" else ordinal(n.gear), fontSize = if (shiftPage != null) 44.sp else 64.sp, fontWeight = FontWeight.Bold, lineHeight = if (shiftPage != null) 46.sp else 66.sp)
                         Spacer(Modifier.width(12.dp))
                         Text(
                             when { !Obd.live -> "No vehicle data"; n == null -> "Waiting for speed"; else -> n.state },
-                            fontSize = 18.sp, color = if (n?.locked == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
+                            fontSize = 18.sp, color = if (n?.locked == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = if (shiftPage != null) 8.dp else 14.dp), maxLines = 1,
                         )
                     }
-                    if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (shiftPage != null) 4.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         box.ratios.indices.forEach { i ->
                             val on = n?.gear == i
                             Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Accent) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
@@ -468,7 +470,6 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                             }
                         }
                     }
-                    val shiftPage = ShiftRules.job(Packs.forCar(Cars.current))?.second
                     if (shiftPage != null) ShiftNow(shiftPage, n) else {
                         Line("Engine speed", d.rpm?.let { "${it.toInt()} rpm" } ?: "—")
                         Line("Road speed", d.speedKmh?.let { "${Fmt.speed(it)} ${Fmt.speedUnit}" } ?: "—")
@@ -478,8 +479,8 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                         Spacer(Modifier.weight(1f))
                     }
                     Trans.directError?.let { Text(it, fontSize = 13.sp, color = Warn, lineHeight = 17.sp, modifier = Modifier.padding(bottom = 6.dp)) }
-                    Text(
-                        if (shiftPage != null) "Gear and slip are worked out from the factory ratios and tire size." else "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
+                    if (shiftPage == null) Text(
+                        "Gear ratios, axle and tire size are the factory figures for this truck. Different tires move every number here.",
                         fontSize = 12.sp, color = Dim, lineHeight = 16.sp,
                     )
                     }
