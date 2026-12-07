@@ -41,6 +41,8 @@ object Ui {
     var mediaFocus by mutableStateOf(false)
     /** The map's search box is open. */
     var searchOpen by mutableStateOf(false)
+    /** How many search boxes are on screen right now. */
+    var searchBoxes = 0
     /**
      * Looking for somewhere: the search box is open or its results are pinned on the map, and no route has started.
      * While this holds the map has the whole screen above the dock, and the other panels are away.

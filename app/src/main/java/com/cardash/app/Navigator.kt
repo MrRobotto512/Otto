@@ -272,13 +272,13 @@ fun ResumeOffer(modifier: Modifier) {
     // left unanswered it steps aside; the trip is still remembered for the next start
     androidx.compose.runtime.LaunchedEffect(p) { kotlinx.coroutines.delay(60_000); if (Prefs.pendingTrip === p) Prefs.pendingTrip = null }
     Surface(
-        modifier.widthIn(max = 640.dp), shape = RoundedCornerShape(22.dp), color = Color(0xF5101319), contentColor = Color.White,
+        modifier.widthIn(max = 640.dp), shape = RoundedCornerShape(22.dp), color = tc(0xF5101319), contentColor = Color.White,
         border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF3F8F2F)), shadowElevation = 16.dp,
     ) {
         Column(Modifier.padding(22.dp)) {
             Text("RESUME YOUR ROUTE?", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color(0xFF9BD08A))
             Text(p.name, fontFamily = Raj, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 40.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (p.detail.isNotBlank()) Text(p.detail, fontSize = 17.sp, lineHeight = 22.sp, color = Color(0xFFCDD3DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (p.detail.isNotBlank()) Text(p.detail, fontSize = 17.sp, lineHeight = 22.sp, color = tc(0xFFCDD3DB), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 androidx.compose.material3.Button(
@@ -460,7 +460,7 @@ private fun ThenPill() {
 
 // ---------------------------------------------------------------- up ahead
 
-private val AheadBlue = Color(0xFF1D4F91)
+private val AheadBlue: Color get() = if (Theme.alt) Theme.Surf else Color(0xFF1D4F91)
 private val AHEAD_KINDS = listOf(Icons.Filled.LocalGasStation to "Fuel", Icons.Filled.Restaurant to "Food", Icons.Filled.LocalCafe to "Coffee")
 
 /** The next fuel, food and coffee stop along the route, each with how far along the route it is. No map pins. */
@@ -480,7 +480,7 @@ private fun UpAhead(onClose: () -> Unit) {
             AHEAD_KINDS.forEachIndexed { k, (icon, label) ->
                 val stop = Nav.ahead.filter { it.kind == k && it.atM > here + 60 }.minByOrNull { it.atM }
                 Row(
-                    Modifier.fillMaxWidth().height(58.dp).background(if (picked == k) Color(0xFF153C70) else Color.Transparent)
+                    Modifier.fillMaxWidth().height(58.dp).background(if (picked == k) (if (Theme.alt) Theme.Line else Color(0xFF153C70)) else Color.Transparent)
                         .clickable(enabled = stop != null) { picked = if (picked == k) -1 else k }.padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -124,7 +124,8 @@ object MapPad {
 
 /** Colours of the controls drawn over the map (search box, chips, round buttons); cyan in the Holo style. */
 internal object Chrome {
-    private fun pick(base: Long, holo: Long) = Color(if (Prefs.theme == 10) holo else base)
+    // the Green and Olive themes recolour the map's cards like everything else, so no blue is left on them
+    private fun pick(base: Long, holo: Long) = if (Theme.alt) tc(base) else Color(if (Prefs.theme == 10) holo else base)
     val glass get() = pick(0xF0151920, 0xE6061420)
     val chip get() = pick(0xFF242B36, 0xFF0D2B3A)
     val accent get() = pick(0xFF8FB8FF, 0xFF63E6FF)
@@ -132,6 +133,8 @@ internal object Chrome {
     val dim get() = pick(0xFF8B94A1, 0xFF6E97A8)
     val locate get() = pick(0xFF3D8BFF, 0xFF63E6FF)
     val strong get() = pick(0xFF1456C8, 0xFF0F6F8F)
+    /** What is written on [strong]: the themes' fill is light, so dark there. */
+    val onStrong: Color get() = if (Theme.alt) Theme.Bg else Color.White
     val selected get() = pick(0xFF16284A, 0xFF0C3444)
 }
 
@@ -701,7 +704,7 @@ fun MapPanel(modifier: Modifier = Modifier) {
             if (route != null) Surface(
                 Modifier.size(56.dp).clip(CircleShape).clickable { Prefs.nav3d = !Prefs.nav3d; Prefs.save(); ctl.following = true },
                 shape = CircleShape, color = if (Prefs.nav3d) Chrome.strong else Chrome.glass, shadowElevation = 6.dp,
-            ) { Box(contentAlignment = Alignment.Center) { Text(if (Prefs.nav3d) "3D" else "2D", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White) } }
+            ) { Box(contentAlignment = Alignment.Center) { Text(if (Prefs.nav3d) "3D" else "2D", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (Prefs.nav3d) Chrome.onStrong else Color.White) } }
             if (!ctl.following) MapButton(Icons.Filled.MyLocation, tint = Chrome.locate) { ctl.recenter() }
             if (zoomShown) {
                 MapButton(Icons.Filled.Add) { ctl.zoomBy(1.0) }
@@ -783,7 +786,12 @@ internal fun SearchBox() {
     var focused by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var open by Ui::searchOpen
-    DisposableEffect(Unit) { onDispose { Ui.searchOpen = false } }
+    // Opening the search widens the map, which can move this box to another place in the layout: the old one leaves and
+    // a new one arrives in the same pass. Only when none is left does the search close.
+    DisposableEffect(Unit) {
+        Ui.searchBoxes++
+        onDispose { Ui.searchBoxes--; android.os.Handler(android.os.Looper.getMainLooper()).post { if (Ui.searchBoxes <= 0) Ui.searchOpen = false } }
+    }
     val focus = LocalFocusManager.current
 
     LaunchedEffect(query) {
@@ -918,7 +926,7 @@ internal fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(
-                            Modifier.size(30.dp).clip(CircleShape).background(if (sel) Color(0xFF2F7BFF) else Color(0xFFFF7A1A)),
+                            Modifier.size(30.dp).clip(CircleShape).background(if (sel) tc(0xFF2F7BFF) else Color(0xFFFF7A1A)),
                             contentAlignment = Alignment.Center,
                         ) { Text("${i + 1}", fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                         Spacer(Modifier.width(12.dp))
@@ -949,7 +957,7 @@ internal fun ResultsPanel(maxList: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun NavBanner(narrow: Boolean = false) {
     val step = Nav.nextStep
-    Surface(shape = RoundedCornerShape(22.dp), color = Chrome.strong, contentColor = Color.White, shadowElevation = 8.dp) {
+    Surface(shape = RoundedCornerShape(22.dp), color = Chrome.strong, contentColor = Chrome.onStrong, shadowElevation = 8.dp) {
         Row(Modifier.fillMaxWidth().stepIn(step).padding(if (narrow) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(maneuverIcon(step), null, Modifier.size(if (narrow) 40.dp else 56.dp))
             Spacer(Modifier.width(if (narrow) 8.dp else 12.dp))

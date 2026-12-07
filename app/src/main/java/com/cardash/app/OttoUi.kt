@@ -76,7 +76,7 @@ fun OttoPanel(modifier: Modifier = Modifier) {
     Row(
         modifier.popIn(Unit).padding(bottom = 12.dp).widthIn(max = 760.dp).fillMaxWidth(0.8f)
             .shadow(24.dp, shape).clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xF71A1F2E), Color(0xF70D1019))))
+            .background(Brush.verticalGradient(listOf(tc(0xF71A1F2E), tc(0xF70D1019))))
             .border(1.5.dp, Brush.linearGradient(listOf(OttoC.copy(alpha = 0.8f), OttoB.copy(alpha = 0.8f))), shape)
             .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -94,7 +94,7 @@ fun OttoPanel(modifier: Modifier = Modifier) {
                 fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OttoC, maxLines = 1,
             )
             if (Otto.heard.isNotBlank()) Text(
-                "“${Otto.heard}”", fontSize = 15.sp, fontStyle = FontStyle.Italic, color = Color(0xFFAEB7C6),
+                "“${Otto.heard}”", fontSize = 15.sp, fontStyle = FontStyle.Italic, color = tc(0xFFAEB7C6),
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             if (Otto.reply.isNotBlank()) {
@@ -106,11 +106,11 @@ fun OttoPanel(modifier: Modifier = Modifier) {
                 Text(text, fontSize = size.sp, lineHeight = (size * 1.3f).sp, color = Color.White, modifier = Modifier.padding(top = 2.dp))
                 if (pages.size > 1) PagerBar(page, pages.size) { page = it }
             } else if (Otto.state == Otto.State.LISTENING && Otto.heard.isBlank()) Text(
-                "Try “take me to the nearest gas station” or “how's the car doing?”", fontSize = 15.sp, color = Color(0xFF8B94A1),
+                "Try “take me to the nearest gas station” or “how's the car doing?”", fontSize = 15.sp, color = tc(0xFF8B94A1),
             )
         }
         Box(Modifier.size(44.dp).clip(CircleShape).clickable { Otto.close() }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Close, "Close", tint = Color(0xFF8B94A1))
+            Icon(Icons.Filled.Close, "Close", tint = tc(0xFF8B94A1))
         }
     }
 }
