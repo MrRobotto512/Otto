@@ -603,15 +603,24 @@ object Health {
     const val VOLT_NOTE = "Voltages are read at the diagnostic port; a meter at the battery confirms them."
     fun aboutVolts(title: String) = title.contains("harging") || title.contains("attery")
 
+    /** A charging fault and a low battery are shown as one finding: the second is listed inside the first. */
+    private val CHARGE_FAULTS = setOf("Charging is weak", "The battery is not being charged")
+    fun group(finds: List<HealthNote>): List<Pair<HealthNote, HealthNote?>> {
+        val lead = finds.firstOrNull { it.title in CHARGE_FAULTS }
+        val batt = finds.firstOrNull { it.title.endsWith("low before starting") }
+        if (lead == null || batt == null) return finds.map { it to null }
+        return finds.filter { it !== batt }.map { it to if (it === lead) batt else null }
+    }
+
     val metrics = listOf(
-        Metric("Charging voltage", "Engine running; read at the diagnostic port", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
-        Metric("Charging peak", "Highest on each drive; about 14 V is healthy", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
-        Metric("Battery, key on", "Before starting; read at the diagnostic port", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
-        Metric("Coolant, warm", "Once the engine is fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
-        Metric("Fuel trim, bank 1", "Fuel the computer adds or removes", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
+        Metric("Charging voltage", "Engine running · diagnostic port", { it.chargeV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Charging peak", "Healthy is about 14 V", { it.peakV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Battery, key on", "Before starting · diagnostic port", { it.restV }) { String.format(Locale.US, "%.1f V", it) },
+        Metric("Coolant, warm", "Once fully warm", { it.warmC }) { Fmt.temp(it) + Fmt.tempUnit },
+        Metric("Fuel trim, bank 1", "Fuel added or removed", { it.ltft1 }) { String.format(Locale.US, "%+.0f%%", it) },
         Metric("Fuel trim, bank 2", "The other side of the engine", { it.ltft2 }) { String.format(Locale.US, "%+.0f%%", it) },
-        Metric("Warm idle speed", "Stopped, foot off the pedal, engine warm", { it.idleRpm }) { "${it.roundToInt()} rpm" },
-        Metric("Warm-up time", "From a cold start to 80°C / 176°F", { it.warmUpS }) { String.format(Locale.US, "%.0f min", it / 60f) },
+        Metric("Warm idle speed", "Stopped, foot off, engine warm", { it.idleRpm }) { "${it.roundToInt()} rpm" },
+        Metric("Warm-up time", "Cold start to 80°C / 176°F", { it.warmUpS }) { String.format(Locale.US, "%.0f min", it / 60f) },
     )
 
     /** The drives for the car in use; made-up ones in demo mode so the page can be tried. */
@@ -747,7 +756,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                         Spacer(Modifier.width(10.dp))
                         Text(if (list.isEmpty()) "Nothing to compare yet." else "Nothing unusual in the recent drives.", fontSize = 18.sp, fontWeight = FontWeight.Medium)
                     }
-                    finds.forEach { f ->
+                    Health.group(finds).forEach { (f, with) ->
                         val c = LEVEL_COLOR[f.level]
                         Column(Modifier.fillMaxWidth().vpanel(if (f.level == 0) Look.Edge else c.copy(alpha = 0.6f)).padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -757,26 +766,36 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                             }
                             Text(f.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp, modifier = Modifier.padding(top = 4.dp))
                             Text(f.detail, fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB), modifier = Modifier.padding(top = 2.dp))
+                            if (with != null) {
+                                Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Look.Edge))
+                                Text("Seen with it: ${with.title.replaceFirstChar { it.lowercase() }}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
+                                Text(with.detail, fontSize = 13.sp, lineHeight = 17.sp, color = Dim, modifier = Modifier.padding(top = 2.dp))
+                            }
                         }
                     }
                     Text("An early warning from what the engine computer reports, not a diagnosis. A warning light or a gauge in the red always comes first.", fontSize = 13.sp, lineHeight = 17.sp, color = Dim)
                 }
                 // ---- the figures it tracks
-                Column(Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Health.metrics.forEach { m ->
-                        val now = Health.recent(list, m.get)
-                        val was = Health.normal(list, m.get)
-                        val series = list.takeLast(30).mapNotNull(m.get)
-                        Row(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                Text(m.about, fontSize = 13.sp, lineHeight = 16.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            }
-                            Spark(series, Modifier.width(130.dp).height(40.dp))
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.width(150.dp), horizontalAlignment = Alignment.End) {
-                                Text(now?.let(m.show) ?: "—", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(if (was != null) "normally ${m.show(was)}" else if (now != null) "still learning" else "not seen yet", fontSize = 13.sp, color = Dim, maxLines = 1)
+                // two columns of four, so every figure is in view without scrolling
+                Column(Modifier.weight(0.58f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Health.metrics.chunked(2).forEach { pair ->
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { m ->
+                                val now = Health.recent(list, m.get)
+                                val was = Health.normal(list, m.get)
+                                val series = list.takeLast(30).mapNotNull(m.get)
+                                Column(Modifier.weight(1f).fillMaxHeight().vpanel().padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(m.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text(now?.let(m.show) ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (now == null) Dim else Color.White, maxLines = 1)
+                                    }
+                                    Text(m.about, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(Modifier.weight(1f).padding(top = 4.dp), verticalAlignment = Alignment.Bottom) {
+                                        Spark(series, Modifier.weight(1f).fillMaxHeight())
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(if (was != null) "normally ${m.show(was)}" else if (now != null) "still learning" else "not seen yet", fontSize = 12.sp, color = Dim, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }

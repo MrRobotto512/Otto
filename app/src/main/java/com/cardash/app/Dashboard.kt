@@ -164,7 +164,8 @@ fun TripCard() {
         Spacer(Modifier.width(10.dp))
         val parts = buildList {
             add(Fmt.tripDist(Obd.tripKm))
-            add(Fmt.duration(((now - Obd.tripStart).coerceAtLeast(0) / 1000).toDouble()))
+            // until the trip has moved, the time is only the clock running
+            if (VehicleRules.tripMoved(Obd.tripKm)) add(Fmt.duration(((now - Obd.tripStart).coerceAtLeast(0) / 1000).toDouble()))
             Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { add("$it ${Fmt.economyUnit}") }
         }
         Text(parts.joinToString(" · "), fontSize = 17.sp, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

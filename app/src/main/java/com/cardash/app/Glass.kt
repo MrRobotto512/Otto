@@ -159,7 +159,7 @@ private fun GlassVehicle(d: VehicleData, roomy: Boolean, modifier: Modifier) {
         if (roomy) {
             val tick = ticker(5000)
             val tripS = androidx.compose.runtime.remember(tick) { ((System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(0) / 1000).toDouble() }
-            InfoRow(Icons.Filled.Schedule, "Trip time", Fmt.duration(tripS))
+            InfoRow(Icons.Filled.Schedule, "Trip time", if (VehicleRules.tripMoved(Obd.tripKm)) Fmt.duration(tripS) else "—")
             InfoRow(Icons.Filled.Eco, "Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—")
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

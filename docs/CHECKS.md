@@ -580,6 +580,15 @@ every reading has one home, at most two taps from the dock. No check was added o
 - **Voltage findings**: where the figure is read is said once, in one line above the findings ("Voltages are read
   at the diagnostic port; a meter at the battery confirms them."), shown only when a charging or battery finding is
   listed. The findings themselves stay short so two fit in view.
+- **Charging and battery together**: when "Charging is weak" or "The battery is not being charged" is listed along
+  with a low-battery-before-starting note, History shows them as one finding, the battery note inside the charging
+  one under "Seen with it". Display only: both are still recorded, counted and warned about separately.
+- **History trends** are eight tiles in two columns of four, all in view; nothing on the Trends tab scrolls unless
+  more findings are listed than fit.
+- **Engine tile limits**: the Coolant tile prints "warns at 230°F" and the Battery tile "warns under 12.5 V", the
+  two live-check limits of section 1. No other tile prints a range, because no other limit is proven.
+- **Trip time** on every screen (and when Otto is asked) shows a dash until the trip has moved 50 m, as on the
+  Vehicle page; before that it is only the clock running.
 - **Part drawings**: the Drivetrain section shows a line drawing of a rear-wheel-drive driveline while two or
   fewer shifts are listed (there is no drawing of the transmission itself: the panel beside it is about shifting, 4a); the battery and alternator tests show an
   alternator and battery before a test is run. They are pictures of the kind of part, made for Otto, not of this

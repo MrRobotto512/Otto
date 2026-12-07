@@ -48,9 +48,12 @@ fun checkTone(d: VehicleData, vararg names: String): Color =
 
 /** A reading: its name, the value, the unit, then either its last minute as a line or how full it is as a straight bar. */
 @Composable
-fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, share: Float? = null, series: Series? = null, onClick: (() -> Unit)? = null) {
+fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, share: Float? = null, series: Series? = null, limit: String? = null, onClick: (() -> Unit)? = null) {
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row {
+            Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (limit != null) Text(limit, fontSize = 11.sp, color = Color(0xFF6C7582), maxLines = 1, softWrap = false)
+        }
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
             Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)

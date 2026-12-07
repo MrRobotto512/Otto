@@ -813,6 +813,17 @@ class CodeWordsTest {
         assertNull(run(Sprint(0f, 60 * PerfRules.MILE), gap = 6.0))    // readings missing for three seconds
     }
 
+    @Test fun chargingAndBatteryShownTogether() {
+        val weak = HealthNote(1, "Charging is weak", "a"); val batt = HealthNote(0, "The battery is low before starting", "b"); val hot = HealthNote(0, "The engine is running hot", "c")
+        val g = Health.group(listOf(weak, batt, hot))
+        assertEquals(listOf("Charging is weak", "The engine is running hot"), g.map { it.first.title })
+        assertEquals("The battery is low before starting", g[0].second?.title); assertNull(g[1].second)
+        // alone, each stays its own finding
+        assertEquals(2, Health.group(listOf(batt, hot)).size); assertTrue(Health.group(listOf(batt, hot)).all { it.second == null })
+        assertEquals(1, Health.group(listOf(weak)).size)
+        assertEquals("warns under 12.5 V", VehicleRules.tileLimit("volt")); assertNull(VehicleRules.tileLimit("trim1"))
+    }
+
     @Test fun vehiclePageSections() {
         val items = listOf(
             Attention(1, "Fuel: low fuel", VehicleTab.OVERVIEW),

@@ -96,7 +96,7 @@ fun TrioLayout() {
                     val hours = (System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(0) / 3_600_000.0
                     val dist = Fmt.tripDist(Obd.tripKm)
                     TrioStat("Distance", dist.substringBefore(' '), dist.substringAfter(' '), Modifier.weight(1f))
-                    TrioStat("Time", "%d:%02d".format(hours.toInt(), ((hours * 60) % 60).toInt()), "h:m", Modifier.weight(1f))
+                    TrioStat("Time", if (VehicleRules.tripMoved(Obd.tripKm)) "%d:%02d".format(hours.toInt(), ((hours * 60) % 60).toInt()) else "—", "h:m", Modifier.weight(1f))
                     TrioStat("Economy", Fmt.economy(Obd.tripKm, Obd.tripFuelL) ?: "—", Fmt.economyUnit, Modifier.weight(1f))
                 }
             }

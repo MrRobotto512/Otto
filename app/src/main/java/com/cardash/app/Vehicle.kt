@@ -196,7 +196,7 @@ fun LiveGrid(modifier: Modifier) {
                         else -> Triple("Battery", f1(d.voltage), "V")
                     }
                     val tone = when (key) { "coolant" -> checkTone(d, "Cooling"); "volt" -> checkTone(d, "Charging", "Battery"); else -> Color.White }
-                    VTile(label, value.takeIf { live }, unit, Modifier.weight(1f).fillMaxHeight(), tone = tone, series = Obd.hist[key])
+                    VTile(label, value.takeIf { live }, unit, Modifier.weight(1f).fillMaxHeight(), tone = tone, series = Obd.hist[key], limit = VehicleRules.tileLimit(key))
                 }
             }
         }

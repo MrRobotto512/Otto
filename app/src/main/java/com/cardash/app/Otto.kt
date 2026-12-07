@@ -549,6 +549,7 @@ object OttoActions {
     }
 
     private fun tripStatus(): String {
+        if (!VehicleRules.tripMoved(Obd.tripKm)) return "The trip has not moved since it was last reset."
         val hours = ((System.currentTimeMillis() - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
         val econ = Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { ", $it ${Fmt.economyUnit}" } ?: ""
         return "Trip: ${Fmt.tripDist(Obd.tripKm)} in ${Fmt.duration(hours * 3600)}, averaging ${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}$econ."

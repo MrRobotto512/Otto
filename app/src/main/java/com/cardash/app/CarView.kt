@@ -87,6 +87,13 @@ object VehicleRules {
     /** Trip time and average mean something only once the trip has moved. */
     fun tripMoved(km: Double) = km >= 0.05
 
+    /** The warning limit printed on an Engine tile: only limits a live check in CHECKS.md section 1 really uses. */
+    fun tileLimit(key: String): String? = when (key) {
+        "coolant" -> "warns at ${Fmt.temp(110f)}${Fmt.tempUnit}"
+        "volt" -> "warns under 12.5 V"
+        else -> null
+    }
+
     /** The one way every section says there is no link to the vehicle. */
     const val OFFLINE = "Not connected to the vehicle"
 
