@@ -49,10 +49,10 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
     val ctx = LocalContext.current
     // The bar takes its background and highlight from the style above it, so it reads as part of the same screen.
     val (bg, accent) = when (Prefs.theme) {
-        9 -> Color(0xFF0A0F17) to Color(0xFF7FD4FF)
-        10 -> Color(0xFF03080F) to Color(0xFF63E6FF)
-        6 -> Color(0xFF05090D) to Color(0xFF35E0FF)
-        else -> Color(0xFF0C0E12) to Accent
+        9 -> tc(0xFF0A0F17) to tc(0xFF7FD4FF)
+        10 -> tc(0xFF03080F) to tc(0xFF63E6FF)
+        6 -> tc(0xFF05090D) to tc(0xFF35E0FF)
+        else -> tc(0xFF0C0E12) to Accent
     }
     Row(
         Modifier.fillMaxWidth().height(84.dp).background(bg).padding(horizontal = 12.dp),
@@ -62,7 +62,7 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
         OttoButton()
         RoundIcon(Icons.Filled.VolumeDown, "Volume down", 50) { Media.volume(ctx, false) }
         RoundIcon(Icons.Filled.VolumeUp, "Volume up", 50) { Media.volume(ctx, true) }
-        Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
+        Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(44.dp).background(tc(0xFF262C36)))
         DockButton(Icons.Filled.Map, "Map", overlay == Overlay.NONE, accent) { onOverlay(Overlay.NONE) }
         DockButton(Icons.Filled.Apps, "Apps", overlay == Overlay.APPS, accent) { toggle(Overlay.APPS) }
         DockButton(Icons.Filled.DirectionsCar, "Vehicle", overlay == Overlay.VEHICLE, accent) { toggle(Overlay.VEHICLE) }
@@ -70,7 +70,7 @@ fun Dock(overlay: Overlay, onOverlay: (Overlay) -> Unit) {
         DockButton(Icons.Filled.LibraryMusic, "Audio", overlay == Overlay.AUDIO, accent) { toggle(Overlay.AUDIO) }
         DockButton(Icons.Filled.Settings, "Settings", overlay == Overlay.SETTINGS, accent) { toggle(Overlay.SETTINGS) }
 
-        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(Color(0xFF262C36)))
+        Box(Modifier.padding(horizontal = 8.dp).width(1.dp).height(44.dp).background(tc(0xFF262C36)))
 
         val pinned = Prefs.pinned.mapNotNull { p -> Apps.all.firstOrNull { it.pkg == p } }
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +94,7 @@ private fun DockButton(icon: ImageVector, label: String, selected: Boolean, acce
         Modifier.width(61.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, label, Modifier.size(30.dp), tint = if (selected) accent else Color(0xFFD5DAE1))
+        Icon(icon, label, Modifier.size(30.dp), tint = if (selected) accent else tc(0xFFD5DAE1))
         Text(label, fontSize = 13.sp, color = if (selected) accent else Dim, maxLines = 1)
     }
 }
@@ -115,7 +115,7 @@ private fun MediaWidget() {
     ) {
         val art = Media.art
         if (art != null) Image(art, null, Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).nowPlaying(art))
-        else Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF242B35)), contentAlignment = Alignment.Center) {
+        else Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(tc(0xFF242B35)), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.MusicNote, null, tint = Dim)
         }
         Spacer(Modifier.width(10.dp))
@@ -143,7 +143,7 @@ private fun MediaWidget() {
 
 @Composable
 fun OverlayPanel(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0A0C10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(Icons.Filled.Close, "Close", onClick = onClose)
@@ -228,13 +228,13 @@ fun SettingsOverlay(onClose: () -> Unit) {
             Column(Modifier.width(210.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SetTab.entries.forEach { t ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (tab == t) Color(0xFF12305E) else Color.Transparent)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (tab == t) tc(0xFF12305E) else Color.Transparent)
                             .clickable { tab = t }.padding(horizontal = 14.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(t.icon, null, Modifier.size(24.dp), tint = if (tab == t) Accent else Color(0xFFD5DAE1))
+                        Icon(t.icon, null, Modifier.size(24.dp), tint = if (tab == t) Accent else tc(0xFFD5DAE1))
                         Spacer(Modifier.width(12.dp))
-                        Text(t.label, fontSize = 18.sp, color = if (tab == t) Color.White else Color(0xFFD5DAE1))
+                        Text(t.label, fontSize = 18.sp, color = if (tab == t) Color.White else tc(0xFFD5DAE1))
                     }
                 }
             }
@@ -243,6 +243,13 @@ fun SettingsOverlay(onClose: () -> Unit) {
             Column(Modifier.weight(1f).fillMaxHeight().then(if (fills) Modifier else Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp))) {
                 when (tab) {
                     SetTab.DISPLAY -> {
+                        Text("Theme", fontSize = 16.sp, color = Dim)
+                        FlowRow(Modifier.padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Theme.NAMES.forEachIndexed { i, n ->
+                                if (Prefs.look == i) Button({}) { Text(n, fontSize = 16.sp) }
+                                else OutlinedButton({ Prefs.look = i; Prefs.save() }) { Text(n, fontSize = 16.sp) }
+                            }
+                        }
                         Text("Dashboard style", fontSize = 16.sp, color = Dim)
                         FlowRow(Modifier.padding(top = 8.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             THEMES.forEach { i ->
@@ -374,7 +381,7 @@ private fun ColumnScope.AdapterPage(ctx: Context, openBluetooth: () -> Unit) {
         pages.getOrNull(p)?.forEach { (name, mac, le) ->
             val sel = mac == Prefs.obdMac
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) Color(0xFF12305E) else Card)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) tc(0xFF12305E) else Card)
                     .clickable {
                         if (sel) { Prefs.obdMac = null; Prefs.obdName = null; Prefs.obdBle = false } else { Prefs.obdMac = mac; Prefs.obdName = name; Prefs.obdBle = le }
                         Prefs.save(); Obd.restart(); ObdService.sync(ctx)
@@ -419,7 +426,7 @@ private fun OfflineSection() {
                 enabled = loc != null && Offline.progress == null,
             ) { Text("$mi miles") }
         }
-        Text(Offline.message ?: if (loc == null) "Waiting for a GPS fix" else "", fontSize = 13.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Offline.message ?: if (loc == null) "Waiting for a GPS fix" else "", fontSize = 13.sp, color = tc(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Offline.progress?.let {
         LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
@@ -523,14 +530,14 @@ private fun ColumnScope.BusPage(ctx: Context) {
                     val on = if (known) builtIn[label] else if (recording) found?.firstOrNull()?.let { Can.isOn(it) } else null
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp))
-                            .background(when { mine -> Color(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() || known -> Color(0xFF13291C); else -> Card })
+                            .background(when { mine -> tc(0xFF3A2A12); sel == label -> Accent.copy(alpha = 0.28f); !found.isNullOrEmpty() || known -> tc(0xFF13291C); else -> Card })
                             .clickable(enabled = !capturing) { sel = label; if (Can.phase == Can.Phase.READY && found.isNullOrEmpty()) Can.capture(label) }
                             .padding(horizontal = 10.dp, vertical = 2.dp),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(label, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f), color = if (Can.phase == Can.Phase.READY || mine || found != null || known) Color.White else Dim)
-                            if (on != null) Box(Modifier.size(11.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Good else Color(0x33FFFFFF)))
+                            if (on != null) Box(Modifier.size(11.dp).clip(RoundedCornerShape(6.dp)).background(if (on) Good else tc(0x33FFFFFF)))
                         }
                         Text(
                             when {

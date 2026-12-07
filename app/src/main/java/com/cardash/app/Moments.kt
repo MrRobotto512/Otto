@@ -49,7 +49,7 @@ object Moments {
     /** A moment from somewhere other than the body computer (a fill-up, say), shown the same way. */
     var note by mutableStateOf<Moment?>(null)
 
-    private val HIGH = Color(0xFF7FB2FF)
+    private val HIGH: Color get() = tc(0xFF7FB2FF)
 
     /** The most important difference between two readings of the body computer, or null when nothing worth showing changed. */
     fun diff(old: BodyData, new: BodyData): Moment? {
@@ -119,7 +119,7 @@ fun MomentLayer(modifier: Modifier) {
     }
     val m = shown ?: return
     Surface(
-        modifier.popIn(m).width(470.dp).height(250.dp), shape = RoundedCornerShape(22.dp), color = Color(0xF50E1116), contentColor = Color.White,
+        modifier.popIn(m).width(470.dp).height(250.dp), shape = RoundedCornerShape(22.dp), color = tc(0xF50E1116), contentColor = Color.White,
         border = BorderStroke(2.dp, m.color.copy(alpha = 0.8f)), shadowElevation = 18.dp,
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -130,7 +130,7 @@ fun MomentLayer(modifier: Modifier) {
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(m.title, fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 38.sp, color = m.color)
-                if (m.sub.isNotEmpty()) Text(m.sub, fontSize = 18.sp, lineHeight = 23.sp, color = Color(0xFFCDD3DB), modifier = Modifier.padding(top = 4.dp))
+                if (m.sub.isNotEmpty()) Text(m.sub, fontSize = 18.sp, lineHeight = 23.sp, color = tc(0xFFCDD3DB), modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

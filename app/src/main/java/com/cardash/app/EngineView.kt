@@ -114,23 +114,23 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val h = minOf(maxHeight, maxWidth / art.aspect); val w = h * art.aspect
             Box(Modifier.size(w, h)) {
-                Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.55f)
+                Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tc(0xFFD3DCE9)), alpha = 0.55f)
                 val dot = h * 0.085f
                 for (c in cyl) {
                     val (x, y, right) = art.place(c.number)
-                    val tone = when (c.level) { 3 -> Bad; 2 -> Warn; 1 -> Good; else -> Color(0xFF5A6372) }
+                    val tone = when (c.level) { 3 -> Bad; 2 -> Warn; 1 -> Good; else -> tc(0xFF5A6372) }
                     if (lit) {
                         // a cylinder whose count is rising misses its turn and pulses slowly instead
                         val rising = (rate[c.number] ?: 0) > 0
                         val g = if (rising) 0.5f - 0.5f * kotlin.math.cos(slow * 2 * Math.PI).toFloat() else EngineRules.glow(phase, c.number)
                         val halo = dot * (1.25f + 0.55f * g)
-                        if (g > 0.02f) Box(Modifier.offset(w * x - halo / 2, h * y - halo / 2).size(halo).clip(CircleShape).background((if (rising) Warn else Color(0xFFBFE3FF)).copy(alpha = 0.34f * g)))
+                        if (g > 0.02f) Box(Modifier.offset(w * x - halo / 2, h * y - halo / 2).size(halo).clip(CircleShape).background((if (rising) Warn else tc(0xFFBFE3FF)).copy(alpha = 0.34f * g)))
                     }
                     Box(
                         Modifier.offset(w * x - dot / 2, h * y - dot / 2).size(dot).clip(CircleShape)
-                            .background(if (c.level >= 2) tone.copy(alpha = 0.92f) else Color(0xFF12161D)).border(2.dp, tone, CircleShape),
+                            .background(if (c.level >= 2) tone.copy(alpha = 0.92f) else tc(0xFF12161D)).border(2.dp, tone, CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Text(c.number.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.level >= 2) Color(0xFF12161D) else tone) }
+                    ) { Text(c.number.toString(), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (c.level >= 2) tc(0xFF12161D) else tone) }
                     // the count sits outboard of the coil, over the exhaust side
                     val label = (c.drive?.toString() ?: if (c.average != null) "0" else "") + (rate[c.number]?.let { " +$it" } ?: "")
                     val lw = w * 0.16f
@@ -148,7 +148,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
             val b2 = "Bank 2 · ${car.bank2Side}" to EngineRules.trims(d.stft2, d.ltft2)
             for ((i, b) in (if (art.bank1Right) listOf(b2, b1) else listOf(b1, b2)).withIndex()) Column(horizontalAlignment = if (i == 0) Alignment.Start else Alignment.End) {
                 Text(b.first, fontSize = 13.sp, color = Dim, maxLines = 1)
-                Text(b.second ?: "—", fontSize = 14.sp, color = if (b.second == null) Dim else Color(0xFFD5DAE1), maxLines = 1)
+                Text(b.second ?: "—", fontSize = 14.sp, color = if (b.second == null) Dim else tc(0xFFD5DAE1), maxLines = 1)
             }
         }
         Text(

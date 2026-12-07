@@ -84,7 +84,7 @@ fun ReadingsPage(onClose: () -> Unit) {
     DisposableEffect(Unit) { Readings.watching = true; onDispose { Readings.watching = false; Readings.reset() } }
     val got = Readings.values
     val demo = Obd.status == ObdStatus.DEMO
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
@@ -106,17 +106,17 @@ fun ReadingsPage(onClose: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (m in jobs.map { it.module }.distinct()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) { Text(m.name, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color(0xFFD5DAE1), modifier = Modifier.padding(top = 8.dp)) }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Text(m.name, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = tc(0xFFD5DAE1), modifier = Modifier.padding(top = 8.dp)) }
                     val sigs = jobs.filter { it.module === m }.flatMap { j -> j.page.signals.filter { it.confirmed && !it.isBit } }
                     for (s in sigs) item {
                         val r = got[m.name + "\n" + s.label]
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF14181E)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tc(0xFF14181E)).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(s.label, Modifier.weight(1f), fontSize = 14.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.width(8.dp))
-                            Text(r?.let { Readings.text(it, { c -> Fmt.temp(c) }, Fmt.tempUnit) } ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = if (r == null) Color(0xFF4A515C) else Color.White, maxLines = 1)
+                            Text(r?.let { Readings.text(it, { c -> Fmt.temp(c) }, Fmt.tempUnit) } ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = if (r == null) tc(0xFF4A515C) else Color.White, maxLines = 1)
                         }
                     }
                 }

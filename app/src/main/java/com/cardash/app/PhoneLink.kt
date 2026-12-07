@@ -485,7 +485,7 @@ fun PhoneOfferLayer(modifier: Modifier) {
     val d = PhoneLink.offer ?: return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).widthIn(max = 860.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        modifier.padding(top = 14.dp).widthIn(max = 860.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)
@@ -513,7 +513,7 @@ fun ListAskLayer(modifier: Modifier) {
     val l = PhoneLink.listAsk ?: return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)
@@ -539,7 +539,7 @@ fun KeyAskLayer(modifier: Modifier) {
     val k = PhoneLink.keyAsks.firstOrNull() ?: return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(k.kind.icon, null, Modifier.size(40.dp), tint = Accent)
@@ -562,7 +562,7 @@ fun RestoreAskLayer(modifier: Modifier) {
     val r = PhoneLink.restoreAsk ?: return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
+        modifier.padding(top = 14.dp).widthIn(max = 940.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Smartphone, null, Modifier.size(40.dp), tint = Accent)

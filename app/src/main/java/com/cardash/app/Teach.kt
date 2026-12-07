@@ -212,7 +212,7 @@ fun TeachDialog(ctx: Context, known: Set<String>) {
     val tick = Can.frames // read so the live light follows each new reading
     Dialog(onDismissRequest = {}, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         Column(
-            Modifier.width(900.dp).height(560.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF14181E)).border(1.dp, Color(0xFF2A313B), RoundedCornerShape(22.dp)).padding(24.dp),
+            Modifier.width(900.dp).height(560.dp).clip(RoundedCornerShape(22.dp)).background(tc(0xFF14181E)).border(1.dp, tc(0xFF2A313B), RoundedCornerShape(22.dp)).padding(24.dp),
         ) {
             val it = Teach.item
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +240,7 @@ fun TeachDialog(ctx: Context, known: Set<String>) {
                                     }
                                     val ok = state == "Learned" || state == "Already read"
                                     Column(
-                                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(if (ok) Color(0xFF13291C) else Color(0xFF1C222B))
+                                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(if (ok) tc(0xFF13291C) else tc(0xFF1C222B))
                                             .clickable(enabled = Obd.live) { Teach.begin(ctx, i) }.padding(horizontal = 14.dp),
                                         verticalArrangement = Arrangement.Center,
                                     ) {
@@ -272,7 +272,7 @@ fun TeachDialog(ctx: Context, known: Set<String>) {
                     if (b != null && it != null) {
                         val on = Can.isOn(b)
                         Row(Modifier.padding(vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(54.dp).clip(CircleShape).background(if (on == true) Good else Color(0x33FFFFFF)))
+                            Box(Modifier.size(54.dp).clip(CircleShape).background(if (on == true) Good else tc(0x33FFFFFF)))
                             Column(Modifier.padding(start = 18.dp)) {
                                 Text(when (on) { true -> if (it.on.startsWith("Open")) "Open" else "On"; false -> if (it.on.startsWith("Open")) "Closed" else "Off"; null -> "No reading" }, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = if (on == true) Good else Color.White)
                                 Text("$b" + if (Teach.hits.size > 1) "   ·   ${Teach.at + 1} of ${Teach.hits.size}" else "", fontSize = 14.sp, color = Dim)

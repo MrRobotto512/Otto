@@ -209,7 +209,7 @@ fun PerfView(modifier: Modifier) {
             for ((label, _, _) in PerfRules.sprints(imp)) {
                 val r = Perf.times[label]
                 Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, fontSize = 15.sp, color = Color(0xFFD5DAE1), modifier = Modifier.weight(1.1f), maxLines = 1)
+                    Text(label, fontSize = 15.sp, color = tc(0xFFD5DAE1), modifier = Modifier.weight(1.1f), maxLines = 1)
                     Text(PerfRules.time(r?.first), fontSize = 15.sp, color = if (r == null) Dim else Color.White, modifier = Modifier.weight(1f), maxLines = 1)
                     Text(PerfRules.time(r?.second), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (r == null) Dim else Good, modifier = Modifier.weight(1f), maxLines = 1)
                 }
@@ -235,7 +235,7 @@ private fun Big(title: String, value: String?, unit: String, share: Float?, unde
             Spacer(Modifier.width(8.dp))
             Text(unit, fontSize = 18.sp, color = Dim, modifier = Modifier.padding(bottom = 7.dp))
         }
-        if (Prefs.overload) Box(Modifier.fillMaxWidth().padding(bottom = 3.dp).size(0.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF242A34))) {
+        if (Prefs.overload) Box(Modifier.fillMaxWidth().padding(bottom = 3.dp).size(0.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(tc(0xFF242A34))) {
             // the figure now as a share of this drive's peak
             Box(Modifier.fillMaxWidth(gliding(share ?: 0f) ?: 0f).size(0.dp, 4.dp).background(Look.Soft))
         }
@@ -262,7 +262,7 @@ fun DynoView(modifier: Modifier) {
     val curve = Perf.curve
     fun tq(nm: Float) = if (imp) PerfRules.lbft(nm) else nm
     fun pw(rpm: Float, nm: Float) = PerfRules.kw(nm, rpm).let { if (imp) PerfRules.hp(it) else it }
-    val tqTone = Color.White; val pwTone = Color(0xFF7C8794)
+    val tqTone = Color.White; val pwTone = tc(0xFF7C8794)
     Column(modifier.padding(horizontal = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Key(pwTone, "Power", Perf.kw?.let { (if (imp) PerfRules.hp(it) else it).roundToInt().toString() }, if (imp) "hp" else "kW")
@@ -280,7 +280,7 @@ fun DynoView(modifier: Modifier) {
             val top = PerfRules.top(pts.maxOfOrNull { maxOf(tq(it.second), pw(it.first, it.second)) } ?: 0f).coerceAtLeast(if (imp) 400f else 300f)
             fun x(rpm: Float) = left + w * (rpm / maxRpm).coerceIn(0f, 1f)
             fun y(v: Float) = topPad + h * (1f - (v / top).coerceIn(0f, 1f))
-            val grid = Color(0xFF2A303A)
+            val grid = tc(0xFF2A303A)
             val ink = android.graphics.Paint().apply { color = Dim.toArgb(); textSize = 11.sp.toPx(); isAntiAlias = true }
             for (i in 0..4) {
                 val v = top * i / 4

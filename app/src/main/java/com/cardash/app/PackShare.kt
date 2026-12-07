@@ -85,7 +85,7 @@ object PackShare {
 @Composable
 private fun Sheet(onClose: () -> Unit, width: Int, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(width.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF151A22)).padding(26.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.width(width.dp).clip(RoundedCornerShape(22.dp)).background(tc(0xFF151A22)).padding(26.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

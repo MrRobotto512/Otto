@@ -33,12 +33,12 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-val Accent = Color(0xFF3D8BFF)
-val Dim = Color(0xFF8B94A1)
-val Card = Color(0xFF14181E)
-val Good = Color(0xFF6FE08A)
-val Warn = Color(0xFFFFB02E)
-val Bad = Color(0xFFFF5A4D)
+val Accent: Color get() = tc(0xFF3D8BFF)
+val Dim: Color get() = tc(0xFF8B94A1)
+val Card: Color get() = tc(0xFF14181E)
+val Good: Color get() = tc(0xFF6FE08A)
+val Warn: Color get() = if (Theme.green) Theme.Warn else Color(0xFFFFB02E)
+val Bad: Color get() = if (Theme.green) Theme.Bad else Color(0xFFFF5A4D)
 
 /** Left-hand instrument cluster: speed, RPM ring, vehicle tiles, warnings and trip. */
 @Composable
@@ -103,7 +103,7 @@ fun StatusRow() {
         ) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(8.dp))
-            Text(Obd.statusText, fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(Obd.statusText, fontSize = 15.sp, color = tc(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -122,12 +122,12 @@ fun Warnings(d: VehicleData) {
     }
     if (list.isEmpty()) return
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF3A2A12)).padding(horizontal = 14.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(tc(0xFF3A2A12)).padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Warning, null, tint = Warn, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
-        Text(list.joinToString("   ·   "), fontSize = 17.sp, color = Color(0xFFFFE2B0), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(list.joinToString("   ·   "), fontSize = 17.sp, color = tc(0xFFFFE2B0), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -145,7 +145,7 @@ fun Tile(label: String, value: String?, unit: String, frac: Float?, icon: ImageV
             Text(unit, fontSize = 14.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
         }
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (frac != null) Color(0xFF242B35) else Color.Transparent)) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(if (frac != null) tc(0xFF242B35) else Color.Transparent)) {
             if (frac != null) Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).fillMaxHeight().background(color))
         }
     }

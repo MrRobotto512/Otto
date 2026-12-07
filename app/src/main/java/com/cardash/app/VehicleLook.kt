@@ -33,14 +33,17 @@ import androidx.compose.ui.unit.sp
  * (title 24, value 24, body 15, label 12), white values with grey units, and colour only for a warning.
  */
 object Look {
-    val Panel = Color(0xFF171B20)
-    val Edge = Color(0xFF252A31)
-    val Chosen = Color(0xFF232A32)
-    val Soft = Color(0xFFD5DAE1)
-    val Shape = RoundedCornerShape(12.dp)
+    val Panel: Color get() = tc(0xFF171B20)
+    val Edge: Color get() = tc(0xFF252A31)
+    val Chosen: Color get() = if (Theme.green) Theme.Green else Color(0xFF232A32)
+    val Soft: Color get() = tc(0xFFD5DAE1)
+    val Shape: RoundedCornerShape get() = RoundedCornerShape(if (Theme.green) 20.dp else 12.dp)
 }
 
-fun Modifier.vpanel(edge: Color = Look.Edge): Modifier = clip(Look.Shape).background(Look.Panel).border(1.dp, edge, Look.Shape)
+fun Modifier.vpanel(edge: Color = Look.Edge): Modifier =
+    // the green theme uses filled blocks: an outline only where a check has coloured it
+    if (Theme.green && edge == Look.Edge) clip(Look.Shape).background(Look.Panel)
+    else clip(Look.Shape).background(Look.Panel).border(1.dp, edge, Look.Shape)
 
 /** Amber or red when the health check of one of these names says so right now; white otherwise. */
 fun checkTone(d: VehicleData, vararg names: String): Color =
@@ -55,7 +58,7 @@ fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone:
             Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
             Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (limit != null) Text(limit, fontSize = 11.sp, color = Color(0xFF6C7582), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (limit != null) Text(limit, fontSize = 11.sp, color = tc(0xFF6C7582), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (series != null) {
             val tick = Obd.histTick
             Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp)) {
@@ -68,7 +71,7 @@ fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone:
                 fun y(v: Float) = size.height - (v - lo) / span * size.height * 0.84f - size.height * 0.08f
                 val line = Path()
                 pts.forEachIndexed { i, v -> if (i == 0) line.moveTo(x0, y(v)) else line.lineTo(x0 + i * dx, y(v)) }
-                drawPath(line, Color(0xFF7C8794), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(line, tc(0xFF7C8794), style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 drawCircle(tone, 2.6.dp.toPx(), Offset(size.width - 2.6.dp.toPx(), y(pts.last())))
             }
         } else Spacer(Modifier.weight(1f))

@@ -285,9 +285,9 @@ fun ColumnScope.KeysPage(ctx: Context) {
                         OutlinedButton({ note = ""; typed = ""; editing = kind }) { Text("Type", fontSize = 15.sp) }
                     }
                 }
-                Text(kind.powers + " " + kind.without, fontSize = 14.sp, color = Color(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(kind.powers + " " + kind.without, fontSize = 14.sp, color = tc(0xFFD5DAE1), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 if (key.isEmpty()) Text(kind.how, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else if (check != null && check.ok != true) Text(check.text, fontSize = 13.sp, color = if (check.ok == false) Color(0xFFFF6B5E) else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else if (check != null && check.ok != true) Text(check.text, fontSize = 13.sp, color = if (check.ok == false) tc(0xFFFF6B5E) else Warn, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -302,13 +302,13 @@ fun ColumnScope.KeysPage(ctx: Context) {
 fun KeysWelcome(modifier: Modifier) {
     if (!Keys.welcome) return
     Column(
-        modifier.width(620.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFF14181E)).border(1.dp, Color(0xFF2A313B), RoundedCornerShape(24.dp)).padding(28.dp),
+        modifier.width(620.dp).clip(RoundedCornerShape(24.dp)).background(tc(0xFF14181E)).border(1.dp, tc(0xFF2A313B), RoundedCornerShape(24.dp)).padding(28.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Welcome to Otto", fontSize = 26.sp, fontWeight = FontWeight.Medium, color = Color.White)
         Text(
             "The gauges, the map and the vehicle pages work straight away. Place search with traffic, everyday speech and video search each need a free key from your own account. It takes a few minutes, once.",
-            fontSize = 17.sp, color = Color(0xFFD5DAE1),
+            fontSize = 17.sp, color = tc(0xFFD5DAE1),
         )
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button({ Keys.seen(); Keys.openPage = true; Ui.overlay = Overlay.SETTINGS }, Modifier.height(54.dp)) { Text("Set up keys", fontSize = 18.sp) }

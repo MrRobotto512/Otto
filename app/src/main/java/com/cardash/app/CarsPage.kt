@@ -62,7 +62,7 @@ fun VehiclePicker() {
         removing?.let { RemovePackDialog(it) { removing = null } }
         if (pages > 1) PagerBar(page, pages, modifier = Modifier.padding(bottom = 6.dp)) { page = it }
         Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (room) Accent.copy(alpha = 0.6f) else Color(0xFF2A313B), RoundedCornerShape(14.dp))
+            Modifier.clip(RoundedCornerShape(14.dp)).border(1.dp, if (room) Accent.copy(alpha = 0.6f) else tc(0xFF2A313B), RoundedCornerShape(14.dp))
                 .clickable(enabled = room) { editing = CarRules.make("", Obd.vehicleName?.takeIf { n -> !Prefs.demo && Cars.list.none { it.name.equals(n, true) } } ?: "", "Grey", 0f, 0f, 0f, "qx56", premium = false, confirmed = false) }
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -77,7 +77,7 @@ fun VehiclePicker() {
             pair.forEach { c ->
                 val sel = Prefs.car == c.id
                 Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (sel) Color(0xFF12305E) else Card)
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (sel) tc(0xFF12305E) else Card)
                         .clickable { Prefs.car = c.id; Prefs.save() }.padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -120,7 +120,7 @@ private fun VehicleEditor(car: Car, onClose: () -> Unit) {
     val ok = cleanName.isNotEmpty() && !taken && tankGal != null && mpg != null && eng != null
 
     Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.width(800.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF14181E)).border(1.dp, Color(0xFF2A313B), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(800.dp).clip(RoundedCornerShape(22.dp)).background(tc(0xFF14181E)).border(1.dp, tc(0xFF2A313B), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (new) "Add a vehicle" else "Vehicle details", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
             OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name, for example 2016 Ford F-150") }, isError = taken)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -140,7 +140,7 @@ private fun VehicleEditor(car: Car, onClose: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Paint", fontSize = 15.sp, color = Dim, modifier = Modifier.width(84.dp))
                 CarRules.PAINTS.forEach { (label, argb) ->
-                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(argb)).border(if (paint == label) 3.dp else 1.dp, if (paint == label) Accent else Color(0xFF3A424E), CircleShape).clickable { paint = label })
+                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color(argb)).border(if (paint == label) 3.dp else 1.dp, if (paint == label) Accent else tc(0xFF3A424E), CircleShape).clickable { paint = label })
                 }
             }
             Text(
@@ -174,6 +174,6 @@ private fun VehicleEditor(car: Car, onClose: () -> Unit) {
 private fun Choice(label: String, on: Boolean, onClick: () -> Unit) {
     Text(
         label, fontSize = 15.sp, color = if (on) Color.White else Dim, maxLines = 1,
-        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) Color(0xFF12305E) else Color.Transparent).border(1.dp, if (on) Accent else Color(0xFF2A313B), RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) tc(0xFF12305E) else Color.Transparent).border(1.dp, if (on) Accent else tc(0xFF2A313B), RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
     )
 }

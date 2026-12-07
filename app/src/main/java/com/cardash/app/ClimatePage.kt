@@ -113,8 +113,8 @@ object ClimateRules {
     fun airMoving(fanOn: Boolean?, fanSpeed: Int?): Boolean = if (fanSpeed != null) fanSpeed > 0 else fanOn == true
 }
 
-private val Ghost = Color(0xFF4A515C)
-private val Neutral = Color(0xFFB9D6FF)
+private val Ghost: Color get() = tc(0xFF4A515C)
+private val Neutral: Color get() = tc(0xFFB9D6FF)
 
 /**
  * Climate, on a page of its own, built around the cabin seen from above. Display only: every figure and every lit
@@ -138,7 +138,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
     val outside = (listOfNotNull(facts[4].value?.let { "Outside $it" + if (facts[4].source.startsWith("Weather")) "  ·  weather service" else "" }) +
         facts.drop(5).mapNotNull { f -> f.value?.let { "${f.label} $it" } }).joinToString("  ·  ").ifEmpty { null }
     val rear = if (car.rearClimate) "Rear" + (Climate.rearNote(car.id)?.let { " · $it" } ?: "") + (c?.rearC?.let { "  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "") else null
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0A0C10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0A0C10), contentColor = Color.White) {
         val art = DASHES[car.id]
         if (art != null) Column(Modifier.padding(horizontal = 28.dp, vertical = 16.dp)) {
             // the vehicle's own dash, seen from the seats, whole, so the windshield, the face vents and the footwells all show
@@ -147,7 +147,7 @@ fun ClimateOverlay(onClose: () -> Unit) {
                 Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Box(Modifier.aspectRatio(art.aspect)) {
-                            Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0xFFD3DCE9)), alpha = 0.92f)
+                            Image(painterResource(art.image), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tc(0xFFD3DCE9)), alpha = 0.92f)
                             DashAir(art, moving, mode, c?.driverC, c?.passengerC, c?.fan)
                         }
                     }
@@ -191,17 +191,17 @@ private fun RearRow(rearC: Float?, dial: Float?) {
         Text("Rear", fontSize = 15.sp, color = Dim, modifier = Modifier.width(44.dp))
         val items = listOf("Fan  —" to false, (rearC?.let { "Temp  ${Fmt.temp(it)}${Fmt.tempUnit}" } ?: "Temp  —") to (rearC != null), "Upper vents" to false, "Upper and floor" to false, "Floor" to false, "Rear control" to false)
         for ((n, item) in items.withIndex()) if (n == 1 && dial != null && rearC == null) Row(
-            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Color(0xFF232A34), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
+            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, tc(0xFF232A34), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // the dial has no numbers, so its place between cold and hot is shown, not a temperature
             Text("Temp", fontSize = 14.sp, color = Color.White)
             BoxWithConstraints(Modifier.weight(1f).padding(start = 10.dp).height(10.dp)) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF63B3FF), Color(0xFF3A4150), Color(0xFFFF6B5A)))))
+                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp)).background(Brush.horizontalGradient(listOf(tc(0xFF63B3FF), tc(0xFF3A4150), tc(0xFFFF6B5A)))))
                 Box(Modifier.offset(x = (maxWidth - 6.dp) * dial.coerceIn(0f, 1f), y = (-4).dp).width(6.dp).height(18.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
             }
         } else { val (label, known) = item; Box(
-            Modifier.weight(1f).height(40.dp).alpha(if (known) 1f else 0.38f).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, Color(0xFF232A34), RoundedCornerShape(12.dp)),
+            Modifier.weight(1f).height(40.dp).alpha(if (known) 1f else 0.38f).clip(RoundedCornerShape(12.dp)).background(Card).border(1.dp, tc(0xFF232A34), RoundedCornerShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) { Text(label, fontSize = 14.sp, color = if (known) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
     }
@@ -218,7 +218,7 @@ fun ClimatePopup(modifier: Modifier) {
     if (Ui.overlay == Overlay.CLIMATE) return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape)
+        modifier.padding(top = 14.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape)
             .clickable { Climate.pop = null; Ui.overlay = Overlay.CLIMATE }.padding(horizontal = 26.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -257,12 +257,12 @@ private val DASHES = mapOf(
 private fun Controls(car: Car, c: ClimateState?, body: BodyData?, facts: List<ClimateFact>, moving: Boolean, demo: Boolean, aside: String?, mode: AirMode?) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.Air, null, Modifier.size(24.dp), tint = if (moving) Color.White else Ghost)
-        Icon(Icons.Filled.Remove, null, Modifier.padding(start = 10.dp).size(20.dp).alpha(0.3f), tint = Color(0xFFD5DAE1))
+        Icon(Icons.Filled.Remove, null, Modifier.padding(start = 10.dp).size(20.dp).alpha(0.3f), tint = tc(0xFFD5DAE1))
         Row(Modifier.weight(1f).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val lit = ClimateRules.fanBars(c?.fan)
-            repeat(7) { i -> Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(if (i < lit) Accent else Color(0xFF1B2129))) }
+            repeat(7) { i -> Box(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(if (i < lit) Accent else tc(0xFF1B2129))) }
         }
-        Icon(Icons.Filled.Add, null, Modifier.padding(end = 10.dp).size(20.dp).alpha(0.3f), tint = Color(0xFFD5DAE1))
+        Icon(Icons.Filled.Add, null, Modifier.padding(end = 10.dp).size(20.dp).alpha(0.3f), tint = tc(0xFFD5DAE1))
         Text(facts[1].value?.let { if (it.startsWith("Speed")) "Fan ${c?.fan}" else "Fan ${it.lowercase()}" } ?: "Fan —", fontSize = 15.sp, color = if (facts[1].value == null) Ghost else Color.White, modifier = Modifier.width(76.dp))
         aside?.let { Text(it, fontSize = 15.sp, color = Dim, maxLines = 1) }
     }
@@ -357,14 +357,14 @@ private fun ZoneSide(name: String, setC: Float?, modifier: Modifier, push: Strin
         }
         // the shapes of the controls planned later; they do nothing yet, and are drawn faint to say so
         Row(Modifier.alpha(0.3f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            for (icon in listOf(Icons.Filled.Remove, Icons.Filled.Add)) Box(Modifier.size(64.dp).clip(CircleShape).border(1.dp, Color(0xFF3A4150), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(30.dp), tint = Color(0xFFD5DAE1))
+            for (icon in listOf(Icons.Filled.Remove, Icons.Filled.Add)) Box(Modifier.size(64.dp).clip(CircleShape).border(1.dp, tc(0xFF3A4150), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(30.dp), tint = tc(0xFFD5DAE1))
             }
         }
         // what pushing this zone's dial does on the vehicle's own panel: lit when reported on, ghosted when not read
         if (push != null) Box(
-            Modifier.padding(top = 14.dp).width(146.dp).height(44.dp).alpha(if (pushOn == null) 0.38f else 1f).clip(RoundedCornerShape(14.dp)).background(if (pushOn == true) Color(0xFF12305E) else Card)
-                .border(1.dp, if (pushOn == true) Accent else Color(0xFF232A34), RoundedCornerShape(14.dp)),
+            Modifier.padding(top = 14.dp).width(146.dp).height(44.dp).alpha(if (pushOn == null) 0.38f else 1f).clip(RoundedCornerShape(14.dp)).background(if (pushOn == true) tc(0xFF12305E) else Card)
+                .border(1.dp, if (pushOn == true) Accent else tc(0xFF232A34), RoundedCornerShape(14.dp)),
             contentAlignment = Alignment.Center,
         ) { Text(push, fontSize = 15.sp, color = if (pushOn == true) Color.White else Dim, maxLines = 1) }
     }
@@ -373,10 +373,10 @@ private fun ZoneSide(name: String, setC: Float?, modifier: Modifier, push: Strin
 /** One switch of the row: lit when the vehicle reports it on, plain when it reports it off, ghosted when not read. */
 @Composable
 private fun RowScope.Switch(label: String, on: Boolean?) {
-    val bg by animateColorAsState(if (on == true) Color(0xFF12305E) else Card, tween(300), label = "switch")
+    val bg by animateColorAsState(if (on == true) tc(0xFF12305E) else Card, tween(300), label = "switch")
     val shape = RoundedCornerShape(16.dp)
     Box(
-        Modifier.weight(1f).height(58.dp).alpha(if (on == null) 0.38f else 1f).clip(shape).background(bg).border(1.dp, if (on == true) Accent else Color(0xFF232A34), shape),
+        Modifier.weight(1f).height(58.dp).alpha(if (on == null) 0.38f else 1f).clip(shape).background(bg).border(1.dp, if (on == true) Accent else tc(0xFF232A34), shape),
         contentAlignment = Alignment.Center,
     ) { Text(label, fontSize = 15.sp, color = if (on == true) Color.White else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }

@@ -733,7 +733,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
     val list = Health.shown()
     val finds = Health.findings(list)
     var tab by remember { mutableIntStateOf(0) }
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
@@ -777,7 +777,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                                 Text(LEVEL_NAME[f.level], fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c)
                             }
                             Text(f.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp, modifier = Modifier.padding(top = 4.dp))
-                            Text(f.detail, fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB), modifier = Modifier.padding(top = 2.dp))
+                            Text(f.detail, fontSize = 15.sp, lineHeight = 20.sp, color = tc(0xFFCDD3DB), modifier = Modifier.padding(top = 2.dp))
                             if (with != null) {
                                 Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(Look.Edge))
                                 Text("Seen with it: ${with.title.replaceFirstChar { it.lowercase() }}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, lineHeight = 20.sp, modifier = Modifier.padding(top = 8.dp))
@@ -833,11 +833,11 @@ private fun ColumnScope.Drives(trips: List<TripRec>) {
         }
         if (trips.isEmpty()) Text("No drives recorded yet. A drive counts once the engine has run for five minutes.", fontSize = 15.sp, color = Dim, modifier = Modifier.padding(10.dp))
         trips.takeLast(DriveRules.ROWS).reversed().forEach { t ->
-            Row(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(fmt.format(java.util.Date(t.start)), fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.2f))
+            Row(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(tc(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(fmt.format(java.util.Date(t.start)), fontSize = 15.sp, color = tc(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.2f))
                 Text(DriveRules.ran(t.runS), fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                Health.metrics.forEach { m -> val v = m.get(t); Text(v?.let(m.show)?.removeSuffix(" rpm") ?: "—", fontSize = 15.sp, color = if (v == null) Color(0xFF6C7582) else Color.White, maxLines = 1, modifier = Modifier.weight(1.15f)) }
-                Text(if (t.codes > 0) "${t.codes}" else "0", fontSize = 15.sp, fontWeight = if (t.codes > 0) FontWeight.Bold else FontWeight.Normal, color = if (t.codes > 0) Warn else Color(0xFF6C7582), modifier = Modifier.weight(0.8f))
+                Health.metrics.forEach { m -> val v = m.get(t); Text(v?.let(m.show)?.removeSuffix(" rpm") ?: "—", fontSize = 15.sp, color = if (v == null) tc(0xFF6C7582) else Color.White, maxLines = 1, modifier = Modifier.weight(1.15f)) }
+                Text(if (t.codes > 0) "${t.codes}" else "0", fontSize = 15.sp, fontWeight = if (t.codes > 0) FontWeight.Bold else FontWeight.Normal, color = if (t.codes > 0) Warn else tc(0xFF6C7582), modifier = Modifier.weight(0.8f))
             }
         }
         Spacer(Modifier.weight(1f))
@@ -923,7 +923,7 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                     Column(Modifier.weight(1f)) {
                         Text(item.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(st.text, fontSize = 13.sp, lineHeight = 16.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0xFF242B35))) {
+                        Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(tc(0xFF242B35))) {
                             if (st.used != null) Box(Modifier.fillMaxWidth(st.used.coerceIn(0.02f, 1f)).fillMaxHeight().background(c))
                         }
                     }
@@ -943,13 +943,13 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                 val (n, bytes) = remember(trips.size) { DriveLog.stored(Cars.current.id) }
                 Text("Drives recorded in full", fontSize = 12.sp, color = Dim)
                 Text(if (n == 0) "None yet. From now on every reading is saved once a second for each drive, so a check can be tried against past driving." else String.format(Locale.US, "%d drive%s, %.1f MB. Every reading once a second; no positions are saved.", n, if (n == 1) "" else "s", bytes / 1048576.0),
-                    fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                    fontSize = 15.sp, lineHeight = 20.sp, color = tc(0xFFCDD3DB))
             }
             // ---- what the health check has reported over time
             Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val ws = Health.shownWarned()
                 Text("Warning history  ·  everything the health check has reported, kept after it stops", fontSize = 12.sp, color = Dim)
-                if (ws.isEmpty()) Text("Nothing yet. Each thing the health check reports at start-up is written here: when it was first and last reported, on how many start-ups, what it read at first and what it reads now, and when it stopped.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                if (ws.isEmpty()) Text("Nothing yet. Each thing the health check reports at start-up is written here: when it was first and last reported, on how many start-ups, what it read at first and what it reads now, and when it stopped.", fontSize = 15.sp, lineHeight = 20.sp, color = tc(0xFFCDD3DB))
                 val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
                 ws.sortedByDescending { it.last }.take(12).forEach { w ->
                     Column {
@@ -958,8 +958,8 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                             Text(if (w.cleared == 0L) "Still reported" else "Stopped ${day.format(java.util.Date(w.cleared))}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (w.cleared == 0L) Warn else Dim)
                         }
                         Text("First ${day.format(java.util.Date(w.first))}  ·  last ${day.format(java.util.Date(w.last))}  ·  on ${w.count} start-up${if (w.count == 1) "" else "s"}", fontSize = 13.sp, color = Dim)
-                        if (w.firstDetail != w.detail) Text("At first: ${w.firstDetail}", fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
-                        Text((if (w.firstDetail != w.detail) "Latest: " else "") + w.detail, fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
+                        if (w.firstDetail != w.detail) Text("At first: ${w.firstDetail}", fontSize = 14.sp, lineHeight = 18.sp, color = tc(0xFFCDD3DB))
+                        Text((if (w.firstDetail != w.detail) "Latest: " else "") + w.detail, fontSize = 14.sp, lineHeight = 18.sp, color = tc(0xFFCDD3DB))
                     }
                 }
             }
@@ -967,7 +967,7 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
             Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val ev = Health.shownEvents()
                 Text("Events  ·  saved the moment they happen, kept after the key is off", fontSize = 12.sp, color = Dim)
-                if (ev.isEmpty()) Text("Nothing yet. A transmission slip or flared shift, overheating, a charging fault or the check-engine light coming on is written here with the readings at that moment.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                if (ev.isEmpty()) Text("Nothing yet. A transmission slip or flared shift, overheating, a charging fault or the check-engine light coming on is written here with the readings at that moment.", fontSize = 15.sp, lineHeight = 20.sp, color = tc(0xFFCDD3DB))
                 val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
                 ev.takeLast(8).reversed().forEach { e ->
                     Column {
@@ -975,18 +975,18 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                             Text(e.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (e.kind == "warn") Warn else Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(fmt.format(java.util.Date(e.at)), fontSize = 13.sp, color = Dim)
                         }
-                        Text(e.detail, fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
+                        Text(e.detail, fontSize = 14.sp, lineHeight = 18.sp, color = tc(0xFFCDD3DB))
                     }
                 }
             }
             // ---- fill-ups
             Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Fuel  ·  noticed by itself", fontSize = 12.sp, color = Dim)
-                if (fills.isEmpty()) Text("A fill-up is logged when the gauge reads clearly higher at the next start. Economy per tank appears from the second one.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
+                if (fills.isEmpty()) Text("A fill-up is logged when the gauge reads clearly higher at the next start. Economy per tank appears from the second one.", fontSize = 15.sp, lineHeight = 20.sp, color = tc(0xFFCDD3DB))
                 fills.takeLast(5).reversed().forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(date(f.at), fontSize = 16.sp, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(String.format(Locale.US, "+%.0f gal", f.gal), fontSize = 16.sp, color = Color(0xFFCDD3DB))
+                        Text(String.format(Locale.US, "+%.0f gal", f.gal), fontSize = 16.sp, color = tc(0xFFCDD3DB))
                         Text(
                             f.kmPerL?.let { if (Prefs.imperial) String.format(Locale.US, "%.1f mpg", it * 2.352f) else String.format(Locale.US, "%.1f L/100km", 100f / it) } ?: "—",
                             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(120.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -1009,9 +1009,9 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                     OutlinedButton({ pickFor = key; pickedAt = null; confirm = null }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) { Text("It was on another date", fontSize = 14.sp) }
                 }
                 log.filter { it.key.startsWith("fix-") }.takeLast(4).reversed().forEach { e ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0x12FFFFFF)).padding(10.dp)) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tc(0x12FFFFFF)).padding(10.dp)) {
                         Text("${Health.REPAIRS.firstOrNull { it.first == e.key }?.second ?: "Repair"}  ·  ${date(e.at)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Health.verdict(e, trips).forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = Color(0xFFCDD3DB)) }
+                        Health.verdict(e, trips).forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = tc(0xFFCDD3DB)) }
                     }
                 }
             }
@@ -1063,7 +1063,7 @@ fun OttoWarning() {
                 .graphicsLayer { val s = 1f + (if (urgent) 0.012f else 0f) * beat; scaleX = s; scaleY = s }
                 .shadow(if (urgent) 30.dp else 18.dp, shape, ambientColor = c, spotColor = c)
                 .clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xF71A1F2E), Color(0xF70D1019))))
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tc(0xF71A1F2E), tc(0xF70D1019))))
                 .border(if (urgent) 4.dp else if (n.level == 1) 2.5.dp else 1.5.dp, c.copy(alpha = 0.55f + 0.45f * beat), shape)
                 .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1074,16 +1074,16 @@ fun OttoWarning() {
                     drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = 0.6f), Color.Transparent), center, r), r)
                     drawCircle(c.copy(alpha = 0.8f * (1f - beat)), r * (0.55f + 0.45f * beat), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.09f))
                     // Otto's own colours, with the warning's colour turned into them
-                    drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFF22E4FF), Color(0xFF4F8DFF), Color(0xFF9B5CFF), c, c, Color(0xFF22E4FF)), center), r * (0.50f + 0.06f * beat))
+                    drawCircle(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(tc(0xFF22E4FF), tc(0xFF4F8DFF), tc(0xFF9B5CFF), c, c, tc(0xFF22E4FF)), center), r * (0.50f + 0.06f * beat))
                 }
-                Icon(Icons.Filled.Warning, null, Modifier.align(Alignment.BottomEnd).size(30.dp).background(Color(0xFF0D1019), CircleShape).padding(4.dp), tint = c)
+                Icon(Icons.Filled.Warning, null, Modifier.align(Alignment.BottomEnd).size(30.dp).background(tc(0xFF0D1019), CircleShape).padding(4.dp), tint = c)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("OTTO  ·  " + (if (Prefs.demo) "DEMO  ·  " else "") + LEVEL_NAME[n.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
                 Text(n.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(n.detail, fontSize = 16.sp, lineHeight = 21.sp, color = Color(0xFFCDD3DB), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Text("Tell Otto “details” or “dismiss”", fontSize = 13.sp, color = Color(0xFF8B94A1), modifier = Modifier.padding(top = 2.dp))
+                Text(n.detail, fontSize = 16.sp, lineHeight = 21.sp, color = tc(0xFFCDD3DB), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text("Tell Otto “details” or “dismiss”", fontSize = 13.sp, color = tc(0xFF8B94A1), modifier = Modifier.padding(top = 2.dp))
             }
             Spacer(Modifier.width(10.dp))
             androidx.compose.material3.OutlinedButton(

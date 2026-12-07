@@ -146,10 +146,10 @@ private val VAN = Art(
 /** The drawing that stands for a vehicle: its own where there is one, otherwise the generic one for its body style. */
 private fun artFor(shape: String) = when (shape) { "armada" -> ARMADA; "sedan" -> SEDAN; "pickup" -> PICKUP; "hatch" -> HATCH; "van" -> VAN; else -> QX56 }
 
-private val LINE = Color(0xFFA9B4C6)
-private val LAMP = Color(0xFFFFE9A8)
-private val TAIL = Color(0xFFE5484D)
-private val AMBER = Color(0xFFFFA726)
+private val LINE: Color get() = tc(0xFFA9B4C6)
+private val LAMP: Color get() = tc(0xFFFFE9A8)
+private val TAIL: Color get() = tc(0xFFE5484D)
+private val AMBER: Color get() = tc(0xFFFFA726)
 
 /**
  * The selected vehicle as a line drawing in its paint colour, one view at a time.
@@ -192,7 +192,7 @@ fun TruckDrawing(car: Car, body: BodyData?, modifier: Modifier, all: Boolean = f
         }, label = "view") { page(it) }
         else Crossfade(view, tap, label = "view") { page(it) }
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (i in 0 until views) Box(Modifier.size(if (i == view) 9.dp else 7.dp).clip(CircleShape).background(if (i == view) Color.White else Color(0xFF3A4150)))
+            for (i in 0 until views) Box(Modifier.size(if (i == view) 9.dp else 7.dp).clip(CircleShape).background(if (i == view) Color.White else tc(0xFF3A4150)))
         }
     }
 }
@@ -234,7 +234,7 @@ fun PartArt(lines: Int, fill: Int, ratio: Float, modifier: Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val w = minOf(maxWidth, maxHeight * ratio)
         Box(Modifier.size(w, w / ratio)) {
-            Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(Color(0x338FA3C8)))
+            Image(painterResource(fill), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(tc(0x338FA3C8)))
             Image(painterResource(lines), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds, colorFilter = ColorFilter.tint(LINE))
         }
     }

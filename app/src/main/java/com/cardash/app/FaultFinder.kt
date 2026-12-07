@@ -33,9 +33,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Row0 = Color(0x12FFFFFF)
+private val Row0: Color get() = tc(0x12FFFFFF)
 private fun clock(t: Long) = SimpleDateFormat("MMM d, h:mm a", Locale.US).format(Date(t))
-private fun levelColor(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Color(0xFFD5DAE1) }
+private fun levelColor(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> tc(0xFFD5DAE1) }
 private fun stateColor(s: String) = when (s) { "Stored", "Current", "Permanent" -> Warn; "Pending" -> Look.Soft; else -> Dim }
 private fun pct(v: Float?) = v?.let { String.format(Locale.US, "%+.1f%%", it) } ?: "—"
 private fun volts(v: Float?) = v?.let { String.format(Locale.US, "%.2f V", it) } ?: "—"
@@ -59,7 +59,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
     // keep the selection valid when a new scan arrives
     LaunchedEffect(scan) { if (fault != null && scan?.faults?.contains(fault) != true) fault = null }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
@@ -120,7 +120,7 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                                     Spacer(Modifier.weight(1f))
                                     Text(f.module, fontSize = 12.sp, color = Dim, maxLines = 1)
                                 }
-                                Text(faultMeaning(f), fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(faultMeaning(f), fontSize = 13.sp, lineHeight = 17.sp, color = tc(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (shown.isNotEmpty()) repeat(per - shown.size) { Spacer(Modifier.weight(1f)) }
@@ -191,7 +191,7 @@ private fun TestsView() {
                         Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (k == kind) Look.Chosen else Row0).clickable { if (!busy) kind = k }.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(icon, null, Modifier.size(19.dp), tint = Color(0xFFD5DAE1))
+                        Icon(icon, null, Modifier.size(19.dp), tint = tc(0xFFD5DAE1))
                         Spacer(Modifier.width(10.dp))
                         Text(if (k == TestKind.READINESS) "Readiness" else k.title.removeSuffix(" test"), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (Diag.testResult != null && Diag.testFor == "TEST:" + k.name) Icon(Icons.Filled.Check, "Run", Modifier.size(16.dp), tint = Dim)
@@ -228,7 +228,7 @@ private fun TestsView() {
                     )
                 }
                 else -> {
-                    Text(kind.blurb, fontSize = 15.sp, color = Color(0xFFD5DAE1), lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
+                    Text(kind.blurb, fontSize = 15.sp, color = tc(0xFFD5DAE1), lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
                     if (!Obd.live) Text("Tests run once connected.", fontSize = 14.sp, color = Dim)
                     else if (Obd.status == ObdStatus.DEMO) Text("Demo mode: the readings will be made up.", fontSize = 14.sp, color = Warn)
                     if (kind == TestKind.BATTERY || kind == TestKind.ALTERNATOR) PartArt(R.drawable.part_charging_lines, R.drawable.part_charging_fill, 1500f / 660f, Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp))
@@ -372,7 +372,7 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
                     result != null -> Text(result.conclusion, fontSize = 13.sp, lineHeight = 17.sp, color = Look.Soft, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
                     else -> Text(
                         kind?.blurb ?: if (f.engine) "The freeze frame, the live values on the Overview and the factory procedure are the evidence to work from." else "What the scan found around this code is alongside; the factory procedure has the circuit checks.",
-                        fontSize = 13.sp, color = Color(0xFFD5DAE1), lineHeight = 17.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
+                        fontSize = 13.sp, color = tc(0xFFD5DAE1), lineHeight = 17.sp, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
@@ -428,7 +428,7 @@ private fun Mode06View(scanned: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Monitor test results  ·  OBD mode 06", fontSize = 12.sp, color = Dim)
-                Text("What the engine computer measured the last time each monitor ran, against its own limits.", fontSize = 13.sp, lineHeight = 17.sp, color = Color(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("What the engine computer measured the last time each monitor ran, against its own limits.", fontSize = 13.sp, lineHeight = 17.sp, color = tc(0xFFD5DAE1), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (Diag.mode06Busy) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)) }
             OutlinedButton({ Diag.requestMode06() }, enabled = Obd.live && !Diag.mode06Busy && !Diag.scanning, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) { Text("Read again", fontSize = 14.sp) }
@@ -515,7 +515,7 @@ private fun Overview(scan: ScanResult?) {
                         Spacer(Modifier.width(8.dp))
                         Text(r.first, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(r.second, fontSize = 14.sp, color = Color(0xFFD5DAE1), lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(r.second, fontSize = 14.sp, color = tc(0xFFD5DAE1), lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp))
                     Text("Cleared ${clock(Diag.repair!!.at)}", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                     Spacer(Modifier.weight(1f))
                     Text("Stop watching", fontSize = 14.sp, color = Look.Soft, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Diag.dismissRepair() }.padding(6.dp))
@@ -533,7 +533,7 @@ private fun Overview(scan: ScanResult?) {
                             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(if (m.complete) Icons.Filled.CheckCircle else Icons.Filled.HourglassEmpty, null, Modifier.size(15.dp), tint = if (m.complete) Good else Warn)
                                 Spacer(Modifier.width(6.dp))
-                                Text(m.name, fontSize = 13.sp, lineHeight = 16.sp, color = if (m.complete) Color(0xFFD5DAE1) else Warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(m.name, fontSize = 13.sp, lineHeight = 16.sp, color = if (m.complete) tc(0xFFD5DAE1) else Warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))

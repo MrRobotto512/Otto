@@ -146,8 +146,8 @@ fun VehicleOverlay(onClose: () -> Unit) {
     if (Readings.open) { ReadingsPage(onClose = { Readings.open = false }); return }
     val items = attention(Obd.data, Body.data)
     // buttons and switches inside every section are neutral: colour on this page is kept for warnings (docs/CHECKS.md 5j, Look)
-    val scheme = androidx.compose.material3.MaterialTheme.colorScheme.copy(primary = Look.Soft, onPrimary = Color(0xFF0E1114), outline = Color(0xFF3A414B))
-    androidx.compose.material3.MaterialTheme(colorScheme = scheme) { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme.copy(primary = Look.Soft, onPrimary = tc(0xFF0E1114), outline = tc(0xFF3A414B))
+    androidx.compose.material3.MaterialTheme(colorScheme = scheme) { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
         Row(Modifier.fillMaxSize()) {
             Rail(tab, items) { if (it == null) { Ui.vehicleTab = VehicleTab.OVERVIEW; onClose() } else Ui.vehicleTab = it }
             val page: @Composable (VehicleTab) -> Unit = { shown ->
@@ -177,7 +177,7 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
     val counts = VehicleRules.counts(items)
     val worst = VehicleRules.worst(items)
     Column(
-        Modifier.width(112.dp).fillMaxHeight().background(Color(0xFF12161A)).padding(horizontal = 8.dp, vertical = 10.dp),
+        Modifier.width(112.dp).fillMaxHeight().background(tc(0xFF12161A)).padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         RoundIcon(Icons.Filled.Close, "Close", 48) { pick(null) }
@@ -194,9 +194,9 @@ private fun Rail(tab: VehicleTab, items: List<Attention>, pick: (VehicleTab?) ->
                             VehicleTab.OVERVIEW -> Icons.Filled.Dashboard; VehicleTab.ENGINE -> EngineIcon; VehicleTab.DRIVETRAIN -> Icons.Filled.SwapVert
                             VehicleTab.PERFORMANCE -> Icons.Filled.Speed; VehicleTab.FAULTS -> Icons.Filled.Warning; VehicleTab.HISTORY -> Icons.Filled.History
                         },
-                        null, Modifier.size(26.dp), tint = if (on) Color.White else Color(0xFFAEB6C2),
+                        null, Modifier.size(26.dp), tint = if (on) Color.White else tc(0xFFAEB6C2),
                     )
-                    Text(t.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else Color(0xFFAEB6C2), maxLines = 1)
+                    Text(t.title, fontSize = 13.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, color = if (on) Color.White else tc(0xFFAEB6C2), maxLines = 1)
                 }
                 if (n > 0) Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 10.dp).size(22.dp).clip(CircleShape).background(when (worst[t]) { 2 -> Bad; 0 -> Dim; else -> Warn }),
@@ -224,7 +224,7 @@ private fun AttentionBar(items: List<Attention>) {
         if (items.isEmpty()) Row(
             Modifier.weight(1f).fillMaxHeight().vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(if (live) Icons.Filled.CheckCircle else Icons.Filled.LinkOff, null, Modifier.size(24.dp), tint = if (live) Good else Color(0xFF4A515C))
+            Icon(if (live) Icons.Filled.CheckCircle else Icons.Filled.LinkOff, null, Modifier.size(24.dp), tint = if (live) Good else tc(0xFF4A515C))
             Spacer(Modifier.width(12.dp))
             Text(
                 if (live) "Nothing needs attention" else "Not connected to the vehicle, so nothing is being checked right now",
@@ -378,19 +378,19 @@ private fun PerformanceSection() {
 @Composable
 private fun Glance(icon: ImageVector, label: String, color: Color?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, label, Modifier.size(30.dp), tint = color ?: Color(0xFF4A515C))
-        Text(label, fontSize = 12.sp, color = if (color == null) Color(0xFF4A515C) else Dim)
+        Icon(icon, label, Modifier.size(30.dp), tint = color ?: tc(0xFF4A515C))
+        Text(label, fontSize = 12.sp, color = if (color == null) tc(0xFF4A515C) else Dim)
     }
 }
 
 @Composable
 private fun ColumnScope.StatusRow(icon: ImageVector, title: String, sub: String, muted: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF14181E))
+        Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(tc(0xFF14181E))
             .clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(28.dp), tint = if (muted) Color(0xFF4A515C) else Color(0xFFD5DAE1))
+        Icon(icon, null, Modifier.size(28.dp), tint = if (muted) tc(0xFF4A515C) else tc(0xFFD5DAE1))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,7 +421,7 @@ private fun CarViews(car: Car, modifier: Modifier) {
             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
         )
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(n) { i -> Box(Modifier.size(if (i == index % n) 9.dp else 7.dp).clip(CircleShape).background(if (i == index % n) Color.White else Color(0xFF3A4150))) }
+            repeat(n) { i -> Box(Modifier.size(if (i == index % n) 9.dp else 7.dp).clip(CircleShape).background(if (i == index % n) Color.White else tc(0xFF3A4150))) }
         }
     }
 }

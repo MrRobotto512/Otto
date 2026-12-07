@@ -229,7 +229,7 @@ fun CallLayer(modifier: Modifier) {
     if (p == null && note == null) return
     val shape = RoundedCornerShape(22.dp)
     Row(
-        modifier.padding(top = 14.dp).clip(shape).background(Color(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 24.dp, vertical = 14.dp),
+        modifier.padding(top = 14.dp).clip(shape).background(tc(0xF214181E)).border(1.dp, Accent.copy(alpha = 0.7f), shape).padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.VideoCall, null, Modifier.size(44.dp), tint = Accent)
@@ -259,7 +259,7 @@ fun ColumnScope.CallsPage(ctx: Context) {
     Row(Modifier.padding(top = 8.dp).height(46.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (saved.isEmpty()) "Nobody picked yet" else "Can be called:", fontSize = 15.sp, color = if (saved.isEmpty()) Warn else Dim)
         saved.forEach { p ->
-            Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF12305E)).padding(horizontal = 14.dp, vertical = 8.dp)) { Text(p.name, fontSize = 15.sp, maxLines = 1) }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(tc(0xFF12305E)).padding(horizontal = 14.dp, vertical = 8.dp)) { Text(p.name, fontSize = 15.sp, maxLines = 1) }
         }
     }
     val pages = offered.chunked(8)
@@ -275,7 +275,7 @@ fun ColumnScope.CallsPage(ctx: Context) {
                 line.forEach { p ->
                     val on = saved.any { it.id == p.id }
                     Row(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFF12305E) else Card)
+                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(if (on) tc(0xFF12305E) else Card)
                             .clickable {
                                 val next = if (on) saved.filter { it.id != p.id } else if (saved.size < CallRules.MAX) saved + p else saved
                                 Prefs.saveCallPeople(next)

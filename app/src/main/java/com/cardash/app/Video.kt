@@ -127,10 +127,10 @@ fun BoxScope.VideoLayer() {
     val picture = VideoRules.picture(moving, Video.passenger)
     val shape = RoundedCornerShape(if (Video.full) 0.dp else 18.dp)
     val frame = if (Video.full) Modifier.fillMaxSize() else Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp).size(560.dp, 362.dp)
-    Column(frame.clip(shape).background(Color(0xFF0B0E13)).border(1.dp, Color(0x33FFFFFF), shape).clickable(enabled = false) {}) {
+    Column(frame.clip(shape).background(tc(0xFF0B0E13)).border(1.dp, tc(0x33FFFFFF), shape).clickable(enabled = false) {}) {
         Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (moving && Video.passenger) Text("Passenger watching", fontSize = 12.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(end = 6.dp))
+            if (moving && Video.passenger) Text("Passenger watching", fontSize = 12.sp, color = tc(0xFFFFB74D), modifier = Modifier.padding(end = 6.dp))
             Icon(if (Video.full) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen, if (Video.full) "Small window" else "Full screen", Modifier.clip(RoundedCornerShape(50)).clickable { Video.full = !Video.full }.padding(9.dp).size(26.dp), tint = Color.White)
             Icon(Icons.Filled.Close, "Close video", Modifier.clip(RoundedCornerShape(50)).clickable { scope.launchClose() }.padding(9.dp).size(26.dp), tint = Color.White)
         }
@@ -158,10 +158,10 @@ fun BoxScope.VideoLayer() {
                 DisposableEffect(Unit) { onDispose { web.stopLoading(); web.loadUrl("about:blank"); web.destroy() } }
                 AndroidView({ web }, Modifier.fillMaxSize())
             }
-            if (!picture) Column(Modifier.fillMaxSize().background(Color(0xFF0B0E13)).clickable(enabled = false) {}, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!picture) Column(Modifier.fillMaxSize().background(tc(0xFF0B0E13)).clickable(enabled = false) {}, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Picture is off while moving", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Spacer(Modifier.height(6.dp))
-                Text("The sound is still playing. The picture comes back when the truck stops.", fontSize = 14.sp, color = Color(0xFFAAB2BD), textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
+                Text("The sound is still playing. The picture comes back when the truck stops.", fontSize = 14.sp, color = tc(0xFFAAB2BD), textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp))
                 Spacer(Modifier.height(16.dp))
                 OutlinedButton({ Video.passenger = true }) { Text("A passenger is watching", fontSize = 15.sp) }
             }
@@ -182,13 +182,13 @@ fun VideoChannelsDialog(onClose: () -> Unit) {
         title = { Text("Video channels") },
         text = {
             Column {
-                Text("Say \"show me\" and a channel's name to open its page in the video window.", fontSize = 14.sp, color = Color(0xFFAAB2BD))
+                Text("Say \"show me\" and a channel's name to open its page in the video window.", fontSize = 14.sp, color = tc(0xFFAAB2BD))
                 if (list.isEmpty()) Text("No channels saved.", fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp))
                 list.forEach { c ->
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(c.name, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(c.url.removePrefix("https://"), fontSize = 12.sp, color = Color(0xFFAAB2BD), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(c.url.removePrefix("https://"), fontSize = 12.sp, color = tc(0xFFAAB2BD), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         androidx.compose.material3.TextButton({ Prefs.saveChannels(list - c) }) { Text("Remove", fontSize = 14.sp) }
                     }
@@ -207,8 +207,8 @@ fun VideoChannelsDialog(onClose: () -> Unit) {
                             }
                         }) { Text("Add", fontSize = 15.sp) }
                     }
-                    problem?.let { Text(it, fontSize = 13.sp, color = Color(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp)) }
-                } else Text("That is the most that can be saved. Remove one to add another.", fontSize = 13.sp, color = Color(0xFFAAB2BD), modifier = Modifier.padding(top = 8.dp))
+                    problem?.let { Text(it, fontSize = 13.sp, color = tc(0xFFFFB74D), modifier = Modifier.padding(top = 4.dp)) }
+                } else Text("That is the most that can be saved. Remove one to add another.", fontSize = 13.sp, color = tc(0xFFAAB2BD), modifier = Modifier.padding(top = 8.dp))
             }
         },
     )

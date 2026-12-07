@@ -73,7 +73,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(
-                colorScheme = darkColorScheme(
+                colorScheme = if (Theme.green) darkColorScheme(
+                    primary = Theme.Mint, onPrimary = Theme.Bg, background = Theme.Bg, surface = Theme.Surf,
+                    onSurface = Theme.Text, onBackground = Theme.Text, surfaceVariant = Theme.Line, onSurfaceVariant = Theme.Sub,
+                    outline = Theme.Faint, outlineVariant = Theme.Line, secondaryContainer = Theme.Green, onSecondaryContainer = Theme.Text,
+                    surfaceContainer = Theme.Surf, surfaceContainerHigh = Theme.Surf, surfaceContainerHighest = Theme.Line, surfaceContainerLow = Theme.Surf,
+                ) else darkColorScheme(
                     primary = Accent, onPrimary = Color.White, background = Color.Black, surface = Color(0xFF14181E),
                     onSurface = Color.White, onBackground = Color.White, surfaceVariant = Color(0xFF1C222B),
                 )
@@ -146,7 +151,7 @@ private fun Root() {
     androidx.compose.runtime.LaunchedEffect(Prefs.theme) { if (!swappable) Ui.mediaFocus = false }
     val map: @Composable (Modifier) -> Unit = { m -> if (Ui.mediaFocus && swappable) NowPlayingBig(m, inset) else rawMap(m) }
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(if (Theme.green) Theme.Bg else Color.Black)) {
         Box(Modifier.weight(1f).onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
             androidx.compose.runtime.CompositionLocalProvider(LocalRawMap provides rawMap) { when (Prefs.theme) {
                 2 -> FancyLayout(map)
@@ -173,7 +178,7 @@ private fun Root() {
             if (Gps.simulated && !DemoDrive.showcase) androidx.compose.material3.Text(
                 "DEMO DRIVE  ·  made-up position", color = androidx.compose.ui.graphics.Color.White, fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 104.dp)
-                    .background(androidx.compose.ui.graphics.Color(0xE6B25E00), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 6.dp),
+                    .background(tc(0xE6B25E00), androidx.compose.foundation.shape.RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 6.dp),
             )
             VideoLayer()
             ClimatePopup(Modifier.align(androidx.compose.ui.Alignment.TopCenter))

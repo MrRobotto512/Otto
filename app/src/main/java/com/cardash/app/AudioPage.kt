@@ -173,7 +173,7 @@ object Favorites {
     }
 }
 
-private val Glass = Color(0x1FFFFFFF)
+private val Glass: Color get() = tc(0x1FFFFFFF)
 
 /**
  * Audio: what is playing, large; big controls that can be found at a glance while driving; which app plays;
@@ -188,7 +188,7 @@ fun AudioOverlay(onClose: () -> Unit) {
     var removing by remember { mutableStateOf<Favorites.Item?>(null) }
     val art = Media.art
     val wash = remember(art) {
-        art?.let { a -> runCatching { Color(AudioRules.wash(android.graphics.Bitmap.createScaledBitmap(a.asAndroidBitmap(), 1, 1, true).getPixel(0, 0))) }.getOrNull() } ?: Color(0xFF0A0C10)
+        art?.let { a -> runCatching { Color(AudioRules.wash(android.graphics.Bitmap.createScaledBitmap(a.asAndroidBitmap(), 1, 1, true).getPixel(0, 0))) }.getOrNull() } ?: tc(0xFF0A0C10)
     }
     val bg by animateColorAsState(wash, tween(700), label = "wash")
     Surface(Modifier.fillMaxSize(), color = bg, contentColor = Color.White) {
@@ -211,16 +211,16 @@ fun AudioOverlay(onClose: () -> Unit) {
                                 onDragCancel = { pull = 0f },
                             ) { _, dx -> pull = (pull + dx).coerceIn(-size.width * 0.6f, size.width * 0.6f) }
                         }
-                        .background(Color(0x33000000)), contentAlignment = Alignment.Center) {
+                        .background(tc(0x33000000)), contentAlignment = Alignment.Center) {
                         if (a != null) Image(a, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                        else Icon(Icons.Filled.MusicNote, null, Modifier.size(110.dp), tint = Color(0x55FFFFFF))
+                        else Icon(Icons.Filled.MusicNote, null, Modifier.size(110.dp), tint = tc(0x55FFFFFF))
                     }
                 }
                 // what is playing sits under its cover, so the right side is all buttons
                 Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(Media.title ?: if (Media.hasAccess) "Nothing playing" else "Track info needs notification access", fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        (Media.artist ?: installed.firstOrNull { it.pkg == Media.pkg }?.name)?.let { Text(it, fontSize = 17.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        (Media.artist ?: installed.firstOrNull { it.pkg == Media.pkg }?.name)?.let { Text(it, fontSize = 17.sp, color = tc(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     }
                     Spacer(Modifier.width(12.dp))
                     LevelBars(Media.playing)
@@ -239,17 +239,17 @@ fun AudioOverlay(onClose: () -> Unit) {
                     if (Media.canThumb) Big(Icons.Filled.ThumbUp, "Thumbs up", tint = if (Media.thumbed == 1) Good else Color.White) { Media.thumb(true) }
                     val now = Favorites.from(Media.pkg, Media.artist, Media.title, Media.channel)
                     val kept = Favorites.isKept(now)
-                    Big(if (kept) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (kept) "Remove favorite" else "Save as favorite", tint = if (kept) Color(0xFFFF7A90) else if (now == null) Color(0x55FFFFFF) else Color.White) {
+                    Big(if (kept) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (kept) "Remove favorite" else "Save as favorite", tint = if (kept) tc(0xFFFF7A90) else if (now == null) tc(0x55FFFFFF) else Color.White) {
                         note = if (kept && now != null) { Favorites.remove(now); "Removed ${now.query} from favorites." } else Favorites.saveCurrent()
                     }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (installed.isEmpty() && Apps.all.isNotEmpty()) Text("No music app Otto knows is installed.", fontSize = 16.sp, color = Color(0xCCFFFFFF))
+                    if (installed.isEmpty() && Apps.all.isNotEmpty()) Text("No music app Otto knows is installed.", fontSize = 16.sp, color = tc(0xCCFFFFFF))
                     installed.forEach { a ->
                         val on = Media.pkg == a.pkg
                         val shape = RoundedCornerShape(18.dp)
                         Row(
-                            Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) Color(0x40FFFFFF) else Glass).then(if (on) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
+                            Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (on) tc(0x40FFFFFF) else Glass).then(if (on) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
                                 .clickable { if (!(on && Media.playing)) { note = "Starting ${a.name}…"; scope.launch { note = Music.play(a, "") } } }.padding(horizontal = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -257,7 +257,7 @@ fun AudioOverlay(onClose: () -> Unit) {
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(a.name, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (on) Text(if (Media.playing) "Playing" else "Paused", fontSize = 12.sp, color = Color(0xCCFFFFFF))
+                                if (on) Text(if (Media.playing) "Playing" else "Paused", fontSize = 12.sp, color = tc(0xCCFFFFFF))
                             }
                         }
                     }
@@ -283,7 +283,7 @@ fun AudioOverlay(onClose: () -> Unit) {
 @Composable
 private fun RowScope.Big(icon: ImageVector, label: String, strong: Boolean = false, tint: Color = Color.White, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (strong) Color(0x59FFFFFF) else Glass).clickable(onClick = onClick),
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(if (strong) tc(0x59FFFFFF) else Glass).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, label, Modifier.size(46.dp), tint = tint) }
 }
@@ -295,7 +295,7 @@ private fun LevelBars(playing: Boolean) {
     Row(Modifier.height(30.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(520, 760, 430, 640).forEachIndexed { i, ms ->
             val f by t.animateFloat(0.2f, 1f, infiniteRepeatable(tween(ms), RepeatMode.Reverse), label = "bar$i")
-            Box(Modifier.width(6.dp).fillMaxHeight(if (playing) f else 0.15f).clip(RoundedCornerShape(3.dp)).background(if (playing) Color.White else Color(0x55FFFFFF)))
+            Box(Modifier.width(6.dp).fillMaxHeight(if (playing) f else 0.15f).clip(RoundedCornerShape(3.dp)).background(if (playing) Color.White else tc(0x55FFFFFF)))
         }
     }
 }
@@ -306,13 +306,13 @@ private fun Progress(modifier: Modifier) {
     LaunchedEffect(Unit) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(1000) } }
     val pos = AudioRules.position(Media.posMs, Media.posAt, now, Media.speed, Media.playing, Media.durationMs) ?: return
     Column(modifier) {
-        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x33FFFFFF))) {
+        Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(tc(0x33FFFFFF))) {
             Box(Modifier.fillMaxWidth(pos.toFloat() / Media.durationMs).fillMaxHeight().background(Color.White))
         }
         Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
-            Text(AudioRules.clock(pos), fontSize = 13.sp, color = Color(0xCCFFFFFF))
+            Text(AudioRules.clock(pos), fontSize = 13.sp, color = tc(0xCCFFFFFF))
             Spacer(Modifier.weight(1f))
-            Text(AudioRules.clock(Media.durationMs), fontSize = 13.sp, color = Color(0xCCFFFFFF))
+            Text(AudioRules.clock(Media.durationMs), fontSize = 13.sp, color = tc(0xCCFFFFFF))
         }
     }
 }
@@ -323,13 +323,13 @@ private fun FavoriteRow(modifier: Modifier, note: String?, say: (String?) -> Uni
     val scope = rememberCoroutineScope()
     val tiles = Favorites.tiles(Prefs.favorites, Prefs.recentPlays)
     Column(modifier) {
-        Text(note ?: if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, lineHeight = 16.sp, color = Color(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(note ?: if (tiles.isEmpty()) "Favorites and recent  ·  tap the heart to keep what is playing" else "Favorites and recent  ·  hold a favorite to remove it", fontSize = 13.sp, lineHeight = 16.sp, color = tc(0xCCFFFFFF), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (n in 0 until Favorites.MAX) {
                 val t = tiles.getOrNull(n)
                 val shape = RoundedCornerShape(18.dp)
                 Row(
-                    Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (t != null) Glass else Color(0x0DFFFFFF))
+                    Modifier.weight(1f).fillMaxHeight().clip(shape).background(if (t != null) Glass else tc(0x0DFFFFFF))
                         .then(if (t == null) Modifier else Modifier.combinedClickable(
                             onClick = { say("Starting ${t.first.query}…"); scope.launch { say(Music.play(Favorites.app(t.first), t.first.query)) } },
                             onLongClick = { if (t.second) askRemove(t.first) },
@@ -337,11 +337,11 @@ private fun FavoriteRow(modifier: Modifier, note: String?, say: (String?) -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (t != null) {
-                        Icon(if (t.second) Icons.Filled.Favorite else Icons.Filled.History, null, Modifier.size(22.dp), tint = if (t.second) Color(0xFFFF7A90) else Color(0xAAFFFFFF))
+                        Icon(if (t.second) Icons.Filled.Favorite else Icons.Filled.History, null, Modifier.size(22.dp), tint = if (t.second) tc(0xFFFF7A90) else tc(0xAAFFFFFF))
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(t.first.query, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(Favorites.app(t.first).name, fontSize = 12.sp, color = Color(0xAAFFFFFF), maxLines = 1)
+                            Text(Favorites.app(t.first).name, fontSize = 12.sp, color = tc(0xAAFFFFFF), maxLines = 1)
                         }
                     }
                 }
@@ -368,7 +368,7 @@ private fun VolumeRow(ctx: Context, modifier: Modifier) {
         Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0); muted = am.isStreamMute(AudioManager.STREAM_MUSIC)
         }, contentAlignment = Alignment.Center) {
-            Icon(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", Modifier.size(30.dp), tint = if (muted) Color(0xFFFFB74D) else Color.White)
+            Icon(if (muted || step == 0) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, if (muted) "Sound on" else "Mute", Modifier.size(30.dp), tint = if (muted) tc(0xFFFFB74D) else Color.White)
         }
         // one long strip, a segment per volume step: tap a spot or slide along it
         fun at(x: Float, w: Int) = set(kotlin.math.ceil(x / w.coerceAtLeast(1) * max).toInt())
@@ -376,14 +376,14 @@ private fun VolumeRow(ctx: Context, modifier: Modifier) {
             .pointerInput(max) { detectTapGestures { at(it.x, size.width) } }
             .pointerInput(max) { detectHorizontalDragGestures { change, _ -> at(change.position.x, size.width) } },
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (i in 1..max) Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(5.dp)).background(if (i <= step && !muted) Color.White else Color(0x33FFFFFF)))
+            for (i in 1..max) Box(Modifier.weight(1f).height(26.dp).clip(RoundedCornerShape(5.dp)).background(if (i <= step && !muted) Color.White else tc(0x33FFFFFF)))
         }
         Box(Modifier.width(64.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).clickable {
             // the tablet's own equalizer when it has one, else its sound settings
             val ok = panel != null && runCatching { (ctx as? android.app.Activity)?.startActivityForResult(panel, 0) ?: ctx.startActivity(panel.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
             if (!ok) runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }, contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Tune, if (panel != null) "Equalizer" else "Sound settings", Modifier.size(26.dp), tint = Color(0xB3FFFFFF))
+            Icon(Icons.Filled.Tune, if (panel != null) "Equalizer" else "Sound settings", Modifier.size(26.dp), tint = tc(0xB3FFFFFF))
         }
     }
 }

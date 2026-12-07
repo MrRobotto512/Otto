@@ -346,7 +346,7 @@ object ShiftRules {
 
 private fun spd(v: Float) = if (Prefs.imperial) "${(v * 0.621371f).toInt()} mph" else "${v.toInt()} km/h"
 private fun ordinal(i: Int) = when (i + 1) { 1 -> "1st"; 2 -> "2nd"; 3 -> "3rd"; else -> "${i + 1}th" }
-private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> Color(0xFFD5DAE1) }
+private fun tone(l: Int) = when (l) { 0 -> Good; 1 -> Warn; 2 -> Bad; else -> tc(0xFFD5DAE1) }
 
 @Composable
 private fun Line(label: String, value: String, color: Color = Color.White, spec: String? = null) {
@@ -370,7 +370,7 @@ private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
     v.solenoids.forEach { s ->
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.name, fontSize = 13.sp, lineHeight = 15.sp, color = Dim, modifier = Modifier.width(132.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x1AFFFFFF))) {
+            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(tc(0x1AFFFFFF))) {
                 Box(Modifier.fillMaxWidth(ShiftRules.share(s.measured)).fillMaxHeight().background(Look.Soft))
                 if (s.commanded != null) Box(Modifier.fillMaxWidth(ShiftRules.share(s.commanded)).fillMaxHeight()) {
                     Box(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight().background(Color.White))
@@ -398,13 +398,13 @@ private fun ColumnScope.DirectNow(box: Trans.Box?) {
         Spacer(Modifier.width(12.dp))
         Text(
             when { t == null -> "Waking the transmission computer"; !moving -> "Stopped"; t.lockOn -> "Lock-up applied"; t.lockPart -> "Lock-up part on"; else -> "Converter open" },
-            fontSize = 18.sp, color = if (t?.lockOn == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
+            fontSize = 18.sp, color = if (t?.lockOn == true) Good else tc(0xFFD5DAE1), modifier = Modifier.padding(bottom = 14.dp), maxLines = 1,
         )
     }
     if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         box.ratios.indices.forEach { i ->
             val on = g == i
-            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (t?.lockOn == true) Good else Look.Soft) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (t?.lockOn == true) Good else Look.Soft) else tc(0x12FFFFFF)), contentAlignment = Alignment.Center) {
                 Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
             }
         }
@@ -427,7 +427,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
     val box = Trans.box(Cars.current)
     val n = Trans.now
     val d = Obd.data
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = tc(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
@@ -460,13 +460,13 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                         Spacer(Modifier.width(12.dp))
                         Text(
                             when { !Obd.live -> "Not connected"; n == null -> "Waiting for speed"; else -> n.state },
-                            fontSize = 18.sp, color = if (n?.locked == true) Good else Color(0xFFD5DAE1), modifier = Modifier.padding(bottom = if (shiftPage != null) 8.dp else 14.dp), maxLines = 1,
+                            fontSize = 18.sp, color = if (n?.locked == true) Good else tc(0xFFD5DAE1), modifier = Modifier.padding(bottom = if (shiftPage != null) 8.dp else 14.dp), maxLines = 1,
                         )
                     }
                     if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (shiftPage != null) 4.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         box.ratios.indices.forEach { i ->
                             val on = n?.gear == i
-                            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Look.Soft) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Look.Soft) else tc(0x12FFFFFF)), contentAlignment = Alignment.Center) {
                                 Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
                             }
                         }

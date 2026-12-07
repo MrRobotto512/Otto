@@ -245,12 +245,12 @@ fun MisfireWatchView() {
                 Text("Started", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(2.4f))
                 for (c in 1..cyls) Text("$c", fontSize = 13.sp, color = Dim, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
             }
-            for (d in mine.takeLast(10).reversed()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp)) {
-                Text(fmt.format(Date(d.start)), fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.4f))
+            for (d in mine.takeLast(10).reversed()) Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(10.dp)).background(tc(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                Text(fmt.format(Date(d.start)), fontSize = 15.sp, color = tc(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.4f))
                 for (c in 1..cyls) {
                     val v = d.counts[c]
                     Text(v?.let { String.format(Locale.US, "%,d", it) } ?: "·", fontSize = 15.sp, fontWeight = if ((v ?: 0) > 0) FontWeight.Bold else FontWeight.Normal,
-                        color = when { v == null -> Dim; v > 0 -> Warn; else -> Color(0xFF6C7582) }, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f))
+                        color = when { v == null -> Dim; v > 0 -> Warn; else -> tc(0xFF6C7582) }, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f))
                 }
             }
         }
