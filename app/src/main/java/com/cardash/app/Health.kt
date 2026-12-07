@@ -787,7 +787,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
 @Composable
 private fun ColumnScope.Drives(trips: List<TripRec>) {
     val fmt = remember { java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US) }
-    val heads = listOf("Charging", "Peak", "At rest", "Warm", "Trim 1", "Trim 2", "Idle", "Warm-up")
+    val heads = listOf("Charging", "Peak", "At rest", "Warm", "Trim 1", "Trim 2", "Idle rpm", "Warm-up")
     Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
             Text("Started", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(2.2f))
@@ -800,7 +800,7 @@ private fun ColumnScope.Drives(trips: List<TripRec>) {
             Row(Modifier.fillMaxWidth().padding(top = 5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x12FFFFFF)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(fmt.format(java.util.Date(t.start)), fontSize = 15.sp, color = Color(0xFFD5DAE1), maxLines = 1, modifier = Modifier.weight(2.2f))
                 Text(DriveRules.ran(t.runS), fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                Health.metrics.forEach { m -> val v = m.get(t); Text(v?.let(m.show) ?: "—", fontSize = 15.sp, color = if (v == null) Color(0xFF6C7582) else Color.White, maxLines = 1, modifier = Modifier.weight(1.15f)) }
+                Health.metrics.forEach { m -> val v = m.get(t); Text(v?.let(m.show)?.removeSuffix(" rpm") ?: "—", fontSize = 15.sp, color = if (v == null) Color(0xFF6C7582) else Color.White, maxLines = 1, modifier = Modifier.weight(1.15f)) }
                 Text(if (t.codes > 0) "${t.codes}" else "0", fontSize = 15.sp, fontWeight = if (t.codes > 0) FontWeight.Bold else FontWeight.Normal, color = if (t.codes > 0) Warn else Color(0xFF6C7582), modifier = Modifier.weight(0.8f))
             }
         }
