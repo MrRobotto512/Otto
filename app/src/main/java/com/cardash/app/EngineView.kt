@@ -94,7 +94,7 @@ object EngineRules {
  * every half minute while it stays open; the request is a read.
  */
 @Composable
-fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
+fun EngineView(car: Car, art: EngineArt, modifier: Modifier, trims: Boolean = true) {
     val d = Obd.data
     LaunchedEffect(Unit) {
         while (true) {
@@ -142,7 +142,7 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (trims) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             // bank 1 is under the side of the picture it is drawn on
             val b1 = "Bank 1 · ${car.bank1Side}" to EngineRules.trims(d.stft1, d.ltft1)
             val b2 = "Bank 2 · ${car.bank2Side}" to EngineRules.trims(d.stft2, d.ltft2)
@@ -158,7 +158,30 @@ fun EngineView(car: Car, art: EngineArt, modifier: Modifier) {
                 !Obd.live -> "No misfire counts yet"
                 else -> "This engine computer did not report misfire counters"
             },
-            fontSize = 13.sp, color = Dim, maxLines = 1, modifier = Modifier.padding(top = 2.dp),
+            fontSize = 13.sp, color = Dim, maxLines = if (trims) 1 else 2, textAlign = TextAlign.Center, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp),
         )
+    }
+}
+
+/** The misfire counts by bank and cylinder, as figures under the drawing. Nothing is drawn until the engine computer has reported them. */
+@Composable
+fun MisfireCounts(car: Car, art: EngineArt) {
+    val codes = Diag.scan?.faults.orEmpty().map { it.code }
+    val cyl = EngineRules.cylinders(art.cylinders, if (MisfireWatch.at > Diag.mode06At) MisfireWatch.results else Diag.mode06, codes)
+    if (cyl.none { it.level > 0 }) return
+    Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        for (first in listOf(true, false)) {
+            val side = cyl.filter { (art.place(it.number).third == art.bank1Right) == first }.sortedBy { it.number }
+            if (side.isEmpty()) continue
+            Text("Bank ${if (first) 1 else 2}, ${if (first) car.bank1Side else car.bank2Side}", fontSize = 12.sp, color = Dim, maxLines = 1)
+            Row(Modifier.fillMaxWidth()) {
+                side.forEach { c ->
+                    Column(Modifier.weight(1f)) {
+                        Text(c.drive?.toString() ?: if (c.average != null) "0" else "—", fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = when (c.level) { 3 -> Bad; 2 -> Warn; else -> Color.White }, maxLines = 1)
+                        Text("cylinder ${c.number}", fontSize = 12.sp, color = Dim, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
 }

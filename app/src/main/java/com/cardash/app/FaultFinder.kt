@@ -262,7 +262,7 @@ private fun KV(label: String, value: String, color: Color = Color.White, spec: S
 
 /** Fuel trims as a small table: a row for each bank, with short-term, long-term and (live only) their sum. */
 @Composable
-private fun TrimTable(s1: Float?, l1: Float?, s2: Float?, l2: Float?, total: Boolean) {
+internal fun TrimTable(s1: Float?, l1: Float?, s2: Float?, l2: Float?, total: Boolean) {
     fun c(v: Float?) = when { v == null -> Dim; kotlin.math.abs(v) > 15f -> Bad; kotlin.math.abs(v) > 8f -> Warn; else -> Good }
     @Composable fun Cell(t: String, color: Color, head: Boolean = false) = Text(
         t, fontSize = if (head) 11.sp else 14.sp, color = color, fontWeight = if (head) FontWeight.Normal else FontWeight.Medium,

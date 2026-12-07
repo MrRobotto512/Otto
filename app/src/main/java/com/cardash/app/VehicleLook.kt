@@ -54,9 +54,9 @@ fun checkTone(d: VehicleData, vararg names: String): Color =
 
 /** A reading: its name, the value, the unit, then either its last minute as a line or how full it is as a straight bar. */
 @Composable
-fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, share: Float? = null, series: Series? = null, limit: String? = null, onClick: (() -> Unit)? = null) {
+fun VTile(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, labelLines: Int = 1, share: Float? = null, series: Series? = null, limit: String? = null, onClick: (() -> Unit)? = null) {
     Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 12.sp, lineHeight = 15.sp, color = Dim, maxLines = labelLines, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value ?: "—", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else tone, maxLines = 1)
             Text(" $unit", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(bottom = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -110,4 +110,17 @@ fun VSwitch(options: List<String>, chosen: Int, pick: (Int) -> Unit) {
 val EngineIcon: ImageVector by lazy {
     val nodes = PathParser().parsePathString("M7,4V6H10V8H7L5,10V13H3V10H1V18H3V15H5V18H8L10,20H18V16H20V19H23V9H20V12H18V8H12V6H15V4H7Z").toNodes()
     ImageVector.Builder("Engine", 24.dp, 24.dp, 24f, 24f).addPath(nodes, fill = SolidColor(Color.White)).build()
+}
+
+/** A reading as the themes' mockups draw it: its name, then the figure large, with a line under it when there is something to add. */
+@Composable
+fun VBig(label: String, value: String?, unit: String, modifier: Modifier, tone: Color = Color.White, note: String? = null, onClick: (() -> Unit)? = null) {
+    Column(modifier.vpanel().clickable(enabled = onClick != null) { onClick?.invoke() }.padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
+        Text(label, fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value ?: "—", fontSize = 32.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else tone, maxLines = 1)
+            Text(" $unit", fontSize = 13.sp, color = Dim, modifier = Modifier.padding(bottom = 5.dp), maxLines = 1)
+        }
+        if (note != null) Text(note, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -213,7 +214,7 @@ fun KeptGrid(items: List<VehicleRules.Kept>, cols: Int, start: Long, modifier: M
         }
         items.chunked(cols).forEach { line ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                line.forEach { VTile(it.label, it.value, it.unit, Modifier.weight(1f).fillMaxHeight(), tone = Look.Soft) }
+                line.forEach { VTile(it.label, it.value, it.unit, Modifier.weight(1f).fillMaxHeight(), tone = Look.Soft, labelLines = if (cols >= 4) 2 else 1) }
             }
         }
         if (note != null) Row(Modifier.fillMaxWidth().height(44.dp).vpanel().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,7 +225,7 @@ fun KeptGrid(items: List<VehicleRules.Kept>, cols: Int, start: Long, modifier: M
 
 /** The trip computer: distance, time, average, economy and fuel since the last reset. */
 @Composable
-fun TripPanel(modifier: Modifier) {
+fun TripPanel(modifier: Modifier, compact: Boolean = false) {
     Column(modifier.vpanel().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center) {
         val now = ticker(5000)
         val hours = ((now - Obd.tripStart).coerceAtLeast(1000) / 3_600_000.0)
@@ -232,27 +233,30 @@ fun TripPanel(modifier: Modifier) {
             Text("Trip", fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
             Text("Reset", fontSize = 12.sp, color = Look.Soft, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { Obd.resetTrip() }.padding(horizontal = 8.dp, vertical = 2.dp))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TripStat(Fmt.tripDist(Obd.tripKm), "distance")
-            // until the trip has moved, time and average are only the clock running
-            val moved = VehicleRules.tripMoved(Obd.tripKm)
-            TripStat(if (moved) Fmt.duration(hours * 3600) else "—", "time")
-            TripStat(if (moved) "${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}" else "—", "average")
-            TripStat(Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—", "economy")
-            TripStat(
-                if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—",
-                "fuel used",
-            )
-            TripStat(Cars.rangeKm()?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "—", "est. range")
+        // until the trip has moved, time and average are only the clock running
+        val moved = VehicleRules.tripMoved(Obd.tripKm)
+        val stats = listOf(
+            Fmt.tripDist(Obd.tripKm) to "distance",
+            (if (moved) Fmt.duration(hours * 3600) else "—") to "time",
+            (if (moved) "${Fmt.speed((Obd.tripKm / hours).toFloat())} ${Fmt.speedUnit}" else "—") to "average",
+            (Fmt.economy(Obd.tripKm, Obd.tripFuelL)?.let { "$it ${Fmt.economyUnit}" } ?: "—") to "economy",
+            (if (Obd.tripFuelL > 0.0005) (if (Prefs.imperial) String.format(Locale.US, "%.2f gal", Obd.tripFuelL / 3.78541) else String.format(Locale.US, "%.2f L", Obd.tripFuelL)) else "—") to "fuel used",
+            (Cars.rangeKm()?.let { Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') } ?: "—") to "est. range",
+        )
+        // in a narrow panel the six figures go in two rows of three, so none runs into the next
+        if (compact) for (row in stats.chunked(3)) Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            for ((v, l) in row) Box(Modifier.weight(1f)) { TripStat(v, l, tight = true) }
+        } else Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            for ((v, l) in stats) TripStat(v, l)
         }
     }
 }
 
 @Composable
-private fun TripStat(value: String, label: String) {
+private fun TripStat(value: String, label: String, tight: Boolean = false) {
     Column {
-        Text(value, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(label, fontSize = 12.sp, color = Dim, maxLines = 1)
+        Text(value, fontSize = 17.sp, lineHeight = if (tight) 20.sp else TextUnit.Unspecified, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, fontSize = 12.sp, lineHeight = if (tight) 14.sp else TextUnit.Unspecified, color = Dim, maxLines = 1)
     }
 }
 

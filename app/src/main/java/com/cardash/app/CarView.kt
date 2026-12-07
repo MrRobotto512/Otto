@@ -152,8 +152,8 @@ fun VehicleOverlay(onClose: () -> Unit) {
         val body: @Composable (Modifier) -> Unit = { bm ->
             val page: @Composable (VehicleTab) -> Unit = { shown ->
                 when (shown) {
-                    VehicleTab.OVERVIEW -> Overview(items)
-                    VehicleTab.ENGINE -> EngineSection()
+                    VehicleTab.OVERVIEW -> if (Theme.alt) ThemedOverview(items) else Overview(items)
+                    VehicleTab.ENGINE -> if (Theme.alt) ThemedEngine() else EngineSection()
                     VehicleTab.DRIVETRAIN -> TransPage()
                     VehicleTab.PERFORMANCE -> PerformanceSection()
                     VehicleTab.FAULTS -> FaultFinder()
@@ -450,6 +450,174 @@ private fun CarViews(car: Car, modifier: Modifier) {
         )
         Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             repeat(n) { i -> Box(Modifier.size(if (i == index % n) 9.dp else 7.dp).clip(CircleShape).background(if (i == index % n) Color.White else tc(0xFF3A4150))) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the Green and Olive themes' own Overview and Engine
+
+/**
+ * Overview as the themes' mockups lay it out: what needs attention and each system's check on the left, the vehicle
+ * and six readings on the right. Every line is one of the checks the app already runs; nothing here is a new check.
+ */
+@Composable
+private fun ThemedOverview(items: List<Attention>) {
+    val d = Obd.data
+    val car = Cars.current
+    val live = Obd.live
+    val (kmh, _) = currentSpeed()
+    val state = VehicleRules.state(kmh, live, d.rpm)
+    val range = Cars.rangeKm()
+    val fault = d.milOn || d.dtcCount > 0
+    val body = Body.data
+    val last = if (live) null else Health.shown().lastOrNull()
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Text(car.name.substringAfter(' '), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val line = state ?: last?.let { "Not connected  ·  last drive ${VehicleRules.driveDate(it.start, time = true)}" }
+                if (line != null) Text(line, fontSize = 15.sp, color = Dim, modifier = Modifier.padding(start = 12.dp, bottom = 3.dp), maxLines = 1)
+            }
+            ObdChip()
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // ---- what needs attention first, then each system
+            Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val top = items.firstOrNull()
+                val c = when { top == null -> if (live) Good else Dim; top.watch -> Dim; top.level >= 2 -> Bad; else -> Warn }
+                val goes = top != null && top.tab != VehicleTab.OVERVIEW
+                Row(
+                    Modifier.fillMaxWidth().height(86.dp).vpanel(if (top != null && !top.watch) c.copy(alpha = 0.6f) else Look.Edge).clickable(enabled = goes) { top?.let { Ui.vehicleTab = it.tab } }.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(when { top == null -> if (live) Icons.Filled.CheckCircle else Icons.Filled.LinkOff; top.watch -> Icons.Filled.Visibility; else -> Icons.Filled.Warning }, null, Modifier.size(28.dp), tint = c)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            when { top == null -> if (live) "Checked just now" else "Not connected to the vehicle"; top.watch -> "Keep an eye on it"; top.level >= 2 -> "Needs attention now"; else -> "Needs attention" } + if (goes) "  ·  ${top!!.tab.title}" else "",
+                            fontSize = 13.sp, color = Dim, maxLines = 1,
+                        )
+                        Text(top?.text ?: if (live) "Nothing needs attention" else "Nothing is being checked right now", fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (goes) Icon(Icons.Filled.ChevronRight, null, tint = Dim)
+                }
+                if (live) {
+                    checks(d).chunked(2).forEach { pair ->
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { k ->
+                                val tab = VehicleRules.checkTab(k.name)
+                                Column(
+                                    Modifier.weight(1f).fillMaxHeight().vpanel(if (k.ok) Look.Edge else k.color.copy(alpha = 0.6f)).clickable(enabled = tab != VehicleTab.OVERVIEW) { Ui.vehicleTab = tab }.padding(horizontal = 14.dp),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(k.name, fontSize = 13.sp, color = Dim, maxLines = 1)
+                                    Text(k.state, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (k.ok) Color.White else k.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    Text("Checked against the limits in the checks list. An early warning, not a diagnosis.", fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    // key off: the other things waiting, then what the last recorded drive kept
+                    items.drop(1).take(2).forEach { a ->
+                        val ac = if (a.watch) Dim else if (a.level >= 2) Bad else Warn
+                        val to = a.tab != VehicleTab.OVERVIEW
+                        Row(Modifier.fillMaxWidth().height(56.dp).vpanel(if (a.watch) Look.Edge else ac.copy(alpha = 0.6f)).clickable(enabled = to) { Ui.vehicleTab = a.tab }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (a.watch) Icons.Filled.Visibility else Icons.Filled.Warning, null, Modifier.size(22.dp), tint = ac)
+                            Spacer(Modifier.width(12.dp))
+                            Text(a.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            if (a.watch) Text("Keep an eye on it", fontSize = 12.sp, color = Dim, maxLines = 1)
+                            if (to) Icon(Icons.Filled.ChevronRight, null, tint = Dim)
+                        }
+                    }
+                    if (last != null) KeptGrid(VehicleRules.keptOverview(last), 4, last.start, Modifier.weight(1f).fillMaxWidth()) else Spacer(Modifier.weight(1f))
+                }
+                TripPanel(Modifier.fillMaxWidth().height(150.dp), compact = true)
+            }
+            // ---- the vehicle, then six readings
+            Column(Modifier.weight(0.5f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    TruckDrawing(car, body, Modifier.weight(1f).fillMaxWidth())
+                    Text(
+                        if (body != null) listOfNotNull(
+                            when { body.open.isNotEmpty() -> body.open.joinToString(", ") + " open"; !body.frontDoorsKnown -> null; body.learned.keys.any { it in Can.OPENABLE } -> "Doors closed"; else -> "Front doors closed" },
+                            if (body.lit.isNotEmpty()) body.lit.joinToString(", ") + " on" else null,
+                            when { body.leftTurn && body.rightTurn -> "Hazards on"; body.leftTurn -> "Left signal"; body.rightTurn -> "Right signal"; body.signalsKnown -> "Signals off"; else -> null },
+                        ).joinToString("  ·  ").ifEmpty { "Nothing open or lit that this vehicle's pack reads" }
+                        else if (Body.readable(car)) "Doors and lights: not read yet" else "Doors and lights: not mapped for this vehicle yet",
+                        fontSize = 15.sp, color = if (body?.open?.isNotEmpty() == true) Warn else if (body != null) Look.Soft else Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (!live) last?.let { VehicleRules.keptCodes(it) } ?: "Codes: not read yet" else if (fault) "${d.dtcCount.coerceAtLeast(1)} code${if (d.dtcCount > 1) "s" else ""} stored" else "No codes stored",
+                        fontSize = 12.sp, color = if (live && fault) Warn else Dim, maxLines = 1,
+                    )
+                }
+                if (live) {
+                    val toEngine = { Ui.vehicleTab = VehicleTab.ENGINE }
+                    val cell = Modifier.weight(1f).fillMaxHeight()
+                    Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VBig("Speed", kmh?.let { Fmt.speed(it).toString() }, Fmt.speedUnit, cell)
+                        VBig("Engine speed", d.rpm?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm", cell, onClick = toEngine)
+                        VBig("Load", d.loadPct?.let { "${it.roundToInt()}" }, "%", cell, onClick = toEngine)
+                    }
+                    Row(Modifier.fillMaxWidth().height(84.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VBig("Coolant", d.coolantC?.let { Fmt.temp(it) }, Fmt.tempUnit, cell, tone = checkTone(d, "Cooling"), note = VehicleRules.tileLimit("coolant"), onClick = toEngine)
+                        VBig("Battery", d.battV?.let { String.format(Locale.US, "%.1f", it) }, "V", cell, tone = checkTone(d, "Charging", "Battery"), note = VehicleRules.tileLimit("volt"), onClick = toEngine)
+                        VBig("Fuel", d.fuelPct?.let { "${it.roundToInt()}" }, "%", cell, tone = checkTone(d, "Fuel"), note = range?.takeIf { d.fuelPct != null }?.let { "about " + Fmt.tripDist(it).substringBefore('.') + " " + Fmt.tripDist(it).substringAfter(' ') })
+                    }
+                }
+                SectionReadings(car, VehicleTab.OVERVIEW)
+            }
+        }
+    }
+}
+
+/** Engine as the themes' mockups lay it out: the engine and its misfire counts on the left; six readings and the fuel trims on the right. */
+@Composable
+private fun ThemedEngine() {
+    val car = Cars.current
+    val art = EngineRules.art(car)
+    val d = Obd.data
+    var misfires by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val last = if (Obd.live) null else Health.shown().lastOrNull()
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                SectionHead("Engine", if (Obd.live) "${car.name}  ·  misfire counts are the engine computer's own, read every half minute" else "${car.name}  ·  ${VehicleRules.OFFLINE.replaceFirstChar { it.lowercase() }}")
+            }
+            VSwitch(listOf("Now", "Misfires"), if (misfires) 1 else 0) { misfires = it == 1 }
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (art != null) Column(Modifier.weight(0.45f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().vpanel().padding(10.dp)) { EngineView(car, art, Modifier.fillMaxSize(), trims = false) }
+                MisfireCounts(car, art)
+            }
+            Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (misfires) Box(Modifier.weight(1f).fillMaxWidth()) { MisfireWatchView() }
+                else if (last != null) {
+                    KeptGrid(VehicleRules.keptEngine(last), 3, last.start, Modifier.weight(1f).fillMaxWidth(), note = "Speed, load, throttle and air flow appear once connected")
+                    SectionReadings(car, VehicleTab.ENGINE)
+                } else {
+                    val live = Obd.live
+                    val cell = Modifier.weight(1f).fillMaxHeight()
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VBig("Engine speed", d.rpm.takeIf { live }?.let { String.format(Locale.US, "%,d", it.roundToInt()) }, "rpm", cell)
+                        VBig("Load", d.loadPct.takeIf { live }?.let { "${it.roundToInt()}" }, "%", cell)
+                        VBig("Throttle", d.throttlePct.takeIf { live }?.let { "${it.roundToInt()}" }, "%", cell)
+                    }
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VBig("Air flow", d.mafGs.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "g/s", cell)
+                        VBig("Coolant", d.coolantC.takeIf { live }?.let { Fmt.temp(it) }, Fmt.tempUnit, cell, tone = checkTone(d, "Cooling"), note = VehicleRules.tileLimit("coolant"))
+                        VBig("Battery", d.battV.takeIf { live }?.let { String.format(Locale.US, "%.1f", it) }, "V", cell, tone = checkTone(d, "Charging", "Battery"), note = VehicleRules.tileLimit("volt"))
+                    }
+                    Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        TrimTable(d.stft1.takeIf { live }, d.ltft1.takeIf { live }, d.stft2.takeIf { live }, d.ltft2.takeIf { live }, total = true)
+                        Text("A total within 8% either way is normal. Past 15% a lean or rich code is close.  ·  Bank 1 is the ${car.bank1Side}.", fontSize = 12.sp, lineHeight = 16.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    SectionReadings(car, VehicleTab.ENGINE)
+                }
+            }
         }
     }
 }
