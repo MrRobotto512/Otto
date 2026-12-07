@@ -200,7 +200,7 @@ fun PerfView(modifier: Modifier) {
             Small("Intake air", d.intakeC?.let { Fmt.temp(it) + Fmt.tempUnit }, Modifier.weight(1f))
             Small("Air flow", d.mafGs?.let { String.format(Locale.US, "%.1f g/s", it) }, Modifier.weight(1f))
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFF12161D)).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 6.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 Text("Timed runs", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1.1f))
                 Text("Last", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
@@ -228,7 +228,7 @@ fun PerfView(modifier: Modifier) {
 
 @Composable
 private fun Big(title: String, value: String?, unit: String, share: Float?, under: String?, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF12161D)).padding(horizontal = 16.dp, vertical = 7.dp)) {
+    Column(modifier.vpanel().padding(horizontal = 16.dp, vertical = 7.dp)) {
         Text(title, fontSize = 14.sp, color = Dim)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value ?: "—", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = if (value == null) Dim else Color.White, maxLines = 1)
@@ -237,7 +237,7 @@ private fun Big(title: String, value: String?, unit: String, share: Float?, unde
         }
         if (Prefs.overload) Box(Modifier.fillMaxWidth().padding(bottom = 3.dp).size(0.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF242A34))) {
             // the figure now as a share of this drive's peak
-            Box(Modifier.fillMaxWidth(gliding(share ?: 0f) ?: 0f).size(0.dp, 4.dp).background(Accent))
+            Box(Modifier.fillMaxWidth(gliding(share ?: 0f) ?: 0f).size(0.dp, 4.dp).background(Look.Soft))
         }
         Text(under ?: "no peak yet", fontSize = 13.sp, color = Dim, maxLines = 1)
     }
@@ -245,7 +245,7 @@ private fun Big(title: String, value: String?, unit: String, share: Float?, unde
 
 @Composable
 private fun Small(title: String, value: String?, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF12161D)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+    Column(modifier.vpanel().padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text(title, fontSize = 12.sp, color = Dim, maxLines = 1)
         Text(value ?: "—", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (value == null) Dim else Color.White, maxLines = 1)
     }
@@ -262,7 +262,7 @@ fun DynoView(modifier: Modifier) {
     val curve = Perf.curve
     fun tq(nm: Float) = if (imp) PerfRules.lbft(nm) else nm
     fun pw(rpm: Float, nm: Float) = PerfRules.kw(nm, rpm).let { if (imp) PerfRules.hp(it) else it }
-    val tqTone = Accent; val pwTone = Warn
+    val tqTone = Color.White; val pwTone = Color(0xFF7C8794)
     Column(modifier.padding(horizontal = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Key(pwTone, "Power", Perf.kw?.let { (if (imp) PerfRules.hp(it) else it).roundToInt().toString() }, if (imp) "hp" else "kW")

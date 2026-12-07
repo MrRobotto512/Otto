@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -699,21 +700,21 @@ object Health {
     }
 }
 
-private val LEVEL_COLOR = listOf(Accent, Warn, Bad)
-private val LEVEL_NAME = listOf("KEEP AN EYE ON IT", "HAVE IT CHECKED THIS WEEK", "DEAL WITH THIS BEFORE DRIVING FAR")
+private val LEVEL_COLOR = listOf(Dim, Warn, Bad)
+private val LEVEL_NAME = listOf("Keep an eye on it", "Have it checked this week", "Deal with this before driving far")
 
 @Composable
 fun HealthPage(onClose: (() -> Unit)? = null) {
     val list = Health.shown()
     val finds = Health.findings(list)
     var tab by remember { mutableIntStateOf(0) }
-    Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Health trends", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text("History", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     val learned = (list.size - 3).coerceAtLeast(0)
                     Text(
                         (if (Prefs.demo) "Demo mode: made-up history  ·  " else "${Cars.current.name}  ·  ") + when {
@@ -728,17 +729,14 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                 var saved by remember { mutableStateOf<String?>(null) }
                 androidx.compose.runtime.LaunchedEffect(saved) { if (saved != null) { kotlinx.coroutines.delay(8000); saved = null } }
                 OutlinedButton({ saved = Export.report(ctx)?.let { "Saved in Download/CarDash" } ?: "Could not save" }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(saved ?: "Export", fontSize = 16.sp) }
-                listOf("Trends", "Drives", "Logbook").forEachIndexed { i, name ->
-                    Spacer(Modifier.width(10.dp))
-                    if (tab == i) Button({}, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
-                    else OutlinedButton({ tab = i }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text(name, fontSize = 16.sp) }
-                }
+                Spacer(Modifier.width(10.dp))
+                VSwitch(listOf("Trends", "Drives", "Logbook"), tab) { tab = it }
             }
             Spacer(Modifier.height(10.dp))
             if (tab == 2) Logbook(list) else if (tab == 1) Drives(list) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what it has noticed
-                Column(Modifier.weight(0.42f).fillMaxHeight().panel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("WHAT IT HAS NOTICED", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Column(Modifier.weight(0.42f).fillMaxHeight().vpanel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("What it has noticed", fontSize = 12.sp, color = Dim)
                     if (finds.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.CheckCircle, null, Modifier.size(34.dp), tint = if (list.isEmpty()) Dim else Good)
                         Spacer(Modifier.width(10.dp))
@@ -746,11 +744,11 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                     }
                     finds.forEach { f ->
                         val c = LEVEL_COLOR[f.level]
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = 0.13f)).padding(12.dp)) {
+                        Column(Modifier.fillMaxWidth().vpanel(if (f.level == 0) Look.Edge else c.copy(alpha = 0.6f)).padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Warning, null, Modifier.size(20.dp), tint = c)
+                                Icon(if (f.level == 0) Icons.Filled.Visibility else Icons.Filled.Warning, null, Modifier.size(20.dp), tint = c)
                                 Spacer(Modifier.width(8.dp))
-                                Text(LEVEL_NAME[f.level], fontSize = 12.sp, fontWeight = FontWeight.Bold, color = c)
+                                Text(LEVEL_NAME[f.level], fontSize = 12.sp, fontWeight = FontWeight.Medium, color = c)
                             }
                             Text(f.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp, modifier = Modifier.padding(top = 4.dp))
                             Text(f.detail, fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB), modifier = Modifier.padding(top = 2.dp))
@@ -764,7 +762,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
                         val now = Health.recent(list, m.get)
                         val was = Health.normal(list, m.get)
                         val series = list.takeLast(30).mapNotNull(m.get)
-                        Row(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(m.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                 Text(m.about, fontSize = 13.sp, lineHeight = 16.sp, color = Dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -788,7 +786,7 @@ fun HealthPage(onClose: (() -> Unit)? = null) {
 private fun ColumnScope.Drives(trips: List<TripRec>) {
     val fmt = remember { java.text.SimpleDateFormat("MMM d, h:mm a", Locale.US) }
     val heads = listOf("Charging", "Peak", "Key on", "Warm", "Trim 1", "Trim 2", "Idle rpm", "Warm-up")
-    Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
             Text("Started", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(2.2f))
             Text("Ran", fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
@@ -873,12 +871,12 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
     fun date(t: Long) = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(t))
     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         // ---- routine service
-        Column(Modifier.weight(0.52f).fillMaxHeight().panel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(Modifier.weight(0.52f).fillMaxHeight().vpanel().padding(12.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             val km = Health.km()
             Text(
-                "SERVICE  ·  this tablet has counted " + (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", km * 0.621371) else String.format(Locale.US, "%,.0f km", km)) +
+                "Service  ·  this tablet has counted " + (if (Prefs.imperial) String.format(Locale.US, "%,.0f mi", km * 0.621371) else String.format(Locale.US, "%,.0f km", km)) +
                     String.format(Locale.US, " and %.0f engine hours", Health.hours()) + (Health.idleShare()?.let { " (${(it * 100).roundToInt()}% of them stopped)" } ?: ""),
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim,
+                fontSize = 12.sp, color = Dim,
             )
             Health.serviceFor(Cars.current.id).forEach { item ->
                 val st = Health.serviceState(item)
@@ -903,23 +901,23 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
         }
         Column(Modifier.weight(0.48f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // ---- full recordings
-            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val (n, bytes) = remember(trips.size) { DriveLog.stored(Cars.current.id) }
-                Text("DRIVES RECORDED IN FULL", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Text("Drives recorded in full", fontSize = 12.sp, color = Dim)
                 Text(if (n == 0) "None yet. From now on every reading is saved once a second for each drive, so a check can be tried against past driving." else String.format(Locale.US, "%d drive%s, %.1f MB. Every reading once a second; no positions are saved.", n, if (n == 1) "" else "s", bytes / 1048576.0),
                     fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
             }
             // ---- what the health check has reported over time
-            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val ws = Health.shownWarned()
-                Text("WARNING HISTORY  ·  everything the health check has reported, kept after it stops", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Text("Warning history  ·  everything the health check has reported, kept after it stops", fontSize = 12.sp, color = Dim)
                 if (ws.isEmpty()) Text("Nothing yet. Each thing the health check reports at start-up is written here: when it was first and last reported, on how many start-ups, what it read at first and what it reads now, and when it stopped.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
                 val day = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
                 ws.sortedByDescending { it.last }.take(12).forEach { w ->
                     Column {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(w.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = LEVEL_COLOR[w.level.coerceIn(0, 2)], modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (w.cleared == 0L) "STILL REPORTED" else "STOPPED ${day.format(java.util.Date(w.cleared))}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (w.cleared == 0L) Warn else Dim)
+                            Text(if (w.cleared == 0L) "Still reported" else "Stopped ${day.format(java.util.Date(w.cleared))}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (w.cleared == 0L) Warn else Dim)
                         }
                         Text("First ${day.format(java.util.Date(w.first))}  ·  last ${day.format(java.util.Date(w.last))}  ·  on ${w.count} start-up${if (w.count == 1) "" else "s"}", fontSize = 13.sp, color = Dim)
                         if (w.firstDetail != w.detail) Text("At first: ${w.firstDetail}", fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFFCDD3DB))
@@ -928,9 +926,9 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                 }
             }
             // ---- one-off events
-            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val ev = Health.shownEvents()
-                Text("EVENTS  ·  saved the moment they happen, kept after the key is off", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Text("Events  ·  saved the moment they happen, kept after the key is off", fontSize = 12.sp, color = Dim)
                 if (ev.isEmpty()) Text("Nothing yet. A transmission slip or flared shift, overheating, a charging fault or the check-engine light coming on is written here with the readings at that moment.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
                 val fmt = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
                 ev.takeLast(8).reversed().forEach { e ->
@@ -944,8 +942,8 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                 }
             }
             // ---- fill-ups
-            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("FUEL  ·  noticed by itself", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+            Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("Fuel  ·  noticed by itself", fontSize = 12.sp, color = Dim)
                 if (fills.isEmpty()) Text("A fill-up is logged when the gauge reads clearly higher at the next start. Economy per tank appears from the second one.", fontSize = 15.sp, lineHeight = 20.sp, color = Color(0xFFCDD3DB))
                 fills.takeLast(5).reversed().forEach { f ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -959,8 +957,8 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                 }
             }
             // ---- repairs
-            Column(Modifier.fillMaxWidth().panel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("REPAIRS  ·  log one, and the drives after it are compared with the drives before", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+            Column(Modifier.fillMaxWidth().vpanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Repairs  ·  log one, and the drives after it are compared with the drives before", fontSize = 12.sp, color = Dim)
                 Health.REPAIRS.chunked(2).forEach { line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         line.forEach { (key, name) ->
@@ -1069,7 +1067,7 @@ private fun Spark(v: List<Float>, modifier: Modifier) {
         val span = (hi - lo).coerceAtLeast(abs(hi) * 0.04f).coerceAtLeast(0.001f)
         val mid = (hi + lo) / 2
         fun pt(i: Int) = Offset(size.width * i / (v.size - 1), size.height / 2 - (v[i] - mid) / span * size.height * 0.8f)
-        for (i in 1 until v.size) drawLine(Accent, pt(i - 1), pt(i), strokeWidth = 2.5.dp.toPx())
+        for (i in 1 until v.size) drawLine(Look.Soft, pt(i - 1), pt(i), strokeWidth = 2.5.dp.toPx())
         drawCircle(Color.White, 3.5.dp.toPx(), pt(v.size - 1))
     }
 }

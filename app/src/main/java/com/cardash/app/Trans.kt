@@ -363,12 +363,12 @@ private fun ColumnScope.ShiftNow(page: PackPage, n: Trans.Now?) {
     // values only while the link is up: a dropped connection must not leave the last answer on screen
     val v = Trans.shifting?.takeIf { Obd.live } ?: ShiftRules.view(page, null)
     Line("Converter slip", if (n != null && n.gear >= 0) "${n.slipRpm} rpm" else "—", if (n?.locked == true) Good else Color.White)
-    Text("SOLENOID AMPS  ·  tick = commanded", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Dim, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp), maxLines = 1)
+    Text("Solenoid amps  ·  tick = commanded", fontSize = 11.sp, color = Dim, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp), maxLines = 1)
     v.solenoids.forEach { s ->
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(s.name, fontSize = 13.sp, lineHeight = 15.sp, color = Dim, modifier = Modifier.width(132.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x1AFFFFFF))) {
-                Box(Modifier.fillMaxWidth(ShiftRules.share(s.measured)).fillMaxHeight().background(Accent))
+                Box(Modifier.fillMaxWidth(ShiftRules.share(s.measured)).fillMaxHeight().background(Look.Soft))
                 if (s.commanded != null) Box(Modifier.fillMaxWidth(ShiftRules.share(s.commanded)).fillMaxHeight()) {
                     Box(Modifier.align(Alignment.CenterEnd).width(2.dp).fillMaxHeight().background(Color.White))
                 }
@@ -401,7 +401,7 @@ private fun ColumnScope.DirectNow(box: Trans.Box?) {
     if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         box.ratios.indices.forEach { i ->
             val on = g == i
-            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (t?.lockOn == true) Good else Accent) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (t?.lockOn == true) Good else Look.Soft) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
                 Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
             }
         }
@@ -424,13 +424,13 @@ fun TransPage(onClose: (() -> Unit)? = null) {
     val box = Trans.box(Cars.current)
     val n = Trans.now
     val d = Obd.data
-    Surface(Modifier.fillMaxSize(), color = Color(0xFC090B0F), contentColor = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClose != null) RoundIcon(Icons.Filled.ArrowBack, "Back", 48, onClick = onClose)
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Transmission", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Drivetrain", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         "${Cars.current.name}  ·  ${box?.name ?: "no gear data"}  ·  ${if (Trans.direct) "read from the transmission computer" else "calculated from engine speed and road speed"}",
                         fontSize = 14.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -448,8 +448,8 @@ fun TransPage(onClose: (() -> Unit)? = null) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(0.36f).fillMaxHeight().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text("NOW", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                Column(Modifier.weight(0.36f).fillMaxHeight().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("Now", fontSize = 12.sp, color = Dim)
                     val shiftPage = ShiftRules.job(Packs.forCar(Cars.current))?.second
                     if (Trans.direct) DirectNow(box) else {
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -463,7 +463,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                     if (box != null) Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (shiftPage != null) 4.dp else 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         box.ratios.indices.forEach { i ->
                             val on = n?.gear == i
-                            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Accent) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).height(30.dp).clip(RoundedCornerShape(8.dp)).background(if (on) (if (n?.locked == true) Good else Look.Soft) else Color(0x12FFFFFF)), contentAlignment = Alignment.Center) {
                                 Text("${i + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Dim)
                             }
                         }
@@ -484,18 +484,18 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                     }
                 }
                 Column(Modifier.weight(0.64f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text(if (Trans.direct) "CHECKS  ·  paused while direct readings are on" else "CHECKS  ·  since the app started", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                    Column(Modifier.fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(if (Trans.direct) "Checks  ·  paused while direct readings are on" else "Checks  ·  since the app started", fontSize = 12.sp, color = Dim)
                         val f = Trans.findings()
                         f.forEach { Line(it.label, it.value, tone(it.level), it.spec) }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            Trans.conclusion(f), fontSize = 13.5.sp, lineHeight = 18.sp, color = Color(0xFFFFE2B0),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF3A2A12)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            Trans.conclusion(f), fontSize = 13.5.sp, lineHeight = 18.sp, color = Look.Soft,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Look.Chosen).padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
-                    Column(Modifier.weight(1f).fillMaxWidth().panel().padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Text("RECENT SHIFTS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Dim)
+                    Column(Modifier.weight(1f).fillMaxWidth().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text("Recent shifts", fontSize = 12.sp, color = Dim)
                         if (Trans.shifts.isEmpty()) Text("None yet.", fontSize = 14.sp, color = Dim, modifier = Modifier.padding(top = 4.dp))
                         Trans.shifts.take(5).forEach { s ->
                             Line(

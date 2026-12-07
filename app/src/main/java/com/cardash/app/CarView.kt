@@ -118,7 +118,9 @@ fun VehicleOverlay(onClose: () -> Unit) {
     }
     if (Readings.open) { ReadingsPage(onClose = { Readings.open = false }); return }
     val items = attention(Obd.data, Body.data)
-    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
+    // buttons and switches inside every section are neutral: colour on this page is kept for warnings (docs/CHECKS.md 5j, Look)
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme.copy(primary = Look.Soft, onPrimary = Color(0xFF0E1114), outline = Color(0xFF3A414B))
+    androidx.compose.material3.MaterialTheme(colorScheme = scheme) { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D10), contentColor = Color.White) {
         Row(Modifier.fillMaxSize()) {
             Rail(tab, items) { if (it == null) { Ui.vehicleTab = VehicleTab.OVERVIEW; onClose() } else Ui.vehicleTab = it }
             val page: @Composable (VehicleTab) -> Unit = { shown ->
@@ -139,7 +141,7 @@ fun VehicleOverlay(onClose: () -> Unit) {
             }, label = "section") { page(it) }
             else Box(Modifier.weight(1f).fillMaxHeight()) { page(tab) }
         }
-    }
+    } }
 }
 
 /** The section rail: close at the top, then the six sections by name, each with a count when something there is waiting. */

@@ -556,10 +556,15 @@ every reading has one home, at most two taps from the dock. No check was added o
   one should be checked, grey when all of them are "keep an eye on it".
 - The climate card is no longer on this page; climate has its own page. The engine, performance and graph views are
   no longer reached by tapping the drawing.
-- **Look** (Overview and Engine so far; the other four sections still have their earlier look): one flat panel
+- **Look** (all six sections): one flat panel
   with a hairline edge and one corner size; four type sizes (title, value, body, label); values white with grey
   units; an empty value is always a dash. Colour means something or is not used: amber and red only where a check
-  in this document says so, and no blue on these two sections. Drawings sit inside a panel with their captions.
+  in this document says so, and no blue anywhere on the page: buttons, switches, chosen rows and chart lines are
+  neutral. Drawings sit inside a panel with their captions. Each section's heading is its name on the rail
+  (Drivetrain, Faults, History; they used to read Transmission, Fault finder, Health trends). Small headings are
+  sentence case, not capitals. A conclusion or instruction box is neutral; it is no longer amber, since amber
+  now always means a warning. On the Performance graph torque is the white line and power the grey one. In
+  History a "keep an eye on it" finding is grey with an eye mark, as on the Overview.
   - Overview tiles: fuel (percent, with range, and a straight bar of the percent), battery voltage, coolant and
     engine speed, each shown only while the adapter is connected. Battery and coolant turn amber or red only when
     the live check of section 1 does. Doors, lights and the stored-code count are captions under the drawing; the
