@@ -78,16 +78,16 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                 }
                 if (Diag.scanning) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(12.dp))
-                if (!Theme.alt) Button({ Diag.startScan() }, enabled = Obd.live && !Diag.scanning, contentPadding = PaddingValues(horizontal = 22.dp, vertical = 11.dp)) { Text("Scan all modules", fontSize = 16.sp) }
+                
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // ---- what was found
-                // in the themes the list stands on the page itself: a switch, three code cards, then the pager and the scan button
-                Column(Modifier.weight(if (Theme.alt) 0.33f else 0.37f).fillMaxHeight().then(if (Theme.alt) Modifier else Modifier.vpanel().padding(10.dp))) {
+                // the list stands on the page itself: a switch, three code cards, then the pager and the scan button
+                Column(Modifier.weight(0.33f).fillMaxHeight()) {
                     val faults = scan?.faults.orEmpty()
                     val home = fault == null && snap == null && !m06 && !tests
-                    Row(if (Theme.alt) Modifier.clip(Look.Shape).background(Look.Panel).padding(4.dp) else Modifier, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.clip(Look.Shape).background(Look.Panel).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         MiniTab("Overview", "Live data", home, Modifier.weight(1f)) { fault = null; snap = null; m06 = false; tests = false }
                         val bad = Diag.mode06.count { !it.pass }
                         MiniTab("Monitors", when { Diag.mode06.isEmpty() -> "Self-tests"; bad > 0 -> "$bad failed"; else -> "${Diag.mode06.size} pass" }, m06, Modifier.weight(1f)) { fault = null; snap = null; tests = false; m06 = true }
@@ -105,17 +105,17 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                     val per = 3
                     val pages = (faults.size + per - 1) / per
                     val pg = page.coerceIn(0, (pages - 1).coerceAtLeast(0))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (Theme.alt) 8.dp else 5.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (faults.isEmpty()) Text(if (scan == null) "Run a scan to list codes from the engine and the other modules." else "No codes in any module that answered.", fontSize = 14.sp, color = Dim, lineHeight = 19.sp)
                         val shown = faults.drop(pg * per).take(per)
                         shown.forEach { f ->
                             Column(
-                                Modifier.weight(1f).fillMaxWidth().clip(if (Theme.alt) Look.Shape else RoundedCornerShape(12.dp)).background(if (f == fault) Look.Chosen else if (Theme.alt) Look.Panel else Row0)
-                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = if (Theme.alt) 14.dp else 10.dp, vertical = 4.dp),
+                                Modifier.weight(1f).fillMaxWidth().clip(Look.Shape).background(if (f == fault) Look.Chosen else Look.Panel)
+                                    .clickable { fault = f; snap = null; m06 = false; tests = false; if (Diag.testFor != f.code) Diag.stopTest() }.padding(horizontal = 14.dp, vertical = 4.dp),
                                 verticalArrangement = Arrangement.Center,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(f.code, fontSize = if (Theme.alt) 24.sp else 18.sp, fontWeight = FontWeight.Bold, fontFamily = if (Theme.alt) null else FontFamily.Monospace)
+                                    Text(f.code, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                     Spacer(Modifier.width(8.dp))
                                     Text(f.state, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = stateColor(f.state), maxLines = 1)
                                     Spacer(Modifier.weight(1f))
@@ -126,11 +126,11 @@ fun FaultFinder(onClose: (() -> Unit)? = null) {
                         }
                         if (shown.isNotEmpty()) repeat(per - shown.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    if (Theme.alt) Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (pages > 1) PagerBar(pg, pages) { page = it }
                         Spacer(Modifier.weight(1f))
                         OutlinedButton({ Diag.startScan() }, enabled = Obd.live && !Diag.scanning, modifier = Modifier.padding(top = 6.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) { Text(if (scan == null) "Scan all modules" else "Scan again", fontSize = 13.sp, maxLines = 1, softWrap = false) }
-                    } else if (pages > 1) PagerBar(pg, pages) { page = it }
+                    }
                 }
                 // ---- evidence
                 Box(Modifier.weight(0.63f).fillMaxHeight()) {
@@ -249,7 +249,7 @@ private fun Label(text: String) = Text(text, fontSize = 12.sp, color = Dim, modi
 /** One of the three views of the page, small enough for all three to share a row. */
 @Composable
 private fun MiniTab(title: String, sub: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(if (Theme.alt) Look.Shape else RoundedCornerShape(12.dp)).background(if (selected) Look.Chosen else if (Theme.alt) Color.Transparent else Row0).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp)) {
+    Column(modifier.clip(Look.Shape).background(if (selected) Look.Chosen else Color.Transparent).clickable(onClick = onClick).padding(horizontal = 9.dp, vertical = 6.dp)) {
         Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(sub, fontSize = 11.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -309,22 +309,13 @@ private fun FaultDetail(f: Fault, scan: ScanResult?, onClear: () -> Unit) {
     val kind = guide.test?.takeIf { f.engine || it.anyModule }
     val ff = scan?.freeze?.takeIf { f.engine }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().then(if (Theme.alt) Modifier.padding(horizontal = 4.dp) else Modifier.vpanel().padding(horizontal = 14.dp, vertical = 5.dp)), verticalAlignment = Alignment.CenterVertically) {
-            if (Theme.alt) {
-                // the code stands large on the page, with what it means and where it came from beside it
-                Text(f.code, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(faultMeaning(f), fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(f.module, f.state.lowercase(Locale.US), scan?.let { "scanned ${clock(it.at)}" }).joinToString("  ·  "), fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                Column {
-                    Text(f.code, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                    Text("${f.module}  ·  ${f.state}", fontSize = 12.sp, color = Dim, maxLines = 1)
-                }
-                Spacer(Modifier.width(14.dp))
-                Text(faultMeaning(f), fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // the code stands large on the page, with what it means and where it came from beside it
+            Text(f.code, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(faultMeaning(f), fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(f.module, f.state.lowercase(Locale.US), scan?.let { "scanned ${clock(it.at)}" }).joinToString("  ·  "), fontSize = 12.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.width(8.dp))
             Cars.current.manualUrl(f.code)?.let { url ->

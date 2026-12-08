@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.sp
 object Look {
     val Panel: Color get() = tc(0xFF171B20)
     val Edge: Color get() = tc(0xFF252A31)
-    val Chosen: Color get() = if (Theme.alt) Theme.Green else Color(0xFF232A32)
+    val Chosen: Color get() = Theme.Green
     val Soft: Color get() = tc(0xFFD5DAE1)
     val Shape: RoundedCornerShape get() = RoundedCornerShape(when (Prefs.look) { 1 -> 20.dp; 2 -> 6.dp; else -> 12.dp })
 }

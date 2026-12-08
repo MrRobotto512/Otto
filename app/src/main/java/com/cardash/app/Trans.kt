@@ -450,7 +450,7 @@ fun TransPage(onClose: (() -> Unit)? = null) {
                 OutlinedButton({ Trans.reset() }, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) { Text("Reset", fontSize = 16.sp) }
             }
             Spacer(Modifier.height(10.dp))
-            if (Theme.alt && !Trans.direct) ThemedTrans(box, n) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!Trans.direct) ThemedTrans(box, n) else Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(0.36f).fillMaxHeight().vpanel().padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("Now", fontSize = 12.sp, color = Dim)
                     val shiftPage = ShiftRules.job(Packs.forCar(Cars.current))?.second

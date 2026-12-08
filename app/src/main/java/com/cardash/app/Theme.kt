@@ -21,7 +21,9 @@ object Theme {
 
     private val GREEN = Palette(0x191715, 0x27231F, 0x3D3732, 0x6B645A, 0xB8AE9E, 0xF4EDE0, 0x1F4D3A, 0x2E7D5B, 0x8FD9B0, 0xF2B33D, 0xF0705A)
     private val OLIVE = Palette(0x12150F, 0x1B1F16, 0x343A2B, 0x5E6550, 0xA9AE98, 0xF1F0E4, 0x2E3526, 0x7C8F2E, 0xCFE46A, 0xF2B33D, 0xF0705A)
-    private fun pal(look: Int) = if (look == 2) OLIVE else GREEN
+    /** Classic's own cool greys, so the pages every theme shares can ask the theme for a colour. */
+    private val CLASSIC = Palette(0x0B0D10, 0x171B20, 0x252A31, 0x6C7582, 0x8B94A1, 0xFFFFFF, 0x2A323C, 0x8B94A1, 0xD5DAE1, 0xFFB02E, 0xFF5A4D)
+    private fun pal(look: Int) = when (look) { 0 -> CLASSIC; 2 -> OLIVE; else -> GREEN }
     private val p: Palette get() = pal(Prefs.look)
     private fun c(rgb: Int) = Color(0xFF000000 or rgb.toLong())
 

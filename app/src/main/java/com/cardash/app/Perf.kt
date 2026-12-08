@@ -220,7 +220,7 @@ fun PerfView(modifier: Modifier) {
             when {
                 !Obd.live -> VehicleRules.OFFLINE
                 Perf.note != null -> Perf.note!!
-                else -> if (Theme.alt) "The transmission computer's torque, not a dyno" else "Torque is the transmission computer's own figure, not a dyno · peaks since this view opened"
+                else -> "The transmission computer's torque, not a dyno"
             },
             fontSize = 13.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.CenterHorizontally),
         )
