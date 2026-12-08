@@ -241,3 +241,67 @@ object OttoHealth {
         return out.joinToString(" ")
     }
 }
+
+/**
+ * Otto's way into everything the tablet keeps about the vehicle (docs/CHECKS.md 5l). Two open questions rather than
+ * one per thing he might be asked: any recorded reading over any span, and any of the logs over any span.
+ */
+object OttoRecords {
+    val LOGS = listOf("warnings", "drive_summaries", "misfires", "fill_ups", "work_log", "codes")
+    private fun car() = if (Prefs.demo) "demo" else Cars.current.id
+    private fun name() = Obd.vehicleName ?: Cars.current.name
+    private val stamp get() = java.text.SimpleDateFormat("EEE MMM d, h:mm a", Locale.US)
+    private fun at(ms: Long) = stamp.format(java.util.Date(ms))
+
+    /** When recording began and how many drives are held, so an empty answer says what there is instead. */
+    private fun held(): String {
+        val fs = DriveLog.files(car(), 0L)
+        if (fs.isEmpty()) return "No drive has been recorded for the ${name()} yet."
+        val first = Regex("-(\\d{8})-\\d{6}\\.csv$").find(fs.first().name)?.groupValues?.get(1)?.let { "${it.substring(0, 4)}-${it.substring(4, 6)}-${it.substring(6, 8)}" } ?: "the first one"
+        return "Recordings for the ${name()} hold ${fs.size} drive${if (fs.size == 1) "" else "s"}, the earliest from $first. Drives under two minutes are not kept."
+    }
+
+    suspend fun recordings(readings: String, from: String, to: String, only: String, split: String): String {
+        val asked = readings.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+        val cols = asked.mapNotNull { Records.col(it) }
+        val unknown = asked.filter { Records.col(it) == null }
+        val known = "Readings recorded each second: " + Records.COLS.joinToString(", ") { "${it.key} (${it.about})" } + "."
+        if (unknown.isNotEmpty()) return "Not among the recorded readings: ${unknown.joinToString(", ")}. $known Anything else is not recorded."
+        val now = Clock.wall()
+        val (a, b) = Records.span(from, to, now) ?: return "That span was not understood. Use today, yesterday, a weekday, a number of days ago such as 7 days ago, or a date such as 2026-12-06, for both from and to."
+        if (b - a > 92 * 86_400_000L) return "Ask for 92 days or less at a time."
+        val o = only.trim().lowercase(Locale.US).takeIf { it in Records.ONLY } ?: "any"
+        val s = split.trim().lowercase(Locale.US).takeIf { it in Records.SPLITS } ?: "none"
+        val groups = LinkedHashMap<String, Records.Group>()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            // a file is touched until its drive ends, so one that was last written before the span began holds nothing in it
+            DriveLog.files(car(), a - 60_000L).forEach { f -> runCatching { f.useLines { Records.scan(it, cols, a, b, o, s, java.util.TimeZone.getDefault(), groups) } } }
+        }
+        val span = "from ${at(a)} to ${at(minOf(b, now))}"
+        if (groups.isEmpty()) return "Nothing was recorded for the ${name()} $span. ${held()}"
+        return "Recorded for the ${name()} $span${if (Prefs.demo) " (demo mode: made-up drives)" else ""}: " + Records.text(groups.values, cols, o, Prefs.imperial)
+    }
+
+    fun logs(kind: String, from: String, to: String): String {
+        val k = kind.trim().lowercase(Locale.US)
+        if (k !in LOGS) return "The logs kept are: ${LOGS.joinToString(", ")}."
+        val now = Clock.wall()
+        val (a, b) = Records.span(if (from.isBlank()) "60 days ago" else from, to, now) ?: return "That span was not understood. Use today, yesterday, a weekday, a number of days ago, or a date such as 2026-12-06."
+        fun inSpan(t: Long) = t in a until b
+        val rows: List<String> = when (k) {
+            "warnings" -> Health.shownEvents().filter { inSpan(it.at) }.map { "${at(it.at)} ${it.kind}: ${it.title}. ${it.detail.take(200)}" } +
+                Health.shownWarned().filter { it.last >= a && it.first < b }.map { "Start-up finding \"${it.title}\": first ${at(it.first)}, last ${at(it.last)}, on ${it.count} start-ups, ${if (it.cleared > 0) "stopped ${at(it.cleared)}" else "still reported"}. ${it.detail.take(200)}" }
+            "drive_summaries" -> Health.shown().filter { inSpan(it.start) }.map { t ->
+                "${at(t.start)}, ${t.runS / 60} min: " + (Health.metrics.mapNotNull { m -> m.get(t)?.let { "${m.name} ${m.show(it)}" } } + "codes ${t.codes}" + "flares ${t.flares}" + "slips ${t.slips}").joinToString(", ")
+            }
+            "misfires" -> MisfireWatch.drives.filter { it.car == car() && inSpan(it.start) }.map { m ->
+                "${at(m.start)}: " + m.counts.toSortedMap().map { "cylinder ${it.key} ${it.value}" }.joinToString(", ").ifEmpty { "no counters reported" }
+            }
+            "fill_ups" -> Health.shownFills().filter { inSpan(it.at) }.map { "${at(it.at)}: ${String.format(Locale.US, "%.1f", it.gal)} gallons, tank from ${it.fromPct.toInt()}% to ${it.toPct.toInt()}%" + (it.kmPerL?.let { e -> String.format(Locale.US, ", %.1f mpg since the fill before", e * 2.35215f) } ?: "") }
+            "work_log" -> Health.shownLog().filter { inSpan(it.at) }.map { e -> "${at(e.at)}: ${Health.serviceFor(Cars.current.id).firstOrNull { it.key == e.key }?.name ?: Health.REPAIRS.firstOrNull { it.first == e.key }?.second ?: "Owner's remark"}${if (e.note.isNotBlank()) ", ${e.note}" else ""}" }
+            else -> Diag.scan?.takeIf { inSpan(it.at) }?.let { s -> listOf("Full scan ${at(s.at)}, check-engine light ${if (s.milOn) "on" else "off"}: " + if (s.faults.isEmpty()) "no codes" else s.faults.joinToString("; ") { "${it.code} ${it.state.lowercase(Locale.US)} in ${it.module}: ${dtcMeaning(it.code)}" }) }.orEmpty()
+        }
+        val span = "from ${at(a)} to ${at(minOf(b, now))}"
+        return if (rows.isEmpty()) "Nothing in the $k log for the ${name()} $span." else "$k for the ${name()} $span, ${rows.size} entr${if (rows.size == 1) "y" else "ies"}: " + rows.takeLast(40).joinToString(" | ")
+    }
+}

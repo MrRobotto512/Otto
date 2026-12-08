@@ -17,7 +17,7 @@ import java.util.Locale
  * This file uses nothing from Android, so it can be used in tests on a computer.
  */
 object DriveLog {
-    const val VERSION = 2
+    const val VERSION = 3
     /** Column order. Adding a column goes at the end, with a new VERSION. */
     val COLUMNS = listOf(
         "ms", "rpm", "speedKmh", "coolantC", "voltage", "throttlePct", "loadPct", "fuelPct", "mafGs", "mapKpa", "baroKpa",
@@ -26,6 +26,8 @@ object DriveLog {
         "tcmSlipRpm", "tcmRatio", "tcmLockAmps", "tcmFluidC",
         // version 2: battery voltage as the engine computer measures it, beside the adapter's own reading in "voltage"
         "ecuVolts",
+        // version 3: what the climate system reports, where the vehicle gives it; saved from what is already read, nothing more is asked
+        "cabinC", "outsideC", "sunDriverW", "sunPassengerW", "setDriverC", "setPassengerC", "setRearC", "fan",
     )
     private const val GAP_MS = 180_000L       // this long without a reading ends the file
     private const val MIN_LINES = 120         // shorter than two minutes is not worth keeping
@@ -50,7 +52,7 @@ object DriveLog {
 
     /** One set of readings. Called for every poll; at most one line a second is written. */
     @Synchronized
-    fun write(carId: String, d: VehicleData, tcm: FloatArray? = null, nowMs: Long = System.currentTimeMillis()) {
+    fun write(carId: String, d: VehicleData, tcm: FloatArray? = null, nowMs: Long = System.currentTimeMillis(), climate: FloatArray? = null) {
         val root = dir ?: return
         if (out != null && (carId != car || nowMs - lastMs > GAP_MS || nowMs < lastMs)) close()
         if (out == null) {
@@ -62,7 +64,7 @@ object DriveLog {
             line(COLUMNS.joinToString(","))
         } else if (nowMs - lastMs < 900) return
         lastMs = nowMs
-        line(row(nowMs - startMs, d, tcm))
+        line(row(nowMs - startMs, d, tcm, climate))
         lines++
         if (nowMs - flushedMs > 15_000) { flushedMs = nowMs; runCatching { out?.flush() } }
     }
@@ -91,12 +93,12 @@ object DriveLog {
         else -> String.format(Locale.US, "%.${digits}f", x)
     }
 
-    fun row(ms: Long, d: VehicleData, tcm: FloatArray?): String = listOf(
+    fun row(ms: Long, d: VehicleData, tcm: FloatArray?, climate: FloatArray? = null): String = (listOf(
         ms.toString(), n(d.rpm, 0), n(d.speedKmh), n(d.coolantC), n(d.voltage, 2), n(d.throttlePct), n(d.loadPct), n(d.fuelPct), n(d.mafGs, 2), n(d.mapKpa), n(d.baroKpa),
         n(d.intakeC), n(d.ambientC), n(d.oilC), n(d.stft1), n(d.ltft1), n(d.stft2), n(d.ltft2), n(d.o2b1s2, 3), n(d.o2b2s2, 3), n(d.runtimeS, 0), n(d.purgePct), if (d.milOn) "1" else "0", d.dtcCount.toString(),
         n(tcm?.getOrNull(0), 0), n(tcm?.getOrNull(1), 3), n(tcm?.getOrNull(2), 3), n(tcm?.getOrNull(3)),
         n(d.ecuVolts, 2),
-    ).joinToString(",")
+    ) + List(8) { i -> n(climate?.getOrNull(i), if (i == 7) 0 else 1) }).joinToString(",")
 
     /** One line of a file back into readings: milliseconds since the start of the file and the data. Null for notes and headers. */
     fun parse(line: String): Pair<Long, VehicleData>? {

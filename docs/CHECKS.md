@@ -392,7 +392,7 @@ weather. (Watching the counters during every drive is built: section 5h.)
 | Fuel, service, repairs | All | Fill-ups, logged jobs, before/after comparison for repairs |
 
 | Misfire watch | Last 40 drives | Per drive and cylinder: the engine computer's own misfire count, and the part of it seen building up split by what the engine was mostly doing (`files/misfire.json`). No positions |
-| Full drive recordings | Up to 300 MB, oldest dropped | Every engine reading once a second, one text file per drive (`files/drives/<vehicle>-<date>-<time>.csv`), with a note at each event. No positions. Drives under two minutes are not kept |
+| Full drive recordings | Up to 300 MB, oldest dropped | Every engine reading once a second, plus what the climate system reports where the vehicle gives it (cabin and outside temperature, sunlight each side, set temperatures, fan), one text file per drive (`files/drives/<vehicle>-<date>-<time>.csv`), with a note at each event. No positions. Drives under two minutes are not kept |
 
 Full recording started on 2026-12-04. Earlier drives exist only as summaries.
 
@@ -677,6 +677,24 @@ the oil") or something noticed (a noise, a smell, a rough idle). Otto must not j
 
 How well Otto reasons depends on the online brain; the record limits what it can claim. Not yet proven on a vehicle.
 The misfire comparison needs the misfire watch (5h) to have recorded the drives.
+
+### 5l. Otto can look up anything in the records
+
+Otto is not given a list of questions he can answer. He is given the records and works the answer out. Two look-ups cover everything the tablet keeps:
+
+| Look-up | What it reaches | What comes back |
+|---|---|---|
+| `query_recordings` | Any reading in the drive recordings, over any span of time (today, a weekday, N days ago, a date, a time of day) | Average, lowest, highest, first and last of each reading, with drives, distance, engine time, stopped time and estimated fuel, as one total or split by day or by drive. Can count only readings taken with the engine running, moving, stopped, or warmed up (coolant 80 °C or more) |
+| `query_logs` | Warnings and start-up findings, drive summaries, misfire counts per drive, fill-ups, the work log, the last full scan | The entries in the span asked, oldest first |
+
+Rules:
+
+- The list of readings Otto is told about is built from the recording's own columns, so a reading added to the recording becomes something he can be asked about with no other change.
+- A reading that is not recorded, or a span with no drives, is said to be so. Nothing is filled in or estimated, except fuel used, which is worked out from air flow and always called an estimate.
+- A drive recorded before a reading was added says "not recorded here" for it.
+- This only reads files already on the tablet. It asks the vehicle nothing. The climate readings added to the recording are ones already being read for the Climate page.
+- Only the online brain does this. The built-in brain answers its fixed questions as before.
+- Figures go to the online brain as text for that one question. No position, vehicle number or name is in them.
 
 ## 8. Per-vehicle status
 

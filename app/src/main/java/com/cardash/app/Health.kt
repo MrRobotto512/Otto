@@ -227,11 +227,19 @@ object Health {
     private fun median(l: List<Float>): Float? = if (l.size < 5) null else l.sorted()[l.size / 2]
     private fun thin(l: ArrayList<Float>) { if (l.size > 3000) { val k = l.filterIndexed { i, _ -> i % 2 == 0 }; l.clear(); l.addAll(k) } }
 
+    /** What the climate system reports right now, in the recording's column order; null when none of it is read on this vehicle. */
+    private fun climateNow(): FloatArray? {
+        val s = Climate.sensors; val r = Climate.read
+        if (s == null && r == null) return null
+        fun x(v: Float?) = v ?: Float.NaN
+        return floatArrayOf(x(s?.get("temp.cabin")), x(s?.get("temp.outside")), x(s?.get("sun.driver")), x(s?.get("sun.passenger")), x(r?.driverC), x(r?.passengerC), x(r?.rearC), x(r?.fan?.toFloat()))
+    }
+
     /** Called with every fresh set of readings from the real truck (never with demo data). */
     @Synchronized
     fun feed(d: VehicleData) {
         // the full record of the drive, for replaying the checks later
-        DriveLog.write(Cars.current.id, d, Trans.tcm?.let { t -> floatArrayOf(t.slipRpm?.toFloat() ?: Float.NaN, t.ratio ?: Float.NaN, t.lockAmps ?: Float.NaN, t.fluidC ?: Float.NaN) })
+        DriveLog.write(Cars.current.id, d, Trans.tcm?.let { t -> floatArrayOf(t.slipRpm?.toFloat() ?: Float.NaN, t.ratio ?: Float.NaN, t.lockAmps ?: Float.NaN, t.fluidC ?: Float.NaN) }, climate = climateNow())
         watch(d)
         d.fuelPct?.let { fuelSeen(it, d.speedKmh ?: 0f) }
         if (d.milOn || d.dtcCount > 0) lastCodes = d.dtcCount.coerceAtLeast(1) else lastCodes = 0

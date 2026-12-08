@@ -278,6 +278,8 @@ object OttoActions {
             put(fn("vehicle_status", "Live readings from the car (speed, rpm, coolant, fuel, battery, boost...) and the health check. Use for any question about the car's condition."))
             put(fn("vehicle_health", "Everything your records hold about this vehicle's health: live checks, stored codes from the last scan, findings from recent drives, typical charging, temperature, fuel trim and idle figures, misfire counts by cylinder for recent drives, transmission findings, and the work and remarks the driver has told you about. Use it for any question about how the vehicle has been doing, what might be wrong, whether a repair helped, or what to check next."))
             put(fn("owner_report", "Record something the driver tells you about the vehicle, and get back what your records show that bears on it. Use it whenever the driver says they repaired, replaced or serviced something (\"I changed the number 7 ignition coil\", \"new battery\", \"I did the oil\") or noticed something about it (a noise, a smell, a rough idle, a hard start, a vibration). Never just acknowledge such a statement without calling this.", Triple("kind", "string", "One of: " + ToldRules.KINDS.keys.joinToString(", ") + ". Use noticed for a symptom or remark, other_repair for work that fits no other"), Triple("part", "string", "The part or service in a few plain words, e.g. ignition coil; or what was noticed"), Triple("cylinder", "integer", "The cylinder number, only when the driver named one"), Triple("words", "string", "What the driver said, as said"), required = listOf("kind", "part", "words")))
+            put(fn("query_recordings", "Look up anything in this vehicle's drive recordings: every reading below is saved once a second on every recorded drive. Gives the average, lowest, highest, first and last of each reading asked for over any span of time, with the number of drives, distance, engine time and estimated fuel for that span, as one total or split by day or by drive. Use it for any question about what the vehicle did or read in the past that you do not already have, and work the answer out yourself from what comes back: compare days, find when something changed, do the arithmetic. Ask again with a different span or split when you need to. Readings: " + Records.COLS.joinToString(", ") { it.key } + ". If something is not in this list it is not recorded; say so.", Triple("readings", "string", "Reading names from the list, separated by commas. Leave empty for only the drives, distance, time and fuel"), Triple("from", "string", "Start: today, yesterday, a weekday name, N days ago, or a date YYYY-MM-DD (with THH:MM for a time). A day means its start. Empty means 7 days ago"), Triple("to", "string", "End, same forms; a day means the end of that day. For one day give the same day as from. Empty means now"), Triple("only", "string", "Which readings count: " + Records.ONLY.joinToString(", ") + ". Use warmed_up for a normal running temperature"), Triple("split", "string", "none, day or drive"), required = listOf("readings")))
+            put(fn("query_logs", "Read one of the logs this tablet keeps about the vehicle over a span of time: warnings (live warnings, shift flares and slips, and start-up findings with when each began and stopped), drive_summaries (one line of typical figures per drive), misfires (the engine computer's count per cylinder per drive), fill_ups, work_log (services, repairs and remarks the driver told you), codes (the last full scan).", Triple("log", "string", "One of: " + OttoRecords.LOGS.joinToString(", ")), Triple("from", "string", "Start, as in query_recordings. Empty means 60 days ago"), Triple("to", "string", "End, as in query_recordings. Empty means now"), required = listOf("log")))
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
             put(fn("reset_trip", "Zero the trip computer."))
@@ -330,6 +332,8 @@ object OttoActions {
         "vehicle_status" -> vehicleStatus()
         "scan_trouble_codes" -> scanCodes()
         "vehicle_health" -> OttoHealth.record()
+        "query_recordings" -> OttoRecords.recordings(a.optString("readings"), a.optString("from"), a.optString("to"), a.optString("only"), a.optString("split"))
+        "query_logs" -> OttoRecords.logs(a.optString("log"), a.optString("from"), a.optString("to"))
         "owner_report" -> OttoHealth.told(a.optString("kind"), a.optString("part"), a.optInt("cylinder", 0).takeIf { it > 0 }, a.optString("words"))
         "trip_status" -> tripStatus()
         "reset_trip" -> { Obd.resetTrip(); "Trip computer reset." }
@@ -898,6 +902,7 @@ object Gemini {
         When a tool result ends with a question for the driver, such as whether they want to hear deals, end your reply with that same question and nothing after it. If they then say yes, call restaurant_deals with that restaurant.
         You are also the one watching over this vehicle's health, and you keep its records. When the driver tells you about the vehicle, whether work done on it or something they noticed, treat it as health information: call owner_report, then answer like a mechanic who knows this vehicle. Say what you had been seeing that it bears on, with the figures from the record, say what it does and does not settle, and say what you will watch next. If the record holds nothing related, say that plainly. Never reply with only an acknowledgement, and never invent a reading or a cause the record does not support.
         For any question about the vehicle's condition, history, a past repair or what might be wrong, call vehicle_health and reason from it; use vehicle_status for the live gauges alone.
+        You can look up anything this vehicle's records hold, so do not answer a question about it from guesswork or say you do not know before looking: query_recordings reaches any recorded reading over any span of time, and query_logs reaches the warnings, drive summaries, misfire counts, fill-ups and work log. Make as many look-ups as the question needs, then give the answer in a sentence or two with its figures. If the records hold nothing for it, say what is missing: that reading is not recorded, or nothing was recorded then. Before you answer a comparison, check which figure is the larger so the yes or no matches the figures, and say how the figures were taken (lowest, average, highest) when it matters.
         You cannot clear trouble codes or change the car itself; for clearing codes, point the driver to the vehicle screen when parked.
     """.trimIndent()
 
@@ -923,12 +928,14 @@ object Gemini {
         var last: Exception? = null
         val nowMs = SystemClock.elapsedRealtime()
         val order = MODELS.filter { (benched[it] ?: 0L) < nowMs }.ifEmpty { MODELS }
+        // working an answer out of the vehicle's records takes more thought than switching something on
+        val think = if (history.lastOrNull()?.toString()?.let { h -> "functionResponse" in h && listOf("query_recordings", "query_logs", "vehicle_health", "owner_report").any { it in h } } == true) "low" else "minimal"
         for (m in order) {
             val body = JSONObject()
                 .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
                 .put("contents", JSONArray(history))
                 .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", OttoActions.declarations)))
-                .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", "minimal")))
+                .put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", think)))
             try {
                 return post(m, body)
             } catch (e: HttpError) {
