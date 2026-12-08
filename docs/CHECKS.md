@@ -635,6 +635,49 @@ amber. A code shows the kept evidence and its test side by side with the likely 
 test the standard does not name is shown by its number ("test 80"), never given a guessed name. Small capitals are
 gone ("Stored", "Pass", "Fail", "Near"), and "MIL" reads "check-engine light".
 
+### 5k. What the owner tells Otto, and what Otto knows about the vehicle
+
+Otto is the one watching the vehicle, so what the owner says about it is health information. Before this, his
+brain could read only the live gauges: told "I changed the number 7 ignition coil" it had nothing to set that
+against. Two things change that.
+
+**The health record (`vehicle_health`).** One text Otto's brain can ask for, put together from what the app already
+records, nothing new measured: the live checks; the check-engine light and code count; the last full scan's codes
+with their meaning; the repair watch; every finding from recent drives with its wording; the typical figures of
+recent drives (charging, battery, warm temperature, both fuel trims, idle, warm-up); the engine computer's misfire
+count per cylinder on the last five drives; a failing misfire test; transmission findings; and the last eight things
+the owner told him, each repair that names a cylinder with its counts before and since. Figures are given as
+recorded; the brain is told to reason from them and never to add one.
+
+**What the owner says (`owner_report`).** Work done ("I changed the number 7 ignition coil", "new battery", "I did
+the oil") or something noticed (a noise, a smell, a rough idle). Otto must not just acknowledge it:
+
+- **Kept**: work goes in the same service and repair log the History page uses, with the part as said and the
+  cylinder when one was named; a remark is kept beside it. No code is cleared and nothing is sent to the vehicle.
+- **Dated**: a part cannot be changed while driving, so work told during a drive is dated just before that drive
+  began. The drive under way then counts as a drive since the repair, not one before it.
+- **Answered from the record**: for a named cylinder, the engine computer's own count for that cylinder on up to
+  three drives before; whether the last scan holds that cylinder's misfire code, and that it stays until cleared;
+  and that the next three drives will be followed. For charging, cooling and fuel work, the typical figures and
+  open findings that bear on it. The online brain also gets the whole record with the answer and is told to say what
+  it had been seeing, what the repair does and does not settle, and what it will watch. If the record holds nothing
+  related, Otto says so.
+- **Followed**: for a repair that names a cylinder, that cylinder's count on the drives before and on each drive
+  since. After three drives since, one of two plain statements: "none counted since the repair" (all three zero) or
+  "misfires are still counted since the repair" (any above zero). These are the computer's counts, not a limit of
+  Otto's. The existing before-and-after comparison of the health figures still follows.
+- **Used afterwards**: while three drives are not yet in, the Overview lists it as being followed and Otto adds it
+  when asked how the vehicle is. For sixty days a misfire warning says how it stands with the cylinder that was
+  worked on ("this is the cylinder whose ignition coil was logged as changed on Dec 7", or that cylinder's count
+  when another one is worst). No new banner is raised by any of this.
+- **Limits**: the same job said twice within twelve hours is not logged twice. The built-in brain (no connection)
+  has only word rules: it takes in a statement that names a part or service it knows and gives the same answer from
+  the record, without the reasoning; a part it does not know, a remark, or a question ("when should I change the
+  oil") is left alone rather than guessed. Demo mode keeps its entries apart from the real log.
+
+How well Otto reasons depends on the online brain; the record limits what it can claim. Not yet proven on a vehicle.
+The misfire comparison needs the misfire watch (5h) to have recorded the drives.
+
 ## 8. Per-vehicle status
 
 | | 2009 Armada | 2012 QX56 | 2019 QX80 | 2010 Maxima |

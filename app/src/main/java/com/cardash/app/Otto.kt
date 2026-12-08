@@ -276,6 +276,8 @@ object OttoActions {
             put(fn("set_dashboard_style", "Switch the dashboard look.", Triple("style", "string", "One of: " + THEMES.joinToString(", ") { THEME_NAMES[it] })))
             put(fn("show_screen", "Show one of the app's screens.", Triple("screen", "string", "One of: map, vehicle, apps, settings, climate, audio")))
             put(fn("vehicle_status", "Live readings from the car (speed, rpm, coolant, fuel, battery, boost...) and the health check. Use for any question about the car's condition."))
+            put(fn("vehicle_health", "Everything your records hold about this vehicle's health: live checks, stored codes from the last scan, findings from recent drives, typical charging, temperature, fuel trim and idle figures, misfire counts by cylinder for recent drives, transmission findings, and the work and remarks the driver has told you about. Use it for any question about how the vehicle has been doing, what might be wrong, whether a repair helped, or what to check next."))
+            put(fn("owner_report", "Record something the driver tells you about the vehicle, and get back what your records show that bears on it. Use it whenever the driver says they repaired, replaced or serviced something (\"I changed the number 7 ignition coil\", \"new battery\", \"I did the oil\") or noticed something about it (a noise, a smell, a rough idle, a hard start, a vibration). Never just acknowledge such a statement without calling this.", Triple("kind", "string", "One of: " + ToldRules.KINDS.keys.joinToString(", ") + ". Use noticed for a symptom or remark, other_repair for work that fits no other"), Triple("part", "string", "The part or service in a few plain words, e.g. ignition coil; or what was noticed"), Triple("cylinder", "integer", "The cylinder number, only when the driver named one"), Triple("words", "string", "What the driver said, as said"), required = listOf("kind", "part", "words")))
             put(fn("scan_trouble_codes", "Ask the engine computer for stored trouble codes and what they mean."))
             put(fn("trip_status", "Trip computer: distance, time, average speed, fuel economy."))
             put(fn("reset_trip", "Zero the trip computer."))
@@ -327,6 +329,8 @@ object OttoActions {
         "fuel_stop" -> fuelStop()
         "vehicle_status" -> vehicleStatus()
         "scan_trouble_codes" -> scanCodes()
+        "vehicle_health" -> OttoHealth.record()
+        "owner_report" -> OttoHealth.told(a.optString("kind"), a.optString("part"), a.optInt("cylinder", 0).takeIf { it > 0 }, a.optString("words"))
         "trip_status" -> tripStatus()
         "reset_trip" -> { Obd.resetTrip(); "Trip computer reset." }
         "weekly_summary" -> weeklySummary()
@@ -514,7 +518,7 @@ object OttoActions {
         val (v, _) = vitals(d)
         val fault = if (d.milOn || d.dtcCount > 0) " Check-engine light is ${if (d.milOn) "on" else "off"} with ${d.dtcCount} stored code(s)." else " No fault codes reported."
         val demo = if (Obd.status == ObdStatus.DEMO) " (Demo mode: these are simulated values.)" else ""
-        return "${Obd.vehicleName ?: "Vehicle"}: ${parts.joinToString(", ")}. Overall: $v.$fault$demo"
+        return "${Obd.vehicleName ?: "Vehicle"}: ${parts.joinToString(", ")}. Overall: $v.$fault$demo" + (OttoHealth.following()?.let { " $it." } ?: "")
     }
 
     private suspend fun scanCodes(): String {
@@ -620,6 +624,9 @@ object LocalBrain {
         fun after(vararg w: String): String? = w.firstNotNullOfOrNull { k -> t.indexOf(k).takeIf { it >= 0 }?.let { t.substring(it + k.length).trim(' ', '.', '?') } }?.takeIf { it.isNotBlank() }
 
         Deals.answer(t)?.let { return it }
+
+        // work the owner says was done on the vehicle is health information, not small talk
+        ToldRules.parse(t)?.let { w -> return OttoActions.run("owner_report", JSONObject().put("kind", ToldRules.KINDS.entries.first { it.value == w.key }.key).put("part", w.part).put("cylinder", w.cylinder ?: 0).put("words", raw)) }
 
         // Messenger calls: a call that has been announced can be stopped, and a new one asked for
         if (Calls.pending != null && has("cancel", "never mind", "nevermind", "stop", "don't call", "do not call")) return OttoActions.run("cancel_call", NONE)
@@ -889,6 +896,8 @@ object Gemini {
         When a request clearly maps to an action, just do it and confirm briefly. Ask a short question only when you truly can't tell what the driver wants; a reply that ends in a question mark makes the microphone listen again.
         After find_nearby, mention the closest two or three by name and distance and offer to navigate. You can answer general questions too, but keep it brief because the driver is on the road.
         When a tool result ends with a question for the driver, such as whether they want to hear deals, end your reply with that same question and nothing after it. If they then say yes, call restaurant_deals with that restaurant.
+        You are also the one watching over this vehicle's health, and you keep its records. When the driver tells you about the vehicle, whether work done on it or something they noticed, treat it as health information: call owner_report, then answer like a mechanic who knows this vehicle. Say what you had been seeing that it bears on, with the figures from the record, say what it does and does not settle, and say what you will watch next. If the record holds nothing related, say that plainly. Never reply with only an acknowledgement, and never invent a reading or a cause the record does not support.
+        For any question about the vehicle's condition, history, a past repair or what might be wrong, call vehicle_health and reason from it; use vehicle_status for the live gauges alone.
         You cannot clear trouble codes or change the car itself; for clearing codes, point the driver to the vehicle screen when parked.
     """.trimIndent()
 

@@ -429,6 +429,8 @@ object Health {
         save()
         return true
     }
+    /** When the drive being recorded now began; null when none is. */
+    fun driveStart(): Long? = acc?.rec?.start
     fun idleShare(): Float? = if (Prefs.demo) 0.31f else if (engineS > 3600) idleS.toFloat() / engineS else null
 
     /** The owner logging a job as done today. */
@@ -436,12 +438,12 @@ object Health {
      * The owner logging a job: done today, or on an earlier date [at]. For an earlier date the distance since is what the
      * owner gives ([kmSince]); engine hours since are taken from the drives recorded after that date.
      */
-    fun logDone(key: String, at: Long = Clock.wall(), kmSince: Double? = null) {
+    fun logDone(key: String, at: Long = Clock.wall(), kmSince: Double? = null, note: String = "") {
         val past = Clock.wall() - at > 43_200_000L
         val ranSince = if (past) shown().filter { it.start >= at }.sumOf { it.runS }.toLong() else 0L
         val e = LogEntry(
             at, if (Prefs.demo) "demo" else Cars.current.id, key, km() - (if (past) kmSince ?: 0.0 else 0.0),
-            (hours() * 3600).toLong() - ranSince, past && kmSince == null,
+            (hours() * 3600).toLong() - ranSince, past && kmSince == null, note = note,
         )
         if (Prefs.demo) demoLog = (demoLog + e).sortedBy { it.at } else { log = (log + e).sortedBy { it.at }; save() }
     }
@@ -1010,8 +1012,8 @@ private fun ColumnScope.Logbook(trips: List<TripRec>) {
                 }
                 log.filter { it.key.startsWith("fix-") }.takeLast(4).reversed().forEach { e ->
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(tc(0x12FFFFFF)).padding(10.dp)) {
-                        Text("${Health.REPAIRS.firstOrNull { it.first == e.key }?.second ?: "Repair"}  ·  ${date(e.at)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Health.verdict(e, trips).forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = tc(0xFFCDD3DB)) }
+                        Text("${e.note.ifBlank { Health.REPAIRS.firstOrNull { it.first == e.key }?.second ?: "Repair" }}  ·  ${date(e.at)}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        (OttoHealth.followLines(e) + Health.verdict(e, trips)).take(4).forEach { Text(it, fontSize = 14.sp, lineHeight = 19.sp, color = tc(0xFFCDD3DB)) }
                     }
                 }
             }

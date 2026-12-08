@@ -170,8 +170,8 @@ object MisfireWatch {
             val w = WatchRules.worst(now)
             Health.raise(
                 HealthNote(1, "Misfire test failing", "The engine computer's own ${f.name.lowercase(Locale.US)} test reads ${f.valueText} against its limit of ${f.limitText}." +
-                    (w?.let { " Cylinder $it has the most: ${now[it]} this drive." } ?: "") + " Fault finder, Misfire watch, has the counts."),
-                "The engine is misfiring." + (w?.let { " Cylinder $it has the most." } ?: ""),
+                    (w?.let { " Cylinder $it has the most: ${now[it]} this drive." } ?: "") + (if (demo) "" else OttoHealth.misfireContext(w, now)) + " Fault finder, Misfire watch, has the counts."),
+                "The engine is misfiring." + (w?.let { " Cylinder $it has the most." } ?: "") + (if (demo) "" else OttoHealth.misfireContext(w, now)),
             )
         }
     }

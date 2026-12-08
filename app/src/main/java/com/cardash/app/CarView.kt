@@ -130,6 +130,7 @@ private fun attention(d: VehicleData, body: BodyData?): List<Attention> {
     MisfireWatch.failing?.let { out += Attention(2, "Misfire test failing", VehicleTab.ENGINE) }
     if (Obd.live && !Trans.direct) Trans.findings().filter { it.level == 1 || it.level == 2 }.forEach { out += Attention(it.level, "${it.label}: ${it.value}", VehicleTab.DRIVETRAIN) }
     Health.findings(Health.shown()).forEach { out += Attention(it.level.coerceAtLeast(1), it.title, VehicleTab.HISTORY, watch = it.level <= 0) }
+    OttoHealth.following()?.let { out += Attention(0, it, VehicleTab.HISTORY, watch = true) }
     if (body?.open?.isNotEmpty() == true) out += Attention(1, body.open.joinToString(", ") + " open", VehicleTab.OVERVIEW)
     return VehicleRules.order(out)
 }
