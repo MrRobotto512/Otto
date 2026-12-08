@@ -390,21 +390,57 @@ private fun JunctionView() {
                     val near = w * 0.02f + w * 0.96f * f
                     return androidx.compose.ui.geometry.Offset(far + (near - far) * t, hz + (h - hz) * t)
                 }
-                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(if (night) listOf(Color(0xFF060B18), Color(0xFF1B2A4A)) else listOf(Color(0xFF4FA3E8), Color(0xFFCFE8FA)), endY = hz), size = androidx.compose.ui.geometry.Size(w, hz))
-                drawRect(if (night) Color(0xFF12241A) else Color(0xFF6FA35A), topLeft = androidx.compose.ui.geometry.Offset(0f, hz), size = androidx.compose.ui.geometry.Size(w, h - hz))
+                // the Green and Olive themes have no blue sky: the scene is drawn in the theme's own dark tones
+                val sky = if (Theme.alt) listOf(Theme.Bg, Theme.Surf) else if (night) listOf(Color(0xFF060B18), Color(0xFF1B2A4A)) else listOf(Color(0xFF4FA3E8), Color(0xFFCFE8FA))
+                val ground = if (Theme.alt) androidx.compose.ui.graphics.lerp(Theme.Surf, Theme.Green, 0.18f) else if (night) Color(0xFF12241A) else Color(0xFF6FA35A)
+                val tarmac = if (Theme.alt) Color(0xFF2B2C2E) else if (night) Color(0xFF2A2D33) else Color(0xFF55595F)
+                val paint = if (Theme.alt) Theme.Text else Color.White
+                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(sky, endY = hz), size = androidx.compose.ui.geometry.Size(w, hz))
+                drawRect(ground, topLeft = androidx.compose.ui.geometry.Offset(0f, hz), size = androidx.compose.ui.geometry.Size(w, h - hz))
+                // the land fades towards the horizon, which gives the picture its depth
+                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(sky.last().copy(alpha = 0.55f), Color.Transparent), startY = hz, endY = hz + (h - hz) * 0.35f), topLeft = androidx.compose.ui.geometry.Offset(0f, hz), size = androidx.compose.ui.geometry.Size(w, (h - hz) * 0.35f))
                 val road = androidx.compose.ui.graphics.Path().apply {
                     val a = pt(0f, 0f); val b = pt(1f, 0f); val c = pt(1f, 1f); val d = pt(0f, 1f)
                     moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
                 }
-                drawPath(road, if (night) Color(0xFF2A2D33) else Color(0xFF55595F))
+                drawPath(road, tarmac)
+                // The road the manoeuvre takes, drawn leaving the carriageway: a side street for a turn, a slip road for a slight one.
+                // Only its direction comes from the route; how far away it is drawn is fixed, so the picture is a sketch, not a survey.
+                val way = step?.modifier ?: ""
+                val side = when { "left" in way -> -1; "right" in way -> 1; else -> 0 }
+                val slight = way.startsWith("slight")
+                fun mx(x: Float) = if (side < 0) w - x else x // the left-hand case is the right-hand one mirrored
+                fun edge(t: Float) = pt(if (side < 0) 0f else 1f, t)
+                val t0 = 0.30f; val t1 = 0.47f
+                if (side != 0 && way != "uturn") {
+                    val branch = androidx.compose.ui.graphics.Path()
+                    if (slight) {
+                        val a = edge(0.80f); val b = edge(0.42f)
+                        val f1 = androidx.compose.ui.geometry.Offset(mx(w * 0.84f), hz); val f2 = androidx.compose.ui.geometry.Offset(mx(w * 0.99f), hz)
+                        branch.apply { moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(f1.x, f1.y); lineTo(f2.x, f2.y); close() }
+                        drawPath(branch, tarmac)
+                        drawLine(paint, a, f2, strokeWidth = 2.5.dp.toPx()); drawLine(paint, b, f1, strokeWidth = 1.5.dp.toPx())
+                    } else {
+                        val a = edge(t0); val b = edge(t1); val out = mx(w)
+                        branch.apply { moveTo(a.x, a.y); lineTo(out, a.y); lineTo(out, b.y); lineTo(b.x, b.y); close() }
+                        drawPath(branch, tarmac)
+                        drawLine(paint, a, androidx.compose.ui.geometry.Offset(out, a.y), strokeWidth = 1.5.dp.toPx())
+                        drawLine(paint, b, androidx.compose.ui.geometry.Offset(out, b.y), strokeWidth = 2.5.dp.toPx())
+                    }
+                }
                 val n = lanes.size
                 // lane lines: solid at the edges, dashes between lanes, each dash longer as it comes closer
                 for (i in 0..n) {
                     val f = i / n.toFloat()
-                    if (i == 0 || i == n) drawLine(Color.White, pt(f, 0f), pt(f, 1f), strokeWidth = 3.dp.toPx())
+                    if (i == 0 || i == n) {
+                        // the edge line is broken where the side road or slip road leaves
+                        val open = side != 0 && way != "uturn" && i == (if (side < 0) 0 else n)
+                        if (!open) drawLine(paint, pt(f, 0f), pt(f, 1f), strokeWidth = 3.dp.toPx())
+                        else { val g0 = if (slight) 0.42f else t0; val g1 = if (slight) 0.80f else t1; drawLine(paint, pt(f, 0f), pt(f, g0), strokeWidth = 2.dp.toPx()); drawLine(paint, pt(f, g1), pt(f, 1f), strokeWidth = 3.dp.toPx()) }
+                    }
                     else for (k in 0 until 7) {
                         val t0 = (k / 7f) * (k / 7f); val t1 = ((k + 0.55f) / 7f) * ((k + 0.55f) / 7f)
-                        drawLine(Color.White, pt(f, t0), pt(f, t1), strokeWidth = (1.dp.toPx() + 3.dp.toPx() * t1))
+                        drawLine(paint.copy(alpha = 0.85f), pt(f, t0), pt(f, t1), strokeWidth = (1.dp.toPx() + 3.dp.toPx() * t1))
                     }
                 }
                 // arrows in each lane: the way the route goes for the lanes to use, the painted markings for the rest
